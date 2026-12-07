@@ -330,7 +330,52 @@ function gallery() {
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
 }
 
+async function syncMax() {
+  const max = await pywebview.api.win_maximized();
+  document.body.classList.toggle("max", max);
+  const b = $("#tb-max");
+  b.title = max ? "Restaurar" : "Maximizar";
+  b.setAttribute("aria-label", b.title);
+}
+
+function frame() {
+  const bar = $("#titlebar");
+  let down = null;
+  const move = e => {
+    if (!down) return;
+    if (!(e.buttons & 1)) { down = null; return; }
+    if (Math.abs(e.screenX - down.x) + Math.abs(e.screenY - down.y) < 4) return;
+    down = null;
+    pywebview.api.win_grab("move");
+  };
+  bar.addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest(".tb-btn")) return;
+    if (e.detail > 1) { down = null; return; }
+    down = { x: e.screenX, y: e.screenY };
+  });
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", () => (down = null));
+  bar.addEventListener("dblclick", e => {
+    if (e.target.closest(".tb-btn")) return;
+    pywebview.api.win_toggle().then(syncMax);
+  });
+  $$(".edge").forEach(el => el.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    pywebview.api.win_grab(el.dataset.edge);
+  }));
+  $("#tb-min").onclick = () => pywebview.api.win_minimize();
+  $("#tb-max").onclick = () => pywebview.api.win_toggle().then(syncMax);
+  $("#tb-close").onclick = () => pywebview.api.win_close();
+  let t = 0;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(syncMax, 60); });
+  window.addEventListener("blur", () => document.body.classList.add("blur"));
+  window.addEventListener("focus", () => document.body.classList.remove("blur"));
+  syncMax();
+}
+
 async function start() {
+  frame();
   S = await pywebview.api.state();
   $("#version").textContent = "v" + S.about.version;
   $("#home").textContent = S.about.home;

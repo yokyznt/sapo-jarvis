@@ -7,6 +7,18 @@
 <style>{{CSS}}</style>
 </head>
 <body>
+<header class="titlebar" id="titlebar">
+  <div class="tb-side"></div>
+  <div class="tb-fill"></div>
+  <div class="tb-btns">
+    <button class="tb-btn" id="tb-min" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+    <button class="tb-btn" id="tb-max" title="Maximizar" aria-label="Maximizar"><svg class="i-max" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5"/></svg><svg class="i-res" viewBox="0 0 10 10"><rect x=".5" y="2.5" width="7" height="7" rx="1.5"/><path d="M2.5 2.5v-.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-.5"/></svg></button>
+    <button class="tb-btn close" id="tb-close" title="Cerrar" aria-label="Cerrar"><svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+  </div>
+</header>
+<div class="edge" data-edge="t"></div><div class="edge" data-edge="b"></div><div class="edge" data-edge="l"></div><div class="edge" data-edge="r"></div>
+<div class="edge" data-edge="tl"></div><div class="edge" data-edge="tr"></div><div class="edge" data-edge="bl"></div><div class="edge" data-edge="br"></div>
+<div class="shell">
 <aside class="side">
   <div class="brand"><img id="brand-img" alt=""><div><strong>Preferencias</strong><span>del Sapo</span></div></div>
   <nav role="tablist" aria-label="Secciones">
@@ -148,6 +160,7 @@
     </div>
   </section>
 </main>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <script>{{JS}}</script>
 </body>

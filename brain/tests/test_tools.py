@@ -130,7 +130,7 @@ def yes(answer=True, log=None):
 def test_specs_are_valid(box):
     specs = box.specs()
     names = [s["function"]["name"] for s in specs]
-    assert len(names) == len(set(names)) == 24
+    assert len(names) == len(set(names)) == 25
     for s in specs:
         params = s["function"]["parameters"]
         assert s["type"] == "function" and params["type"] == "object"
@@ -230,9 +230,11 @@ async def test_power_and_trash_need_confirmation(box, pc, tmp_path):
 
 
 async def test_game_mode_blocks_desktop(box, pc):
-    for name, args in [("open_app", {"name": "spotify"}), ("media", {"action": "next"}), ("screen", {}), ("window", {"action": "focus", "title": "chrome"}), ("lock_pc", {})]:
+    for name, args in [("open_app", {"name": "spotify"}), ("screen", {}), ("window", {"action": "focus", "title": "chrome"}), ("lock_pc", {})]:
         r = await box.run(name, args, game=True)
         assert r.blocked and not r.ok
+    r = await box.run("media", {"action": "next"}, game=True)
+    assert not r.ok and "Spotify" in r.text
     assert pc.calls == []
     assert (await box.run("get_time", {}, game=True)).ok
     assert (await box.run("volume", {"action": "get"}, game=True)).ok
@@ -523,8 +525,6 @@ async def test_play_music_youtube_plays_first_video(pc):
     box = Toolbox(pc, fetch=fetch)
     r = await box.run("play_music", {"query": "bad bunny"})
     assert r.ok and ("open_url", "https://www.youtube.com/watch?v=abcDEF12345") in pc.calls
-    r = await box.run("play_music", {"query": "bad bunny", "where": "spotify"})
-    assert r.ok and ("open_url", "spotify:search:bad%20bunny") in pc.calls
 
 
 def test_misheard_app_names_sound_like_real_ones():
@@ -534,3 +534,303 @@ def test_misheard_app_names_sound_like_real_ones():
     assert sounds_like("disstoro", names) == "Discord"
     assert sounds_like("guasap", names) == "WhatsApp"
     assert sounds_like("calendario", names) is None
+
+
+class FakeAgent:
+    def __init__(self, ok=True, note="Bad Bunny - MONACO", steps=10, done_when=None):
+        self.ok, self.note, self.steps, self.done_when, self.runs = ok, note, steps, done_when, []
+
+    async def run(self, hwnd, goal):
+        self.runs.append((hwnd, goal))
+        return self.ok, self.note
+
+
+def windowed(pc, *wins):
+    from sapo.pc import Window
+    pc.windows = lambda: [Window(i + 1, t, p) for i, (t, p) in enumerate(wins)]
+    return pc
+
+
+async def _old_spotify_play_searches_and_lets_agent_press_play(pc):
+    from sapo.tools import Toolbox
+    made = []
+
+    def agent(steps, done_when=None):
+        made.append(FakeAgent(steps=steps, done_when=done_when))
+        return made[-1]
+
+    windowed(pc, ("Spotify Free", "Spotify.exe"))
+    box = Toolbox(pc, agent=agent, sleep=lambda s: asyncio.sleep(0), spotify=FakeSpotify(ok=False, note="sin cdp"))
+    r = await box.run("play_music", {"query": "bad bunny monaco", "where": "spotify"})
+    assert r.ok and "MONACO" in r.text
+    assert ("open_url", "spotify:search:bad%20bunny%20monaco") in pc.calls
+    check = made[0].done_when
+    assert check("Bad Bunny - MONACO") and not check("Spotify Free") and not check("Peso Pluma - LADY GAGA")
+    assert not check("Bad Bunny - BAILE INoLVIDABLE")
+
+
+async def test_spotify_play_failure_is_honest(pc):
+    from sapo.tools import Toolbox
+    box = Toolbox(pc, sleep=lambda s: asyncio.sleep(0), spotify=FakeSpotify(ok=False, note="sin cdp"))
+    r = await box.run("play_music", {"query": "rola rara", "where": "spotify"})
+    assert not r.ok and "no pude ponerla en Spotify" in r.text
+
+
+async def test_control_pc_uses_named_window(pc):
+    from sapo.tools import Toolbox
+    fake = FakeAgent(note="ya está abierto el video")
+    windowed(pc, ("Hermes", "Hermes.exe"), ("YouTube - Brave", "brave.exe"))
+    box = Toolbox(pc, agent=lambda steps, done_when=None: fake, sleep=lambda s: asyncio.sleep(0))
+    r = await box.run("control_pc", {"goal": "abre el primer video", "app": "brave"})
+    assert r.ok and fake.runs == [(2, "abre el primer video")]
+
+
+def test_parse_step_and_mapping():
+    from sapo.desktop import Shot, parse_step, to_screen
+    s = parse_step('bla {"accion": "doble_click", "punto": [250, 500], "nota": "la canción"}')
+    assert s.action == "doble_click" and s.point == (250.0, 500.0)
+    assert to_screen(Shot(b"", 100, -800, 1000, 600), s.point) == (600, -650)
+    assert parse_step('{"accion": "click", "x": 950, "y": 95}').point == (95.0, 950.0)
+    assert parse_step("nada").action == "no_puedo"
+    assert parse_step('{"accion": "hackear"}').action == "no_puedo"
+
+
+async def test_agent_stops_on_danger_and_on_done():
+    from sapo.desktop import DesktopAgent, Shot
+
+    class H:
+        def __init__(self, titles):
+            self.titles, self.clicks = titles, []
+
+        def alive(self, h):
+            return True
+
+        def title(self, h):
+            return self.titles.pop(0) if len(self.titles) > 1 else self.titles[0]
+
+        def shot(self, h):
+            return Shot(b"", 0, 0, 1000, 1000)
+
+        def click(self, x, y, double=False):
+            self.clicks.append((x, y, double))
+
+    async def see_pay(img, prompt):
+        return '{"accion": "click", "punto": [10, 10], "nota": "botón para pagar premium"}'
+
+    nap = lambda s: asyncio.sleep(0)
+    ok, note = await DesktopAgent(H(["x"]), see_pay, lambda h: None, sleep=nap).run(1, "algo")
+    assert not ok and "pagar" in note
+
+    async def see_click(img, prompt):
+        return '{"accion": "doble_click", "punto": [500, 500], "nota": "la canción"}'
+
+    hands = H(["Spotify Free", "Bad Bunny - MONACO"])
+    agent = DesktopAgent(hands, see_click, lambda h: None, sleep=nap, done_when=lambda t: "MONACO" in t)
+    ok, note = await agent.run(1, "pon monaco")
+    assert ok and note == "Bad Bunny - MONACO" and hands.clicks == [(500, 500, True)]
+
+
+async def test_agent_double_checks_listo():
+    from sapo.desktop import DesktopAgent, Shot
+
+    class H:
+        clicks = []
+
+        def alive(self, h):
+            return True
+
+        def title(self, h):
+            return "Spotify Free"
+
+        def shot(self, h):
+            return Shot(b"", 0, 0, 100, 100)
+
+        def click(self, x, y, double=False):
+            self.clicks.append((x, y))
+
+    answers = iter([
+        '{"accion": "listo", "nota": "ya está la página de Lady Gaga"}',
+        '{"cumplido": false, "por_que": "es el álbum GÉNESIS de Peso Pluma"}',
+        '{"accion": "click", "x": 300, "y": 900, "nota": "nombre del artista abajo"}',
+        '{"accion": "listo", "nota": "página de Peso Pluma"}',
+        '{"cumplido": true, "por_que": "página del artista Peso Pluma"}',
+    ])
+    prompts = []
+
+    async def see(img, prompt):
+        prompts.append(prompt)
+        return next(answers)
+
+    ok, note = await DesktopAgent(H(), see, lambda h: None, sleep=lambda s: asyncio.sleep(0)).run(1, "página del artista")
+    assert ok and note == "página del artista Peso Pluma" and H.clicks == [(30, 90)]
+    assert "NO se cumple" in prompts[2]
+
+
+def test_find_window_prefers_the_app_over_a_browser_tab(pc):
+    from sapo.tools import Toolbox
+    windowed(pc, ("Spotify Advertising - Brave", "brave.exe"), ("Spotify Free", "Spotify.exe"))
+    assert Toolbox(pc).find_window("spotify").process == "Spotify.exe"
+
+
+async def test_agent_repeating_a_click_checks_if_already_done():
+    from sapo.desktop import DesktopAgent, Shot
+
+    class H:
+        clicks = []
+
+        def alive(self, h):
+            return True
+
+        def title(self, h):
+            return "Spotify"
+
+        def shot(self, h):
+            return Shot(b"", 0, 0, 100, 100)
+
+        def click(self, x, y, double=False):
+            self.clicks.append((x, y))
+
+    answers = iter([
+        '{"accion": "click", "x": 305, "y": 352, "nota": "artista"}',
+        '{"accion": "click", "x": 306, "y": 351, "nota": "artista otra vez"}',
+        '{"cumplido": true, "por_que": "página de Manuel Turizo"}',
+    ])
+
+    async def see(img, prompt):
+        return next(answers)
+
+    ok, note = await DesktopAgent(H(), see, lambda h: None, sleep=lambda s: asyncio.sleep(0)).run(1, "página del artista")
+    assert ok and "Manuel Turizo" in note and len(H.clicks) == 1
+
+
+class FakeSpotify:
+    def __init__(self, ok=True, note="MONACO - Bad Bunny", open_=True):
+        self.ok, self.note, self.open_, self.played, self.pressed = ok, note, open_, [], []
+
+    def installed(self):
+        return True
+
+    def pages(self):
+        return [{"url": "xpui"}] if self.open_ else []
+
+    async def play(self, query, sleep=None):
+        self.played.append(query)
+        return self.ok, self.note
+
+    async def press(self, testid):
+        self.pressed.append(testid)
+        return True
+
+    async def pause(self):
+        self.pressed.append("pause")
+        return True
+
+
+async def test_music_while_gaming_uses_spotify_without_window(pc):
+    from sapo.tools import Toolbox
+    sp = FakeSpotify()
+    box = Toolbox(pc, spotify=sp)
+    r = await box.run("play_music", {"query": "monaco bad bunny"}, game=True)
+    assert r.ok and "MONACO" in r.text and sp.played == ["monaco bad bunny"]
+    assert not any(c[0] == "open_url" for c in pc.calls)
+    r = await box.run("media", {"action": "next"}, game=True)
+    assert r.ok and sp.pressed == ["control-button-skip-forward"]
+    assert not any(c[0] == "media_key" for c in pc.calls)
+
+
+async def test_music_while_gaming_fails_honestly(pc):
+    from sapo.tools import Toolbox
+    box = Toolbox(pc, spotify=FakeSpotify(ok=False, note="sin resultados"))
+    r = await box.run("play_music", {"query": "rola rara"}, game=True)
+    assert not r.ok and "sin resultados" in r.text
+    r = await Toolbox(pc, spotify=FakeSpotify(open_=False)).run("media", {"action": "next"}, game=True)
+    assert not r.ok and "Spotify" in r.text
+    r = await Toolbox(pc, spotify=FakeSpotify()).run("control_pc", {"goal": "x"}, game=True)
+    assert r.blocked
+
+
+async def test_spotify_outside_game_prefers_hidden_player(pc):
+    from sapo.tools import Toolbox
+    sp = FakeSpotify()
+    r = await Toolbox(pc, spotify=sp, agent=lambda steps, done_when=None: FakeAgent(False, "no")).run("play_music", {"query": "monaco", "where": "spotify"})
+    assert r.ok and sp.played == ["monaco"]
+
+
+async def test_spotify_failure_never_takes_the_window(pc):
+    from sapo.tools import Toolbox
+    agents = []
+    box = Toolbox(pc, spotify=FakeSpotify(ok=False, note="sin resultados"), agent=lambda steps, done_when=None: agents.append(1) or FakeAgent())
+    r = await box.run("play_music", {"query": "rola rara", "where": "spotify"})
+    assert not r.ok and agents == [] and not any(c[0] in ("open_url", "window_do") for c in pc.calls)
+
+
+def test_music_intent_finds_app_anywhere():
+    from sapo.intents import music
+    assert music("ponme una canción de Víctor Mendivil en Spotify") == {"query": "victor mendivil", "where": "spotify"}
+    assert music("Abre Spotify y ponme una canción de Victor Mendivil")["where"] == "spotify"
+    assert music("pon algo de peso pluma en youtube") == {"query": "peso pluma", "where": "youtube"}
+    assert music("quiero escuchar tití me preguntó")["query"] == "titi me pregunto"
+    for t in ("pon un temporizador de 5 minutos", "pon la siguiente", "pausa la música", "pon el volumen al 50", "ponme música"):
+        assert music(t) is None
+
+
+async def test_play_music_without_platform_prefers_spotify(pc):
+    from sapo.tools import Toolbox
+    sp = FakeSpotify()
+    r = await Toolbox(pc, spotify=sp).run("play_music", {"query": "victor mendivil", "where": ""})
+    assert r.ok and sp.played == ["victor mendivil"]
+
+
+def test_music_controls_are_understood():
+    from sapo.intents import control
+    assert control("pausa la música") == "stop"
+    assert control("oye sapo pausa") == "stop"
+    assert control("pon la siguiente") == "next"
+    assert control("la anterior") == "previous"
+    assert control("sigue con la música") == "resume"
+    assert control("ponme una canción de peso pluma") is None
+    assert control("qué sigue en mi agenda de mañana por la tarde") is None
+
+
+def test_pick_finds_your_spotify_things():
+    from sapo.spotify import pick
+    items = [
+        {"uri": "spotify:playlist:1", "name": "she"},
+        {"uri": "spotify:playlist:2", "name": "Tus Me Gusta"},
+        {"uri": "spotify:playlist:3", "name": "Chill Underground Rap 2026"},
+        {"uri": "spotify:album:4", "name": "La Jangada"},
+        {"uri": "spotify:artist:5", "name": "Paulo Londra"},
+    ]
+    assert pick("she", items)["uri"] == "spotify:playlist:1"
+    assert pick("mis me gusta", items)["name"] == "Tus Me Gusta"
+    assert pick("chill underground rap", items)["uri"] == "spotify:playlist:3"
+    assert pick("paulo londra", items)["uri"] == "spotify:artist:5"
+    assert pick("monaco bad bunny", items) is None
+    assert pick("victor mendivil", items) is None
+
+
+def test_music_intent_understands_playlists():
+    from sapo.intents import music
+    assert music("pon mi playlist she") == {"query": "she", "where": ""}
+    assert music("ponme mis me gusta en spotify")["query"] == "mis me gusta"
+    assert music("pon la playlist chill underground rap")["query"] == "chill underground rap"
+    assert music("pon el álbum la jangada")["query"] == "la jangada"
+
+
+def test_library_questions_are_answered_not_acted():
+    from sapo.intents import library_question
+    assert library_question("qué playlists tengo en spotify")
+    assert library_question("cuáles son mis playlists")
+    assert library_question("dime qué álbumes tengo guardados")
+    assert not library_question("pon mi playlist she")
+    assert not library_question("abre spotify")
+
+
+def test_library_summary_lists_your_things_short():
+    from sapo.spotify import summary
+    items = [{"uri": f"spotify:playlist:{i}", "name": f"lista {i}", "sub": "Playlist • yokyznt"} for i in range(40)]
+    items += [{"uri": "spotify:playlist:x", "name": "♥️", "sub": "Playlist • yokyznt"}, {"uri": "spotify:album:1", "name": "La Jangada", "sub": "Álbum • Milo j"}]
+    s = summary("qué playlists tengo", items)
+    assert s.startswith("Tienes 41 playlists") and "lista 0" in s and "♥️" not in s and len(s) <= 280
+    assert summary("cuáles son mis álbumes", items).startswith("Tienes 1 álbumes")
+    assert "La Jangada" in summary("qué discos tengo guardados", items)

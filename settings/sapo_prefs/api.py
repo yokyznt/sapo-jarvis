@@ -11,6 +11,27 @@ class Api:
         self._run_key = run_key
         self._run_name = run_name
         self._lock = threading.Lock()
+        self._frame = None
+
+    def _bind(self, frame) -> None:
+        self._frame = frame
+
+    def win_minimize(self) -> None:
+        if self._frame:
+            self._frame.minimize()
+
+    def win_toggle(self) -> bool:
+        return bool(self._frame and self._frame.toggle())
+
+    def win_close(self) -> None:
+        if self._frame:
+            self._frame.close()
+
+    def win_grab(self, edge: str) -> bool:
+        return bool(self._frame and self._frame.grab(edge))
+
+    def win_maximized(self) -> bool:
+        return bool(self._frame and self._frame.maximized())
 
     def state(self) -> dict:
         cfg = store.effective()
