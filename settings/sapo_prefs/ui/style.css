@@ -39,7 +39,31 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; overflow: hidden; user-select: none; }
+body { display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+.shell { flex: 1; display: flex; min-height: 0; }
+.titlebar { flex: none; height: 34px; display: flex; align-items: stretch; background: var(--bg); }
+.tb-side { width: 208px; flex: none; background: var(--side); border-right: 1px solid var(--line); }
+.tb-fill { flex: 1; }
+.tb-btns { display: flex; flex: none; }
+.tb-btn { width: 46px; border: 0; background: none; display: grid; place-items: center; cursor: default; color: var(--muted); transition: background .12s, color .12s; }
+.tb-btn svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.1; overflow: visible; }
+.tb-btn:hover { background: var(--accent-soft); color: var(--text); }
+.tb-btn:active { filter: brightness(.95); }
+.tb-btn.close:hover { background: #d71921; color: #fff; }
+.tb-btn.close:active { background: #b8151c; }
+.tb-btn .i-res, .max .tb-btn .i-max { display: none; }
+.max .tb-btn .i-res { display: block; }
+.blur .tb-btn:not(:hover) { opacity: .6; }
+.edge { position: fixed; z-index: 50; }
+.edge[data-edge="t"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.edge[data-edge="b"] { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.edge[data-edge="l"] { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.edge[data-edge="r"] { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.edge[data-edge="tl"] { left: 0; top: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.edge[data-edge="br"] { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.edge[data-edge="tr"] { right: 0; top: 0; width: 8px; height: 6px; cursor: nesw-resize; }
+.edge[data-edge="bl"] { left: 0; bottom: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.max .edge { display: none; }
 button, input, select { font: inherit; color: inherit; }
 h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 26px; font-weight: 600; margin: 0 0 2px; }
 h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }

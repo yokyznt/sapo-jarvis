@@ -5,6 +5,7 @@ from pathlib import Path
 import webview
 
 from .api import Api
+from .chrome import Frame
 from .system import dark_mode
 
 UI = Path(__file__).resolve().parent / "ui"
@@ -28,16 +29,21 @@ def main() -> None:
             extra = {"x": x, "y": y, "focus": False}
         except ValueError:
             pass
-    webview.create_window(
+    window = webview.create_window(
         "Preferencias del Sapo",
         html=page(),
         js_api=api,
         width=940,
-        height=700,
-        min_size=(760, 540),
+        height=734,
+        min_size=(760, 574),
+        frameless=True,
+        easy_drag=False,
         background_color="#161b15" if dark_mode() else "#f3f7ee",
         **extra,
     )
+    frame = Frame(window)
+    api._bind(frame)
+    window.events.shown += frame.attach
     webview.start(gui="edgechromium", private_mode=True)
 
 
