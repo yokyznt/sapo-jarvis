@@ -6,7 +6,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 LOCAL_VOICES = ["ef_dora", "em_alex", "em_santa"]
-GEMINI_VOICES = ["Kore", "Leda", "Aoede", "Zephyr", "Callirrhoe", "Autonoe", "Puck", "Charon", "Fenrir", "Orus"]
+GEMINI_VOICES = ["Puck", "Zephyr", "Kore", "Charon", "Leda", "Aoede", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Despina", "Enceladus", "Erinome", "Gacrux", "Iapetus", "Laomedeia", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zubenelgenubi"]
 
 
 def resource_root() -> Path:

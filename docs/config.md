@@ -9,6 +9,7 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "energy": "Zen | Normal | Travieso",
     "size": 0,
     "monitor": "auto | <índice>",
+    "notch": "principal | arriba | apagado",
     "pin": { "x": 960, "y": -250 },
     "sounds": true,
     "volume": 0.6
@@ -20,14 +21,21 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "ollama_model": "qwen3.5:4b",
     "ollama_game_model": "qwen3.5:2b",
     "personality": "sarcastico | tierno | tranquilo",
+    "chatty": false,
     "comment_minutes": 10,
+    "ambient": true,
     "attention": true,
     "vision": true,
     "blacklist": ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
   },
   "voice": {
     "enabled": true,
+    "listen": "siempre | palabra | apagado",
     "wake": "oye sapo",
+    "wake_engine": "texto | oww",
+    "wake_threshold": 0.9,
+    "quiet_hours": "23:00-07:00",
+    "stt": "preciso | rapido",
     "engine": "gemini | local",
     "voice": "ef_dora",
     "pitch": 2.5,
@@ -52,6 +60,15 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
 ```
 
 `size`: 0 chico, 1 mediano, 2 grande. Valores faltantes o inválidos = default.
+
+## Escucha, charla y notch
+
+- `voice.listen` (default `"siempre"`): modo de escucha que elige Preferencias. `siempre` = oye todo y decide cuándo meterse (`brain.ambient: true`); `palabra` = solo despierta con la palabra clave (`brain.ambient: false`); `apagado` = no usa el micrófono (`brain.ambient: false`). Preferencias escribe `voice.listen` y `brain.ambient` juntos en una sola escritura atómica. Si falta `voice.listen` se deduce de `brain.ambient`. El archivo `oido_apagado` (lo que crea «deja de escucharme») sigue mandando sobre `ambient`.
+- `voice.wake_engine` (default `"texto"`): `texto` busca la frase en la transcripción; `oww` usa el modelo de palabra clave (openWakeWord).
+- `voice.wake_threshold` (default `0.9`, rango 0.5–0.99): umbral del modelo `oww`. Más bajo despierta más fácil; más alto da menos falsas alarmas. Con `texto` se ignora.
+- `voice.quiet_hours` (default `""` = sin horario): `"HH:MM-HH:MM"` en hora local, 24 h; puede cruzar medianoche (`23:00-07:00`). Dentro del horario el sapo no escucha. Inicio y fin no pueden ser iguales.
+- `brain.chatty` (default `false`): «hablar por su cuenta». En `true` comenta solo cada `comment_minutes`; en `false` solo habla cuando le hablan.
+- `pc.notch` (default `"principal"`): dónde va la isla del sapo: `principal` = monitor principal, `arriba` = monitor de arriba, `apagado` = sin isla.
 
 `brain.personality: "como_yo"` (también se acepta `brain.persona: "como_yo"`): el sapo habla como escribe el usuario usando el `describe` que mandó el celular (`phone_style.json`). Sin estilo guardado habla neutral.
 

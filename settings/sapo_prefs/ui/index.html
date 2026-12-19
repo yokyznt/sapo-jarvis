@@ -2,136 +2,173 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>Preferencias del Sapo</title>
 <style>{{CSS}}</style>
 </head>
 <body>
+<header class="bar" id="bar">
+  <div class="bar-brand"><img id="brand-img" alt=""><span>Preferencias</span><b id="bar-tab">Sapo</b></div>
+  <div class="bar-win">
+    <button data-win="min" aria-label="Minimizar" title="Minimizar"><svg viewBox="0 0 12 12"><path d="M1.5 6h9"/></svg></button>
+    <button data-win="max" aria-label="Maximizar" title="Maximizar"><svg class="i-max" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="2"/></svg><svg class="i-res" viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7" rx="1.6"/><path d="M3.5 1.5h5a2 2 0 0 1 2 2v5"/></svg></button>
+    <button data-win="close" class="close" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
+  </div>
+</header>
+<div class="grip" data-edge="top"></div><div class="grip" data-edge="bottom"></div><div class="grip" data-edge="left"></div><div class="grip" data-edge="right"></div>
+<div class="grip" data-edge="topleft"></div><div class="grip" data-edge="topright"></div><div class="grip" data-edge="bottomleft"></div><div class="grip" data-edge="bottomright"></div>
+
 <aside class="side">
-  <div class="brand"><img id="brand-img" alt=""><div><strong>Preferencias</strong><span>del Sapo</span></div></div>
   <nav role="tablist" aria-label="Secciones">
-    <button role="tab" data-tab="sapo" aria-selected="true">Sapo</button>
-    <button role="tab" data-tab="cerebro">Cerebro</button>
-    <button role="tab" data-tab="voz">Voz</button>
-    <button role="tab" data-tab="clips">Clips</button>
-    <button role="tab" data-tab="celular">Celular</button>
-    <button role="tab" data-tab="inicio">Inicio</button>
-    <button role="tab" data-tab="acerca">Acerca de</button>
+    <span class="nav-mark" aria-hidden="true"></span>
+    <button role="tab" data-tab="sapo" aria-selected="true"><i>01</i>Sapo</button>
+    <button role="tab" data-tab="oido"><i>02</i>Oído</button>
+    <button role="tab" data-tab="voz"><i>03</i>Voz</button>
+    <button role="tab" data-tab="cerebro"><i>04</i>Cerebro</button>
+    <button role="tab" data-tab="clips"><i>05</i>Clips</button>
+    <button role="tab" data-tab="celular"><i>06</i>Celular</button>
+    <button role="tab" data-tab="inicio"><i>07</i>Inicio</button>
+    <button role="tab" data-tab="acerca"><i>08</i>Acerca de</button>
   </nav>
-  <p class="saved" id="saved" aria-live="polite"></p>
+  <p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
 </aside>
 
-<main>
+<main id="main">
   <section id="tab-sapo" class="tab" role="tabpanel">
-    <h1>Tu sapo</h1>
-    <p class="lead">Cómo se ve y cómo se porta en tu escritorio.</p>
-    <div class="card">
-      <h2>Diseño</h2>
-      <div class="gallery" id="skins"></div>
+    <h1>Sapo</h1>
+    <div class="hero">
+      <div class="stage" id="stage">
+        <div class="stage-frog" id="stage-frog"><img id="preview" alt="Vista previa del sapo"></div>
+        <div class="stage-meta"><strong id="stage-name"></strong><span id="stage-size"></span></div>
+      </div>
+      <div class="skins" id="skins" role="radiogroup" aria-label="Diseño"></div>
     </div>
-    <div class="card rows">
-      <div class="row"><div><h3>Tamaño</h3></div><div class="seg" data-bind="pc.size" data-type="int"><button data-v="0">Chico</button><button data-v="1">Mediano</button><button data-v="2">Grande</button></div></div>
-      <div class="row"><div><h3>Energía</h3><p id="energy-hint" class="hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
-      <div class="row"><div><h3>Pantalla</h3><p class="hint">Dónde vive el sapo.</p></div><select id="monitor" data-bind="pc.monitor" data-type="monitor"></select></div>
-      <div class="row"><div><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar del nenúfar</button></div>
+    <div class="group">
+      <h2>Comportamiento</h2>
+      <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg" data-bind="pc.size" data-type="int"><button data-v="0">Chico</button><button data-v="1">Mediano</button><button data-v="2">Grande</button></div></div>
+      <div class="row"><div class="lbl"><h3>Energía</h3><p id="energy-hint" class="hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
+      <div class="row"><div class="lbl"><h3>Pantalla</h3><p class="hint">Dónde vive el sapo.</p></div><select id="monitor" data-bind="pc.monitor" data-type="monitor"></select></div>
+      <div class="row"><div class="lbl"><h3>Notch</h3><p id="notch-hint" class="hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
+      <div class="row"><div class="lbl"><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar</button></div>
     </div>
-    <div class="card rows">
-      <div class="row"><div><h3>Sonidos</h3><p class="hint">Croac, brincos y chapoteos.</p></div><label class="switch"><input type="checkbox" data-bind="pc.sounds"><span></span></label></div>
-      <div class="row"><div><h3>Volumen</h3></div><div class="range"><input type="range" min="0" max="1" step="0.05" data-bind="pc.volume" data-type="float" data-fmt="pct"><output></output></div></div>
+    <div class="group">
+      <h2>Sonido</h2>
+      <div class="row"><div class="lbl"><h3>Sonidos</h3><p class="hint">Croac, brincos y chapoteos.</p></div><label class="switch"><input type="checkbox" data-bind="pc.sounds" aria-label="Sonidos"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Volumen</h3></div><div class="range"><input type="range" min="0" max="1" step="0.05" data-bind="pc.volume" data-type="float" data-fmt="pct" aria-label="Volumen"><output></output></div></div>
     </div>
   </section>
 
-  <section id="tab-cerebro" class="tab" role="tabpanel" hidden>
-    <h1>Cerebro</h1>
-    <p class="lead">Lo que el sapo piensa y de qué se entera.</p>
-    <div class="card rows">
-      <div class="row"><div><h3>Proveedor</h3><p class="hint">Gemini es gratis con tu key. Local usa Ollama en tu PC.</p></div><div class="seg" data-bind="brain.provider"><button data-v="gemini">Gemini</button><button data-v="ollama">Local</button></div></div>
+  <section id="tab-oido" class="tab" role="tabpanel" hidden>
+    <h1>Oído</h1>
+    <div class="group">
+      <h2>Escucha</h2>
+      <div class="row"><div class="lbl"><h3>Modo</h3><p id="listen-hint" class="hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="apagado">Apagado</button></div></div>
+      <p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
+      <div class="row"><div class="lbl"><h3>Palabra clave</h3><p class="hint">Varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="field" placeholder="oye sapo" spellcheck="false" aria-label="Palabra clave"></div>
+      <div class="row"><div class="lbl"><h3>Detector</h3><p id="engine-hint" class="hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>
+      <div class="row" id="threshold-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint">Bajo despierta fácil; alto, menos falsas alarmas.</p></div><div class="range"><input type="range" min="0.5" max="0.99" step="0.01" data-bind="voice.wake_threshold" data-type="float" data-fmt="thr" aria-label="Sensibilidad"><output></output></div></div>
+      <div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">Preciso entiende mejor y tarda un poquito más.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Preciso</button><button data-v="rapido">Rápido</button></div></div>
     </div>
-    <div class="card" id="key-card">
-      <div class="row"><div><h2>Key de Gemini</h2><p class="hint">Se guarda cifrada con tu usuario de Windows. Nunca se muestra ni sale de esta PC.</p></div><span class="pill" id="key-pill"></span></div>
-      <div class="keyline">
-        <input type="password" id="key" placeholder="Pega aquí tu key" autocomplete="off" spellcheck="false">
-        <button class="btn primary" id="key-save">Guardar</button>
-      </div>
-      <div class="keyline actions">
-        <a href="#" class="link" data-url="https://aistudio.google.com/apikey">Conseguir una key gratis</a>
-        <span class="grow"></span>
-        <button class="btn" id="key-test">Probar</button>
-        <button class="btn danger" id="key-del">Borrar key</button>
-      </div>
-      <p class="result" id="key-result" aria-live="polite"></p>
+    <div class="group">
+      <h2>Horario sin escuchar</h2>
+      <div class="row"><div class="lbl"><h3>No escuchar</h3><p class="hint" id="quiet-hint"></p></div><div class="quiet"><input type="text" class="field time" id="q-from" maxlength="5" inputmode="numeric" placeholder="23:00" aria-label="Desde" spellcheck="false"><span>a</span><input type="text" class="field time" id="q-to" maxlength="5" inputmode="numeric" placeholder="07:00" aria-label="Hasta" spellcheck="false"><label class="switch"><input type="checkbox" id="q-on" aria-label="Horario sin escuchar"><span></span></label></div></div>
     </div>
-    <div class="card rows">
-      <div class="row"><div><h3>Personalidad</h3><p class="hint">“Como yo” habla como tú escribes; lo aprende la app del celular.</p></div><div class="seg" data-bind="brain.personality"><button data-v="sarcastico">Sarcástico</button><button data-v="tierno">Tierno</button><button data-v="tranquilo">Tranquilo</button><button data-v="como_yo">Como yo</button></div></div>
-      <div class="row"><div><h3>Comentarios</h3><p class="hint">Cada cuánto suelta un comentario solo.</p></div><div class="range"><input type="range" min="1" max="60" step="1" data-bind="brain.comment_minutes" data-type="int" data-fmt="min"><output></output></div></div>
-      <div class="row"><div><h3>Atención</h3><p class="hint">Se da cuenta si lo ignoras o si estás ocupado.</p></div><label class="switch"><input type="checkbox" data-bind="brain.attention"><span></span></label></div>
-      <div class="row"><div><h3>Visión</h3><p class="hint">Puede mirar tu pantalla para comentar.</p></div><label class="switch"><input type="checkbox" data-bind="brain.vision"><span></span></label></div>
-    </div>
-    <div class="card">
-      <h2>Lista negra</h2>
-      <p class="hint">Si la ventana contiene alguna de estas palabras, el sapo no mira.</p>
-      <div class="chips" id="chips"></div>
-      <div class="keyline"><input type="text" id="chip-in" placeholder="Agregar palabra y Enter" maxlength="80"><button class="btn" id="chip-add">Agregar</button></div>
+    <div class="group">
+      <h2>Micrófono</h2>
+      <div class="row"><div class="lbl"><h3>Entrada</h3></div><div class="pick"><select id="mic" data-bind="voice.mic"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
     </div>
   </section>
 
   <section id="tab-voz" class="tab" role="tabpanel" hidden>
     <h1>Voz</h1>
-    <p class="lead">Háblale y te contesta.</p>
-    <div class="card rows">
-      <div class="row"><div><h3>Voz activada</h3></div><label class="switch"><input type="checkbox" data-bind="voice.enabled"><span></span></label></div>
-      <div class="row"><div><h3>Palabra clave</h3><p class="hint">Lo que dices para despertarlo. Puedes poner varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="short"></div>
-      <div class="row"><div><h3>Oído</h3><p class="hint">Preciso entiende mejor y tarda un poquito más.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Preciso</button><button data-v="rapido">Rápido</button></div></div>
-      <div class="row"><div><h3>Motor</h3></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
-      <div class="row"><div><h3>Voz</h3></div><select id="voice" data-bind="voice.voice"></select></div>
-      <div class="row"><div><h3>Tono</h3></div><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.pitch" data-type="float" data-fmt="st"><output></output></div></div>
-      <div class="row"><div><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.speed" data-type="float" data-fmt="x"><output></output></div></div>
+    <div class="group">
+      <h2>Habla</h2>
+      <div class="row"><div class="lbl"><h3>Hablar en voz alta</h3><p class="hint">Apagado contesta solo con globos.</p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Motor</h3></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
+      <div class="row"><div class="lbl"><h3>Voz</h3></div><select id="voice" data-bind="voice.voice"></select></div>
+      <div class="row"><div class="lbl"><h3>Tono</h3></div><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.pitch" data-type="float" data-fmt="st" aria-label="Tono"><output></output></div></div>
+      <div class="row"><div class="lbl"><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.speed" data-type="float" data-fmt="x" aria-label="Velocidad"><output></output></div></div>
     </div>
-    <div class="card rows">
-      <div class="row"><div><h3>Micrófono</h3></div><select id="mic" data-bind="voice.mic"></select></div>
-      <div class="row"><div><h3>Altavoz</h3></div><select id="speaker" data-bind="voice.speaker"></select></div>
-      <div class="row end"><button class="btn" id="dev-refresh">Volver a buscar dispositivos</button></div>
+    <div class="group">
+      <h2>Salida</h2>
+      <div class="row"><div class="lbl"><h3>Altavoz</h3></div><div class="pick"><select id="speaker" data-bind="voice.speaker"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
+    </div>
+  </section>
+
+  <section id="tab-cerebro" class="tab" role="tabpanel" hidden>
+    <h1>Cerebro</h1>
+    <div class="group">
+      <h2>Charla</h2>
+      <div class="row"><div class="lbl"><h3>Hablar por su cuenta</h3><p class="hint">Comenta lo que pasa sin que le hables.</p></div><label class="switch"><input type="checkbox" data-bind="brain.chatty" aria-label="Hablar por su cuenta"><span></span></label></div>
+      <div class="row" id="comment-row"><div class="lbl"><h3>Cada cuánto</h3><p class="hint">Minutos entre comentarios.</p></div><div class="range"><input type="range" min="1" max="60" step="1" data-bind="brain.comment_minutes" data-type="int" data-fmt="min" aria-label="Cada cuánto comenta"><output></output></div></div>
+      <div class="row"><div class="lbl"><h3>Personalidad</h3><p class="hint">«Como yo» habla como tú escribes; lo aprende la app del celular.</p></div><div class="seg" data-bind="brain.personality"><button data-v="sarcastico">Sarcástico</button><button data-v="tierno">Tierno</button><button data-v="tranquilo">Tranquilo</button><button data-v="como_yo">Como yo</button></div></div>
+      <div class="row"><div class="lbl"><h3>Atención</h3><p class="hint">Se da cuenta si lo ignoras o si estás ocupado.</p></div><label class="switch"><input type="checkbox" data-bind="brain.attention" aria-label="Atención"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Visión</h3><p class="hint">Puede mirar tu pantalla para comentar.</p></div><label class="switch"><input type="checkbox" data-bind="brain.vision" aria-label="Visión"><span></span></label></div>
+    </div>
+    <div class="group">
+      <h2>Modelo</h2>
+      <div class="row"><div class="lbl"><h3>Proveedor</h3><p class="hint">Gemini es gratis con tu key. Local usa Ollama.</p></div><div class="seg" data-bind="brain.provider"><button data-v="gemini">Gemini</button><button data-v="ollama">Local</button></div></div>
+      <div class="keybox" id="key-card">
+        <div class="row"><div class="lbl"><h3>Key de Gemini</h3><p class="hint">Cifrada con tu usuario de Windows. Nunca sale de esta PC.</p></div><span class="pill" id="key-pill"><i></i><span></span></span></div>
+        <div class="keyline">
+          <input type="password" id="key" class="field" placeholder="Pega aquí tu key" autocomplete="off" spellcheck="false" aria-label="Key de Gemini">
+          <button class="btn primary" id="key-save">Guardar</button>
+        </div>
+        <div class="keyline">
+          <a href="#" class="link" data-url="https://aistudio.google.com/apikey">Conseguir una key gratis</a>
+          <span class="grow"></span>
+          <button class="btn" id="key-test">Probar</button>
+          <button class="btn danger" id="key-del">Borrar</button>
+        </div>
+        <p class="result" id="key-result" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Lista negra</h2>
+      <p class="hint">Si la ventana contiene alguna de estas palabras, el sapo no mira.</p>
+      <div class="chips" id="chips"></div>
+      <div class="keyline"><input type="text" id="chip-in" class="field" placeholder="Agregar palabra" maxlength="80" aria-label="Agregar palabra"><button class="btn" id="chip-add">Agregar</button></div>
     </div>
   </section>
 
   <section id="tab-clips" class="tab" role="tabpanel" hidden>
     <h1>Clips</h1>
-    <p class="lead">Di “sapo, clipea eso” y guarda lo que acaba de pasar.</p>
-    <div class="card rows">
-      <div class="row"><div><h3>Clips activados</h3><p class="hint">Graba un búfer en segundo plano con la GPU. Apagado no consume nada.</p></div><label class="switch"><input type="checkbox" data-bind="clips.enabled"><span></span></label></div>
-      <div class="row"><div><h3>Método</h3><p class="hint" id="clips-hint"></p></div><div class="seg" data-bind="clips.method"><button data-v="obs">OBS</button><button data-v="native">Sapo</button><button data-v="medal">Medal</button><button data-v="gamebar">Game Bar</button></div></div>
-      <div class="row"><div><h3>Duración</h3><p class="hint">Cuántos segundos hacia atrás guarda.</p></div><div class="range"><input type="range" min="5" max="120" step="5" data-bind="clips.seconds" data-type="int" data-fmt="s"><output></output></div></div>
-      <div class="row col"><h3>Carpeta</h3><input type="text" data-bind="clips.folder" placeholder="Videos\Sapo Clips" spellcheck="false"><p class="hint">Vacío = Videos\Sapo Clips.</p></div>
+    <div class="group">
+      <h2>Grabación</h2>
+      <div class="row"><div class="lbl"><h3>Clips</h3><p class="hint">Di «sapo, clipea eso». Apagado no consume nada.</p></div><label class="switch"><input type="checkbox" data-bind="clips.enabled" aria-label="Clips"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Método</h3><p class="hint" id="clips-hint"></p></div><div class="seg" data-bind="clips.method"><button data-v="obs">OBS</button><button data-v="native">Sapo</button><button data-v="medal">Medal</button><button data-v="gamebar">Game Bar</button></div></div>
+      <div class="row"><div class="lbl"><h3>Duración</h3><p class="hint">Segundos hacia atrás que guarda.</p></div><div class="range"><input type="range" min="5" max="120" step="5" data-bind="clips.seconds" data-type="int" data-fmt="s" aria-label="Duración"><output></output></div></div>
+      <div class="row"><div class="lbl"><h3>Carpeta</h3><p class="hint">Vacío = Videos\Sapo Clips.</p></div><input type="text" class="field wide" data-bind="clips.folder" placeholder="Videos\Sapo Clips" spellcheck="false" aria-label="Carpeta"></div>
     </div>
   </section>
 
   <section id="tab-celular" class="tab" role="tabpanel" hidden>
     <h1>Celular</h1>
-    <p class="lead">Une tu celular con el sapo: aprende cómo escribes y sabe cuándo estás jugando.</p>
-    <div class="card rows">
-      <div class="row"><div><h3>Enlace con el celular</h3><p class="hint">Abre el puerto 8766 solo en tu red local. La primera vez Windows puede pedir permiso en el firewall: acepta solo “Redes privadas”.</p></div><label class="switch"><input type="checkbox" data-bind="phone.enabled" id="phone-on"><span></span></label></div>
-    </div>
-    <div class="card" id="pair-card">
-      <div class="row"><div><h2>Vincular celular</h2><p class="hint">En la app del sapo: Ajustes › Tu PC › Ingresar código. Vale 5 minutos.</p></div><button class="btn primary" id="pair-new">Vincular celular</button></div>
-      <div class="pair" id="pair-box" hidden>
-        <output class="code" id="pair-code" aria-label="Código de vinculación"></output>
-        <p class="hint">Vence en <span id="pair-left"></span> · Esta PC: <span class="mono" id="pair-ip"></span></p>
-        <button class="btn" id="pair-cancel">Cancelar</button>
+    <div class="group">
+      <h2>Enlace</h2>
+      <div class="row"><div class="lbl"><h3>Enlace con el celular</h3><p class="hint">Puerto 8766 solo en tu red local. Si el firewall de Windows pregunta, acepta solo «Redes privadas».</p></div><label class="switch"><input type="checkbox" data-bind="phone.enabled" id="phone-on" aria-label="Enlace con el celular"><span></span></label></div>
+      <div id="pair-card">
+        <div class="row"><div class="lbl"><h3>Vincular celular</h3><p class="hint">En la app: Ajustes › Tu PC › Ingresar código. Vale 5 minutos.</p></div><button class="btn primary" id="pair-new">Vincular</button></div>
+        <div class="pair" id="pair-box" hidden>
+          <output class="code" id="pair-code" aria-label="Código de vinculación"></output>
+          <p class="hint">Vence en <span id="pair-left"></span> · Esta PC: <span class="mono" id="pair-ip"></span></p>
+          <button class="btn" id="pair-cancel">Cancelar</button>
+        </div>
+        <p class="result" id="pair-result" aria-live="polite"></p>
       </div>
-      <p class="result" id="pair-result" aria-live="polite"></p>
     </div>
-    <div class="card">
-      <h2>Celulares vinculados</h2>
+    <div class="group">
+      <h2>Vinculados</h2>
       <ul class="devices" id="devices"></ul>
     </div>
   </section>
 
   <section id="tab-inicio" class="tab" role="tabpanel" hidden>
     <h1>Inicio</h1>
-    <p class="lead">Que el sapo te reciba al prender la PC.</p>
-    <div class="card rows">
-      <div class="row"><div><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto"><span></span></label></div>
-      <div class="row col"><h3>Comando</h3><input type="text" id="auto-cmd" placeholder="&quot;C:\ruta\a\Sapo.exe&quot;" spellcheck="false"><p class="hint">Se guarda en tu usuario (sin permisos de administrador).</p></div>
+    <div class="group">
+      <h2>Windows</h2>
+      <div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto" aria-label="Arrancar con Windows"><span></span></label></div>
+      <div class="row col"><div class="lbl"><h3>Comando</h3><p class="hint">Se guarda en tu usuario, sin permisos de administrador.</p></div><input type="text" class="field mono-in" id="auto-cmd" placeholder="&quot;C:\ruta\a\Sapo.exe&quot;" spellcheck="false" aria-label="Comando"></div>
     </div>
   </section>
 
@@ -139,12 +176,13 @@
     <div class="about">
       <img id="about-img" alt="Sapo">
       <h1>Sapo-Jarvis</h1>
-      <p class="lead">Preferencias del Sapo <span id="version"></span></p>
-      <p>Una mascota-asistente para tu escritorio. Libre, gratis y sin telemetría. Licencia MIT.</p>
+      <p class="ver" id="version"></p>
+      <p>Mascota-asistente para tu escritorio. Libre, gratis y sin telemetría. Licencia MIT.</p>
       <p><a href="#" class="link" data-url="https://github.com/yokyznt/sapo-jarvis">github.com/yokyznt/sapo-jarvis</a></p>
-      <div class="card rows left">
-        <div class="row"><div><h3>Carpeta de configuración</h3><p class="hint mono" id="home"></p></div><button class="btn" id="open-home">Abrir</button></div>
-      </div>
+    </div>
+    <div class="group">
+      <h2>Archivos</h2>
+      <div class="row"><div class="lbl"><h3>Carpeta de configuración</h3><p class="hint mono" id="home"></p></div><button class="btn" id="open-home">Abrir</button></div>
     </div>
   </section>
 </main>

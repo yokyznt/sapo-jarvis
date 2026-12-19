@@ -4,6 +4,7 @@ import threading
 from . import __version__, autostart, gemini, phone, secrets, store, system
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
+LISTEN = {"siempre": True, "palabra": False, "apagado": False}
 
 
 class Api:
@@ -11,6 +12,7 @@ class Api:
         self._run_key = run_key
         self._run_name = run_name
         self._lock = threading.Lock()
+        self._frame = None
 
     def state(self) -> dict:
         cfg = store.effective()
@@ -24,6 +26,8 @@ class Api:
             "env_key": bool(os.environ.get("GEMINI_API_KEY")),
             "startup": self._startup(cfg),
             "phone": phone.state(),
+            "voice_off": (store.home() / "oido_apagado").is_file(),
+            "maximized": bool(self._frame and self._frame.maximized()),
             "about": {"version": __version__, "home": str(store.home()), "config": str(store.config_path())},
         }
 
@@ -41,6 +45,27 @@ class Api:
             return {"ok": False, "error": str(e).strip("'")}
         except OSError:
             return {"ok": False, "error": "No pude guardar el archivo de configuración."}
+
+    def set_listen(self, mode: str) -> dict:
+        if mode not in LISTEN:
+            return {"ok": False, "error": "modo de escucha inválido"}
+        try:
+            with self._lock:
+                store.update_many([("voice", "listen", mode), ("brain", "ambient", LISTEN[mode])])
+        except OSError:
+            return {"ok": False, "error": "No pude guardar el archivo de configuración."}
+        return {"ok": True, "value": mode, "ambient": LISTEN[mode]}
+
+    def win(self, action: str) -> dict:
+        if self._frame is None or action not in ("min", "max", "close"):
+            return {"ok": False}
+        return {"ok": True, "maximized": self._frame.act(action)}
+
+    def win_state(self) -> dict:
+        return {"maximized": bool(self._frame and self._frame.maximized())}
+
+    def win_drag(self, edge: str = "caption") -> bool:
+        return bool(self._frame and self._frame.drag(edge))
 
     def pin(self):
         return store.effective()["pc"]["pin"]

@@ -5,12 +5,22 @@ let savedTimer = 0;
 let pairTimer = 0;
 
 const ENERGY = { Zen: "Casi no se mueve. Ideal para concentrarte.", Normal: "Brinca y curiosea de vez en cuando.", Travieso: "Más inquieto y juguetón." };
+const NOTCH = { principal: "Isla arriba del monitor principal.", arriba: "Isla en el monitor de arriba.", apagado: "Sin isla." };
+const LISTEN = {
+  siempre: "Oye todo y decide cuándo meterse a la plática.",
+  palabra: "Solo despierta cuando dices la palabra clave.",
+  apagado: "No usa el micrófono para nada.",
+};
+const ENGINE = { texto: "Busca la frase en lo que transcribe. No necesita modelo.", oww: "Modelo de palabra clave. Más rápido y ligero." };
+const SIZES = ["Chico", "Mediano", "Grande"];
+const SCALE = [0.62, 0.8, 1];
 const FMT = {
   pct: v => Math.round(v * 100) + "%",
-  min: v => v + " min",
+  min: v => v + "m",
   st: v => (v > 0 ? "+" : "") + Number(v).toFixed(1),
   x: v => Number(v).toFixed(2) + "×",
-  s: v => v + " s",
+  s: v => v + "s",
+  thr: v => Number(v).toFixed(2),
 };
 const CLIPS = {
   obs: "Usa tu OBS escondido. Graba juegos en pantalla completa exclusiva y es compatible con anti-cheat.",
@@ -18,6 +28,7 @@ const CLIPS = {
   medal: "Manda tu atajo de Medal (F8). Algunos anti-cheat lo pueden ver mal.",
   gamebar: "Manda Win+Alt+G a la Xbox Game Bar. Algunos anti-cheat lo pueden ver mal.",
 };
+const CLOCK = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
 const svgUrl = svg => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 
@@ -31,10 +42,9 @@ function toast(msg) {
 
 function saved() {
   const el = $("#saved");
-  el.textContent = "Guardado ✓";
-  el.style.opacity = 1;
+  el.classList.add("on");
   clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => (el.style.opacity = 0), 1600);
+  savedTimer = setTimeout(() => el.classList.remove("on"), 1400);
 }
 
 async function put(path, value) {
@@ -76,24 +86,68 @@ function render() {
   });
   $$("input[type=checkbox][data-bind]").forEach(i => (i.checked = !!get(i.dataset.bind)));
   $$("input[type=range][data-bind]").forEach(i => { i.value = get(i.dataset.bind); paintRange(i); });
-  $$("input[type=text][data-bind]").forEach(i => (i.value = get(i.dataset.bind)));
+  $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
+  $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
   $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.skin));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
   renderPin(c.pc.pin);
+  renderStage();
 
   const voices = S.voices[c.voice.engine === "local" ? "local" : "gemini"];
   fillSelect($("#voice"), voices.map(v => [v, v]), c.voice.voice);
   fillSelect($("#mic"), [["", "Predeterminado de Windows"], ...S.devices.inputs.map(d => [d, d.trim()])], c.voice.mic);
   fillSelect($("#speaker"), [["", "Predeterminado de Windows"], ...S.devices.outputs.map(d => [d, d.trim()])], c.voice.speaker);
 
+  renderListen();
+  $("#comment-row").classList.toggle("dim", !c.brain.chatty);
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
   renderKey();
   renderChips();
   renderStartup();
   renderPhone();
+}
+
+function renderListen() {
+  const v = S.config.voice;
+  const mode = v.listen;
+  $$("#listen button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
+  $("#listen-hint").textContent = LISTEN[mode] || "";
+  $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
+  $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
+  const off = mode === "apagado";
+  $$("#tab-oido .group:first-of-type .row").slice(1).forEach(r => r.classList.toggle("dim", off));
+  if (!off) $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
+  $$("#tab-oido .group").slice(1).forEach(g => g.classList.toggle("dim", off));
+  const [a, b] = (v.quiet_hours || "").split("-");
+  const on = !!v.quiet_hours;
+  $("#q-on").checked = on;
+  if (on) {
+    if (document.activeElement !== $("#q-from")) $("#q-from").value = a;
+    if (document.activeElement !== $("#q-to")) $("#q-to").value = b;
+  }
+  if (!$("#q-from").value) $("#q-from").value = "23:00";
+  if (!$("#q-to").value) $("#q-to").value = "07:00";
+  $("#quiet-hint").textContent = on ? `El micrófono descansa de ${a} a ${b}.` : "Apagado: escucha a cualquier hora.";
+}
+
+function renderStage() {
+  const c = S.config.pc;
+  const skin = S.skins.find(s => s.id === c.skin) || S.skins[0];
+  const frog = $("#stage-frog");
+  frog.style.setProperty("--s", SCALE[c.size] || SCALE[0]);
+  $("#stage-size").textContent = SIZES[c.size] || SIZES[0];
+  if (!skin) return;
+  $("#stage-name").textContent = skin.name;
+  if (frog.dataset.skin !== skin.id) {
+    frog.dataset.skin = skin.id;
+    if (skin.svg) $("#preview").src = svgUrl(skin.svg);
+    frog.classList.remove("pop");
+    void frog.offsetWidth;
+    frog.classList.add("pop");
+  }
 }
 
 function renderPhone() {
@@ -154,20 +208,20 @@ function showCode(r) {
     if (++n % 2 && left > 0) return;
     const st = await pywebview.api.phone_state();
     S.phone = st;
-    if (st.devices.length > before && !st.pending) { hideCode("¡Celular vinculado!", "ok"); renderPhone(); }
+    if (st.devices.length > before && !st.pending) { hideCode("Celular vinculado.", "ok"); renderPhone(); }
     else if (!st.pending) hideCode(left <= 0 ? "El código venció. Genera otro." : "El código ya no sirve. Genera otro.", "bad");
   }, 1000);
 }
 
 function renderPin(pin) {
-  $("#pin-text").textContent = pin ? `Está sentado en su nenúfar (${Math.round(pin.x)}, ${Math.round(pin.y)}).` : "Anda libre por el escritorio.";
+  $("#pin-text").textContent = pin ? `Sentado en su nenúfar (${Math.round(pin.x)}, ${Math.round(pin.y)}).` : "Anda libre por el escritorio.";
   $("#unpin").disabled = !pin;
 }
 
 function renderKey() {
   const pill = $("#key-pill");
   pill.classList.toggle("ok", S.has_key || S.env_key);
-  pill.textContent = S.has_key ? "Key guardada" : S.env_key ? "Usando GEMINI_API_KEY" : "Sin key";
+  $("span", pill).textContent = S.has_key ? "Key guardada" : S.env_key ? "GEMINI_API_KEY" : "Sin key";
   $("#key-del").disabled = !S.has_key;
   $("#key-test").disabled = !S.has_key && !S.env_key;
 }
@@ -199,12 +253,58 @@ function renderStartup() {
     : (st.found ? "La ruta del comando no existe." : "No encontré Sapo.exe. Escribe el comando abajo para habilitarlo.");
 }
 
-function bind() {
-  $$("nav button").forEach(b => (b.onclick = () => {
-    $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
-    $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
-    $("main").scrollTop = 0;
+function showTab(b) {
+  $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
+  $(".nav-mark").style.setProperty("--y", b.offsetTop + "px");
+  $("#bar-tab").textContent = b.lastChild.textContent;
+  $("main").scrollTop = 0;
+}
+
+async function saveQuiet() {
+  const a = $("#q-from").value.trim();
+  const b = $("#q-to").value.trim();
+  if (!$("#q-on").checked) { await put("voice.quiet_hours", ""); renderListen(); return; }
+  if (!CLOCK.test(a) || !CLOCK.test(b)) { toast("La hora va como 23:00"); return; }
+  await put("voice.quiet_hours", a + "-" + b);
+  renderListen();
+}
+
+function bindWindow() {
+  const bar = $("#bar");
+  let down = null;
+  bar.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    down = { x: e.screenX, y: e.screenY };
+  });
+  bar.addEventListener("pointermove", e => {
+    if (!down) return;
+    if (Math.abs(e.screenX - down.x) + Math.abs(e.screenY - down.y) < 4) return;
+    down = null;
+    pywebview.api.win_drag("caption");
+  });
+  window.addEventListener("pointerup", () => (down = null));
+  bar.addEventListener("dblclick", e => { if (!e.target.closest("button")) winAct("max"); });
+  $$("[data-win]").forEach(b => (b.onclick = () => winAct(b.dataset.win)));
+  $$(".grip").forEach(g => g.addEventListener("pointerdown", e => {
+    if (e.button === 0) pywebview.api.win_drag(g.dataset.edge);
   }));
+  window.addEventListener("resize", () => {
+    clearTimeout(bindWindow._t);
+    bindWindow._t = setTimeout(async () => {
+      const st = await pywebview.api.win_state();
+      document.body.classList.toggle("max", !!st.maximized);
+    }, 120);
+  });
+}
+
+async function winAct(action) {
+  const r = await pywebview.api.win(action);
+  if (r && r.ok) document.body.classList.toggle("max", !!r.maximized);
+}
+
+function bind() {
+  $$("nav button").forEach(b => (b.onclick = () => showTab(b)));
 
   $$(".seg[data-bind]").forEach(seg => $$("button", seg).forEach(b => (b.onclick = async () => {
     const path = seg.dataset.bind;
@@ -218,7 +318,14 @@ function bind() {
     }
   })));
 
-  $$("input[type=checkbox][data-bind]").forEach(i => (i.onchange = () => put(i.dataset.bind, i.checked)));
+  $$("#listen button").forEach(b => (b.onclick = async () => {
+    const r = await pywebview.api.set_listen(b.dataset.v);
+    if (r.ok) { S.config.voice.listen = r.value; S.config.brain.ambient = r.ambient; saved(); }
+    else toast("No se guardó: " + r.error);
+    renderListen();
+  }));
+
+  $$("input[type=checkbox][data-bind]").forEach(i => (i.onchange = async () => { await put(i.dataset.bind, i.checked); render(); }));
   $$("input[type=range][data-bind]").forEach(i => {
     i.oninput = () => paintRange(i);
     i.onchange = () => put(i.dataset.bind, i.dataset.type === "int" ? parseInt(i.value, 10) : Number(i.value));
@@ -228,6 +335,10 @@ function bind() {
     const v = s.dataset.type === "monitor" && s.value !== "auto" ? Number(s.value) : s.value;
     put(s.dataset.bind, v);
   }));
+
+  $("#q-on").onchange = saveQuiet;
+  $("#q-from").onchange = saveQuiet;
+  $("#q-to").onchange = saveQuiet;
 
   $("#unpin").onclick = async () => {
     const r = await pywebview.api.unpin();
@@ -262,7 +373,13 @@ function bind() {
   $("#chip-add").onclick = addChip;
   $("#chip-in").onkeydown = e => { if (e.key === "Enter") addChip(); };
 
-  $("#dev-refresh").onclick = async () => { S.devices = await pywebview.api.devices(); render(); saved(); };
+  $$("[data-refresh]").forEach(b => (b.onclick = async () => {
+    b.classList.remove("spin");
+    void b.offsetWidth;
+    b.classList.add("spin");
+    S.devices = await pywebview.api.devices();
+    render();
+  }));
 
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
   $("#pair-new").onclick = async () => {
@@ -281,6 +398,7 @@ function bind() {
 
   $$("[data-url]").forEach(a => (a.onclick = e => { e.preventDefault(); pywebview.api.open_url(a.dataset.url); }));
   $("#open-home").onclick = () => pywebview.api.open_folder();
+  bindWindow();
 }
 
 async function saveKey() {
@@ -315,7 +433,7 @@ function gallery() {
     b.className = "skin";
     b.dataset.id = s.id;
     b.setAttribute("role", "radio");
-    b.style.setProperty("--tint", `color-mix(in srgb, ${s.body} 32%, white)`);
+    b.setAttribute("aria-label", s.name);
     const img = document.createElement("img");
     img.alt = "";
     if (s.svg) img.src = svgUrl(s.svg);
@@ -325,20 +443,20 @@ function gallery() {
     b.onclick = async () => { if (await put("pc.skin", s.id)) render(); };
     return b;
   }));
-  $("#skins").setAttribute("role", "radiogroup");
   const own = S.skins.find(s => s.id === "clasico") || S.skins[0];
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
 }
 
 async function start() {
   S = await pywebview.api.state();
+  document.body.classList.toggle("max", !!S.maximized);
   $("#version").textContent = "v" + S.about.version;
   $("#home").textContent = S.about.home;
   gallery();
   bind();
   render();
-  const first = START_TAB && $(`nav button[data-tab="${START_TAB}"]`);
-  if (first) first.click();
+  const first = (START_TAB && $(`nav button[data-tab="${START_TAB}"]`)) || $("nav button");
+  showTab(first);
   setInterval(async () => {
     const pin = await pywebview.api.pin();
     if (JSON.stringify(pin) !== JSON.stringify(S.config.pc.pin)) { S.config.pc.pin = pin; renderPin(pin); }
