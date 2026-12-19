@@ -76,7 +76,11 @@ public partial class Frog
         if (_wsOpen) _ws.SendText(JsonSerializer.Serialize(msg));
     }
 
-    void SendEvent(string name) => Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = name, ["boredom"] = _boredom });
+    void SendEvent(string name)
+    {
+        _pet?.On(name);
+        Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = name, ["boredom"] = _boredom });
+    }
 
     void Handle(string raw)
     {
@@ -154,6 +158,10 @@ public partial class Frog
                     var ck = root.GetProperty("kind").GetString() ?? "corto";
                     ApplyCroakMood(ck);
                     Croak(ck);
+                    break;
+                case "hermes_done":
+                case "hermes_task":
+                    NotchHermes(root);
                     break;
                 case "confirm_reply":
                 case "confirm_done":
