@@ -97,6 +97,7 @@ class BrainConfig:
     ambient: bool = True
     roast_minutes: float = 4.0
     hermes: bool = True
+    chatty: bool = False
     project_roots: tuple[str, ...] = ("~/Trabajos/Proyectos", "D:/Trabajos/Proyectos", "~/Documents/GitHub", "~/source/repos")
     blacklist: tuple[str, ...] = DEFAULT_BLACKLIST
 
@@ -119,7 +120,7 @@ class BrainConfig:
         minutes = raw.get("comment_minutes")
         if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and 1 <= minutes <= 240:
             values["comment_minutes"] = float(minutes)
-        for key in ("attention", "vision", "ambient", "hermes"):
+        for key in ("attention", "vision", "ambient", "hermes", "chatty"):
             if isinstance(raw.get(key), bool):
                 values[key] = raw[key]
         roast = raw.get("roast_minutes")

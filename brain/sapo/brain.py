@@ -32,6 +32,7 @@ Capture = Callable[[Foreground], bytes]
 Done = list[tuple[dict[str, Any], Result]]
 INTERACTIONS = {"petted", "thrown"}
 SPONTANEOUS = {"ignored"}
+QUIET_CROAKS = {"petted": "feliz", "thrown": "sorpresa", "woke": "corto", "stole_cursor": "grunon", "moved_window": "doble"}
 URGENT_WIN = {"battery_low", "offline"}
 
 
@@ -191,10 +192,10 @@ class Brain:
         if laugh and self.ambient.laugh_due():
             self.ambient.laughed()
             await self.send(croak("feliz"))
-            if self.ambient.roast_due() and self.rng.random() < 0.5:
+            if self.config.brain.chatty and self.ambient.roast_due() and self.rng.random() < 0.5:
                 await self.roast(text, laugh=True)
             return
-        if not laugh and self.ambient.roast_due() and len(text.split()) >= 4:
+        if not laugh and self.config.brain.chatty and self.ambient.roast_due() and len(text.split()) >= 4:
             await self.roast(text)
 
     async def roast(self, text: str, laugh: bool = False) -> bool:
@@ -346,7 +347,7 @@ class Brain:
         self.awaiting = False
 
     def spontaneous_ok(self) -> bool:
-        if self.quiet() or self.awaiting:
+        if not self.config.brain.chatty or self.quiet() or self.awaiting:
             return False
         return self.clock() - self.last_spontaneous >= self.gap
 
@@ -876,6 +877,10 @@ class Brain:
             return
         if name in INTERACTIONS:
             self.interacted()
+        if not self.config.brain.chatty:
+            if name in QUIET_CROAKS:
+                await self.send(croak(QUIET_CROAKS[name]))
+            return
         if self.quiet() or not self.event_limiter.allow(name):
             return
         spontaneous = name in SPONTANEOUS
