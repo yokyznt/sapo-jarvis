@@ -52,10 +52,32 @@ public sealed class Desktop
         {
             var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
             if (Win32.GetMonitorInfo(h, ref info))
-                list.Add(new MonitorArea(ToRect(info.rcMonitor), ToRect(info.rcWork), (info.dwFlags & 1) != 0));
+                list.Add(new MonitorArea(ToRect(info.rcMonitor), SafeArea(info.rcMonitor, info.rcWork), (info.dwFlags & 1) != 0));
             return true;
         }, IntPtr.Zero);
         return list;
+    }
+
+    public static Rect2I SafeArea(Win32.RECT mon, Win32.RECT work)
+    {
+        var w = work;
+        for (uint edge = 0; edge < 4; edge++)
+        {
+            var d = new Win32.APPBARDATA { cbSize = Marshal.SizeOf<Win32.APPBARDATA>(), uEdge = edge, rc = mon };
+            if (Win32.SHAppBarMessage(0xB, ref d) == IntPtr.Zero) continue;
+            if (edge == 0) w.Left = Math.Max(w.Left, mon.Left + 2);
+            if (edge == 1) w.Top = Math.Max(w.Top, mon.Top + 2);
+            if (edge == 2) w.Right = Math.Min(w.Right, mon.Right - 2);
+            if (edge == 3) w.Bottom = Math.Min(w.Bottom, mon.Bottom - 2);
+        }
+        return ToRect(w);
+    }
+
+    public bool InBarStrip(Vector2I p)
+    {
+        foreach (var a in Areas)
+            if (a.Monitor.HasPoint(p)) return !a.Work.HasPoint(p);
+        return false;
     }
 
     public bool SyncMonitors()
@@ -249,6 +271,7 @@ public sealed class Desktop
             int overhang = Math.Max(Math.Max(m.Left - r.Left, m.Top - r.Top), Math.Max(r.Right - m.Right, r.Bottom - m.Bottom));
             fullscreen = !Win32.IsZoomed(fg) && covers && overhang <= 2;
         }
+        fullscreen = fullscreen || Win32.FullscreenState();
         if (!known && !fullscreen) return;
         GameRunning = true;
         GameMonitor = ToRect(info.rcMonitor);

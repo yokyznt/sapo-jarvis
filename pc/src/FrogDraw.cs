@@ -125,13 +125,6 @@ public partial class Frog
 
     void UpdateRegion()
     {
-        if (_state is State.Held or State.Air)
-        {
-            if (_region.Length == 0) return;
-            _region = System.Array.Empty<Vector2>();
-            DisplayServer.WindowSetMousePassthrough(_region);
-            return;
-        }
         var xf = BaseXf();
         var pts = new List<Vector2>();
         foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1)) pts.Add(xf * (p * 1.14f));
@@ -164,6 +157,19 @@ public partial class Frog
         AddMenuRegion(pts);
         AddReactionRegion(pts);
         if (_skin.Accessory != "none") AddCircle(pts, xf * new Vector2(R * 0.5f, -R * 1.35f), R * 0.75f);
+        var o0 = Origin;
+        var need = new Rect2(pts[0] + o0, Vector2.Zero);
+        foreach (var p in pts) need = need.Expand(p + o0);
+        FitWindow(need);
+        var shift = o0 - Origin;
+        if (_state is State.Held or State.Air)
+        {
+            if (_region.Length == 0) return;
+            _region = System.Array.Empty<Vector2>();
+            DisplayServer.WindowSetMousePassthrough(_region);
+            return;
+        }
+        for (int i = 0; i < pts.Count; i++) pts[i] += shift;
         var hull = Geometry2D.ConvexHull(pts.ToArray());
         if (SameRegion(hull)) return;
         _region = hull;

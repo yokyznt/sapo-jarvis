@@ -371,7 +371,7 @@ def notification_busy() -> bool:
             return False
     except OSError:
         return False
-    return state.value in (2, 3, 4)
+    return state.value in (3, 4)
 
 
 def idle_seconds() -> float:

@@ -72,7 +72,11 @@ public partial class Frog : Node2D
 
     bool CanTouch => !_calm && !_hidden && !_desk.GameRunning && _napTimer <= 0f;
     bool Grounded => _state is State.Idle or State.Crouch or State.Tongue or State.Sleep or State.Dance;
-    Vector2 Origin => _desk.Bounds.Position;
+    Rect2I _win;
+    bool _lowered, _dormant;
+    Timer _dormantTimer;
+    const int WinMin = 256;
+    Vector2 Origin => _win.Position;
     Rect2I Area => _desk.AreaAt(_pos).Work;
     int MinTopGap => (int)(R * 2.6f);
 
@@ -121,10 +125,10 @@ public partial class Frog : Node2D
         LoadPrefs();
         R = _baseR * SizeScale;
         _jelly = new Jelly(R);
-        SetupWindow(_desk.Bounds);
+        _pos = new Vector2(area.Work.Position.X + area.Work.Size.X * 0.5f, area.Work.Position.Y + R * 2f);
+        SetupWindow(new Rect2I((Vector2I)(_pos - new Vector2(WinMin * 0.5f, WinMin * 0.62f)).Round(), new Vector2I(WinMin, WinMin)));
         SetupBubble();
         SetupSound();
-        _pos = new Vector2(area.Work.Position.X + area.Work.Size.X * 0.5f, area.Work.Position.Y + R * 2f);
         _desk.Refresh(MinTopGap);
         _rng.Randomize();
         RestorePin();
@@ -141,7 +145,49 @@ public partial class Frog : Node2D
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, w.Position.X, w.Position.Y, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        _win = w;
         Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
+        _dormantTimer = new Timer { WaitTime = 1.0, OneShot = false, ProcessCallback = Timer.TimerProcessCallback.Idle };
+        _dormantTimer.Timeout += DormantTick;
+        AddChild(_dormantTimer);
+    }
+
+    void FitWindow(Rect2 need)
+    {
+        var size = new Vector2I(Math.Max(WinMin, Ceil64(need.Size.X + 48f)), Math.Max(WinMin, Ceil64(need.Size.Y + 48f)));
+        var at = _pos - new Vector2(size.X * 0.5f, size.Y * 0.62f);
+        at.X = Mathf.Min(Mathf.Max(at.X, need.End.X + 24f - size.X), need.Position.X - 24f);
+        at.Y = Mathf.Min(Mathf.Max(at.Y, need.End.Y + 24f - size.Y), need.Position.Y - 24f);
+        var b = _desk.AreaAt(_pos).Monitor;
+        at.X = Mathf.Clamp(at.X, b.Position.X, Mathf.Max(b.Position.X, b.End.X - size.X));
+        at.Y = Mathf.Clamp(at.Y, b.Position.Y, Mathf.Max(b.Position.Y, b.End.Y - size.Y));
+        var r = new Rect2I((Vector2I)at.Round(), size);
+        if (r == _win) return;
+        uint flags = Win32.SWP_NOACTIVATE | Win32.SWP_NOZORDER | (r.Size == _win.Size ? Win32.SWP_NOSIZE : 0);
+        Win32.SetWindowPos(_hwnd, IntPtr.Zero, r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, flags);
+        _win = r;
+    }
+
+    static int Ceil64(float v) => ((int)Mathf.Ceil(v) + 63) / 64 * 64;
+
+    void Sleep(bool on)
+    {
+        if (on == _dormant) return;
+        _dormant = on;
+        RenderingServer.RenderLoopEnabled = !on;
+        Engine.MaxFps = on ? 4 : 60;
+        SetProcess(!on);
+        if (on) _dormantTimer.Start();
+        else _dormantTimer.Stop();
+        GD.Print(on ? "dormido (juego)" : "despierto");
+    }
+
+    void DormantTick()
+    {
+        _desk.SyncMonitors();
+        _desk.Refresh(MinTopGap);
+        PollBrain(1f);
+        if (!_desk.GameRunning) UpdateVisibility(false);
     }
 
     public override void _Process(double delta)
@@ -163,6 +209,7 @@ public partial class Frog : Node2D
             bool monitors = _desk.SyncMonitors();
             _desk.Refresh(MinTopGap);
             UpdateVisibility(monitors);
+            UpdateZ();
             ValidatePlatform();
         }
         UpdateWin(dt);
@@ -205,6 +252,8 @@ public partial class Frog : Node2D
         TickTray(dt);
         UpdateRegion();
         QueueRedraw();
+        int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
+        if (Engine.MaxFps != fps) Engine.MaxFps = fps;
     }
 
     void PollHotkeys()
@@ -218,12 +267,11 @@ public partial class Frog : Node2D
 
     void UpdateVisibility(bool monitors)
     {
-        var bounds = Desktop.Union(_desk.Areas, _desk.GameMonitor);
-        bool hide = bounds.Size.X <= 0 || _userHidden;
+        var bounds = Desktop.Union(_desk.Areas, null);
+        bool hide = bounds.Size.X <= 0 || _userHidden || _desk.GameRunning;
         if (!hide && (bounds != _desk.Bounds || monitors))
         {
             _desk.Bounds = bounds;
-            SetupWindow(bounds);
             _region = Array.Empty<Vector2>();
             if (!_desk.Areas.Exists(m => _desk.Allowed(m) && m.Work.HasPoint((Vector2I)_pos.Round())))
             {
@@ -241,7 +289,21 @@ public partial class Frog : Node2D
         if (hide == _hidden) return;
         _hidden = hide;
         Win32.ShowWindow(_hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOWNOACTIVATE);
-        if (!hide) Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | 0x2 | Win32.SWP_NOACTIVATE);
+        if (!hide) Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        _lowered = false;
+        Sleep(hide && _desk.GameRunning);
+    }
+
+    void UpdateZ()
+    {
+        if (_hidden) return;
+        var cur = (Vector2I)_cursor.Round();
+        var fg = Win32.GetForegroundWindow();
+        var cls = fg == IntPtr.Zero ? "" : Desktop.ClassOf(fg);
+        bool low = _desk.InBarStrip(cur) || cls is "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
+        if (low == _lowered) return;
+        _lowered = low;
+        Win32.SetWindowPos(_hwnd, low ? Win32.HWND_NOTOPMOST : Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
     }
 
     void PollMouse(float dt)
@@ -344,7 +406,7 @@ public partial class Frog : Node2D
 
     void KeepOnTop()
     {
-        if (_hidden || _hwnd == IntPtr.Zero) return;
+        if (_hidden || _lowered || _hwnd == IntPtr.Zero) return;
         var c = _pos + new Vector2(0, -R * 0.15f);
         var hit = Win32.WindowFromPoint(new Win32.POINT { X = (int)c.X, Y = (int)c.Y });
         if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;

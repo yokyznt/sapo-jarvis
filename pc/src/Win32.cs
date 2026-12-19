@@ -26,6 +26,13 @@ public static class Win32
     public const uint SWP_NOZORDER = 0x4;
     public const uint SWP_NOACTIVATE = 0x10;
     public const uint SWP_FRAMECHANGED = 0x20;
+    public const uint SWP_NOMOVE = 0x2;
+    public static readonly IntPtr HWND_NOTOPMOST = new(-2);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public RECT rc; public IntPtr lParam; }
+    [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
+    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+    public static bool FullscreenState() => SHQueryUserNotificationState(out var q) == 0 && (q == 3 || q == 4);
     public const int SW_HIDE = 0;
     public const int SW_SHOWNOACTIVATE = 4;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
