@@ -57,12 +57,14 @@ class Listener:
         on_event: Callable[[dict[str, Any]], None] | None = None,
         phrase: Callable[[], str] | None = None,
         precise: Callable[[np.ndarray], str] | None = None,
+        kws: Any = None,
     ) -> None:
         self.vad = vad
         self.stt = stt
         self.wake = wake
         self.phrase = phrase
         self.precise = precise
+        self.kws = kws
         self.heard = ""
         self.prefix = ""
         self.early: tuple[int, int, Future] | None = None
@@ -87,12 +89,28 @@ class Listener:
     def feed(self, samples: np.ndarray) -> list[dict[str, Any]]:
         with self.lock:
             out = []
+            out.extend(self.spot(samples))
             for segment in self.vad.feed(samples):
                 out.extend(self.segment(segment))
             out.extend(self.peek())
             self.speculate()
             out.extend(self.tick())
             return out
+
+    def spot(self, samples: np.ndarray) -> list[dict[str, Any]]:
+        if self.kws is None:
+            return []
+        try:
+            hit = self.kws.feed(samples)
+        except Exception as e:
+            log.warning("kws falló, lo desactivo: %r", e)
+            self.kws = None
+            return []
+        if not hit or self.armed or self.prefix:
+            return []
+        log.info("palabra clave oída por kws (%.2f)", getattr(self.kws, "score", 0.0))
+        self.armed_until = self.clock() + self.timeout
+        return self.notify(listening(True))
 
     def flush(self) -> list[dict[str, Any]]:
         with self.lock:
@@ -628,6 +646,19 @@ def build_live(conf: LiveConfig) -> LiveSession:
     )
 
 
+def build_kws(conf: LiveConfig) -> Any:
+    v = conf.voice
+    if v.wake_engine != "oww":
+        return None
+    try:
+        from .kws import Kws
+
+        return Kws(v.wake_model, v.wake_threshold)
+    except Exception as e:
+        log.warning("no pude cargar el modelo oww (%r), uso activación por texto", e)
+        return None
+
+
 async def run(args: argparse.Namespace) -> None:
     loop = asyncio.get_running_loop()
     print("Cargando modelos de voz...", flush=True)
@@ -647,7 +678,7 @@ async def run(args: argparse.Namespace) -> None:
             return ""
         return precise.transcribe(samples)
 
-    listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact)
+    listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact, kws=build_kws(conf))
     live = build_live(conf)
     live.start()
     speaker = Speaker(build_voice(args, conf), args.salida, live=live)
