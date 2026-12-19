@@ -14,8 +14,14 @@ public partial class Frog : Node2D
         public float V, Vel;
         public void To(float target, float k, float d, float dt)
         {
-            Vel += (k * (target - V) - d * Vel) * dt;
-            V += Vel * dt;
+            int n = Math.Clamp((int)Mathf.Ceil(dt * 240f), 1, 32);
+            float h = Mathf.Min(dt, 0.25f) / n;
+            for (int i = 0; i < n; i++)
+            {
+                Vel += (k * (target - V) - d * Vel) * h;
+                V += Vel * h;
+            }
+            if (!float.IsFinite(V) || !float.IsFinite(Vel)) { V = target; Vel = 0f; }
         }
     }
 
@@ -24,8 +30,14 @@ public partial class Frog : Node2D
         public Vector2 V, Vel;
         public void To(Vector2 target, float k, float d, float dt)
         {
-            Vel += (k * (target - V) - d * Vel) * dt;
-            V += Vel * dt;
+            int n = Math.Clamp((int)Mathf.Ceil(dt * 240f), 1, 32);
+            float h = Mathf.Min(dt, 0.25f) / n;
+            for (int i = 0; i < n; i++)
+            {
+                Vel += (k * (target - V) - d * Vel) * h;
+                V += Vel * h;
+            }
+            if (!V.IsFinite() || !Vel.IsFinite()) { V = target; Vel = Vector2.Zero; }
         }
     }
 
