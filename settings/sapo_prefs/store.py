@@ -6,9 +6,9 @@ from pathlib import Path
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "pin": None, "sounds": True, "volume": 0.6},
-    "brain": {"provider": "gemini", "personality": "sarcastico", "comment_minutes": 10, "attention": True, "vision": True, "blacklist": BLACKLIST},
-    "voice": {"enabled": True, "wake": "oye sapo", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
+    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "pin": None, "sounds": True, "volume": 0.6},
+    "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
+    "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
@@ -137,18 +137,41 @@ def _wake(v):
     return v.lower()
 
 
+def _clock(v: str) -> str:
+    h, sep, m = v.partition(":")
+    if not sep or not h.isdigit() or not m.isdigit() or len(h) > 2 or len(m) != 2 or int(h) > 23 or int(m) > 59:
+        raise ValueError("la hora va como 23:00")
+    return f"{int(h):02d}:{m}"
+
+
+def _quiet(v):
+    v = _text(20)(v).replace(" ", "")
+    if not v:
+        return ""
+    a, sep, b = v.partition("-")
+    if not sep:
+        raise ValueError("el horario va como 23:00-07:00")
+    a, b = _clock(a), _clock(b)
+    if a == b:
+        raise ValueError("el horario no puede empezar y terminar a la misma hora")
+    return f"{a}-{b}"
+
+
 SCHEMA = {
     "pc": {
         "skin": _skin,
         "energy": _choice("Zen", "Normal", "Travieso"),
         "size": _size,
         "monitor": _monitor,
+        "notch": _choice("principal", "arriba", "apagado"),
         "sounds": _bool,
         "volume": _number(0, 1),
     },
     "brain": {
         "provider": _choice("gemini", "ollama"),
         "personality": _choice("sarcastico", "tierno", "tranquilo", "como_yo"),
+        "chatty": _bool,
+        "ambient": _bool,
         "comment_minutes": _number(1, 240, integer=True),
         "attention": _bool,
         "vision": _bool,
@@ -156,7 +179,11 @@ SCHEMA = {
     },
     "voice": {
         "enabled": _bool,
+        "listen": _choice("siempre", "palabra", "apagado"),
         "wake": _wake,
+        "wake_engine": _choice("texto", "oww"),
+        "wake_threshold": _number(0.5, 0.99),
+        "quiet_hours": _quiet,
         "stt": _choice("preciso", "rapido"),
         "engine": _choice("gemini", "local"),
         "voice": _text(40),
@@ -209,18 +236,26 @@ def effective(data: dict | None = None) -> dict:
             except (KeyError, ValueError):
                 sec[key] = list(default) if isinstance(default, list) else default
         out[section] = sec
+    voice = data.get("voice") if isinstance(data.get("voice"), dict) else {}
+    if voice.get("listen") not in ("siempre", "palabra", "apagado"):
+        out["voice"]["listen"] = "siempre" if out["brain"]["ambient"] else "palabra"
     return out
 
 
 def update(section: str, key: str, value):
-    value = validate(section, key, value)
+    return update_many([(section, key, value)])[0]
+
+
+def update_many(changes) -> list:
+    clean = [(section, key, validate(section, key, value)) for section, key, value in changes]
     path = config_path()
     data = read_json(path)
-    sec = data.get(section) if isinstance(data.get(section), dict) else {}
-    sec[key] = value
-    data[section] = sec
+    for section, key, value in clean:
+        sec = data.get(section) if isinstance(data.get(section), dict) else {}
+        sec[key] = value
+        data[section] = sec
     write_json(path, data)
-    return value
+    return [value for _, _, value in clean]
 
 
 def remove(section: str, key: str) -> None:
