@@ -1,0 +1,40 @@
+{"texto": "abre el telegram", "herramienta": "apps.abrir", "args": {"nombre": "telegram"}}
+{"texto": "oye sapo cierra el steam porfa", "herramienta": "apps.cerrar", "args": {"nombre": "steam"}}
+{"texto": "esconde la ventana de whatsapp", "herramienta": "apps.minimizar", "args": {"nombre": "whatsapp"}}
+{"texto": "pon el volumen en 35", "herramienta": "sistema.volumen", "args": {"nivel": 35}}
+{"texto": "bájale un chingo", "herramienta": "sistema.volumen", "args": {"cambio": -30}}
+{"texto": "súbele al volumen a 60", "herramienta": "sistema.volumen", "args": {"nivel": 60}}
+{"texto": "mutea la compu", "herramienta": "sistema.silencio", "args": {"on": true}}
+{"texto": "baja el brillo a 25", "herramienta": "sistema.brillo", "args": {"nivel": 25}}
+{"texto": "reinicia la pc", "herramienta": "sistema.reiniciar", "args": {}}
+{"texto": "pon a dormir la compu", "herramienta": "sistema.suspender", "args": {}}
+{"texto": "sácale screenshot a la pantalla", "herramienta": "sistema.captura", "args": {}}
+{"texto": "ponme la de flowers de miley cyrus", "herramienta": "musica.poner", "args": {"busqueda": "flowers de miley cyrus"}}
+{"texto": "reproduce música de los 80 en youtube", "herramienta": "musica.poner", "args": {"busqueda": "los 80", "donde": "youtube"}}
+{"texto": "quiero escuchar a luis miguel", "herramienta": "musica.poner", "args": {"busqueda": "luis miguel"}}
+{"texto": "sáltala", "herramienta": "musica.control", "args": {"accion": "siguiente"}, "contexto": {"musica": true}}
+{"texto": "dale play otra vez a la música", "herramienta": "musica.control", "args": {"accion": "sigue"}}
+{"texto": "regresa a la canción de antes", "herramienta": "musica.control", "args": {"accion": "anterior"}}
+{"texto": "busca el pdf del contrato en descargas", "herramienta": "archivos.buscar", "args": {"consulta": "pdf del contrato", "carpeta": "descargas"}}
+{"texto": "abre la carpeta de imágenes", "herramienta": "archivos.abrir", "args": {"ruta": "imagenes"}}
+{"texto": "mueve las fotos a la carpeta de imágenes", "herramienta": "archivos.mover", "args": {"origen": "fotos", "destino": "imagenes"}}
+{"texto": "elimínalo", "herramienta": "archivos.borrar", "args": {"ruta": "notas.txt"}, "contexto": {"ultimo": "notas.txt"}}
+{"texto": "búscame cómo hacer pan de muerto", "herramienta": "web.buscar", "args": {"consulta": "cómo hacer pan de muerto"}}
+{"texto": "entra a netflix", "herramienta": "web.abrir", "args": {"url": "netflix.com"}}
+{"texto": "guárdame un clip de un minuto", "herramienta": "obs.clip", "args": {"segundos": 60}}
+{"texto": "para la grabación", "herramienta": "obs.grabar", "args": {"on": false}}
+{"texto": "pídele a hermes que arregle los tests del sapo", "herramienta": "hermes.escribir", "args": {"texto": "arregle los tests del sapo"}}
+{"texto": "qué está haciendo hermes", "herramienta": "hermes.estado", "args": {}}
+{"texto": "mándale un mensaje a Pedro que ahorita le marco", "herramienta": "whatsapp.enviar", "args": {"contacto": "pedro", "texto": "ahorita le marco"}}
+{"texto": "acuérdate de que mi cumpleaños es el 3 de mayo", "herramienta": "memoria.guardar", "args": {"texto": "mi cumpleaños es el 3 de mayo"}}
+{"texto": "recuérdame en una hora sacar la ropa", "herramienta": "recordatorios.crear", "args": {"texto": "sacar la ropa", "cuando": "en una hora"}}
+{"texto": "cómo está el tiempo en oaxaca", "herramienta": "clima.consultar", "args": {"ciudad": "oaxaca"}}
+{"texto": "cuánto es 45 más 30", "herramienta": "calcular", "args": {"expresion": "45+30"}}
+{"texto": "toma nota de que mañana hay examen", "herramienta": "notas.crear", "args": {"texto": "mañana hay examen"}}
+{"texto": "mejor no olvídalo", "herramienta": "cancelar", "args": {}}
+{"texto": "abre youtube y pon música de la sonora santanera", "herramienta": "plan", "args": {"pasos": [{"herramienta": "web.abrir", "args": {"url": "youtube.com"}}, {"herramienta": "musica.poner", "args": {"busqueda": "sonora santanera", "donde": "youtube"}}]}}
+{"texto": "minimiza todo, silencia la compu y pon lofi", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.minimizar", "args": {"nombre": "todo"}}, {"herramienta": "sistema.silencio", "args": {"on": true}}, {"herramienta": "musica.poner", "args": {"busqueda": "lofi"}}]}}
+{"texto": "recuérdame en 20 minutos sacar la pizza y bájale al volumen", "herramienta": "plan", "args": {"pasos": [{"herramienta": "recordatorios.crear", "args": {"texto": "sacar la pizza", "cuando": "en 20 minutos"}}, {"herramienta": "sistema.volumen", "args": {"cambio": -10}}]}}
+{"texto": "te quiero sapo", "herramienta": "charla", "args": {}}
+{"texto": "qué piensas de la inteligencia artificial", "herramienta": "charla", "args": {}}
+{"texto": "estoy muy cansado hoy", "herramienta": "charla", "args": {}}
