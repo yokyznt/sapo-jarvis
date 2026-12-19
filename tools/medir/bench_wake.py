@@ -54,25 +54,26 @@ class Viejo:
 
 class Oww:
     def __init__(self, modelo, umbral):
-        import onnxruntime as ort
-        from openwakeword.model import Model
+        from sapo.voice.kws import Kws
 
-        self.m = Model(wakeword_models=[modelo], inference_framework="onnx")
-        self.umbral = umbral
+        self.k = Kws(modelo, umbral)
 
     def detectar(self, x, tiempo_real=False):
-        self.m.reset()
+        self.k.reset()
         pad = (np.concatenate([x, np.zeros(RATE, np.float32)]) * 32767).astype(np.int16)
         for i in range(0, len(pad) - 1279, 1280):
-            s = self.m.predict(pad[i : i + 1280])
-            if max(s.values()) >= self.umbral:
+            if self.k.feed(pad[i : i + 1280]):
                 return (i + 1280) / RATE
+            if tiempo_real:
+                time.sleep(1280 / RATE)
         return None
 
 
 def motor(nombre, umbral):
     if nombre == "viejo":
         return Viejo()
+    if nombre == "oww":
+        return Oww("tools/wake/salida/oye_sapo.onnx", umbral)
     if nombre.startswith("oww:"):
         return Oww(nombre[4:], umbral)
     raise SystemExit("motor desconocido")

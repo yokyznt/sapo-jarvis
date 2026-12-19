@@ -1,0 +1,509 @@
+{
+ "decision": "se mantiene v1 como oye_sapo.onnx: ningun candidato supera la meta ni a v1 con claridad",
+ "modelos": {
+  "v1": {
+   "test": {
+    "positivos": 120,
+    "clips_neg": 200,
+    "horas_neg": 0.1869,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 96.7,
+      "fp_eventos": 59,
+      "fp_clips": 59,
+      "fp_hora": 315.61,
+      "fp_clips_por_carpeta": {
+       "negativos": 2,
+       "dificiles": 6,
+       "dificiles2": 51
+      }
+     },
+     "0.7": {
+      "activacion_pct": 95.8,
+      "fp_eventos": 51,
+      "fp_clips": 51,
+      "fp_hora": 272.81,
+      "fp_clips_por_carpeta": {
+       "negativos": 2,
+       "dificiles": 5,
+       "dificiles2": 44
+      }
+     },
+     "0.8": {
+      "activacion_pct": 95.8,
+      "fp_eventos": 39,
+      "fp_clips": 39,
+      "fp_hora": 208.62,
+      "fp_clips_por_carpeta": {
+       "negativos": 2,
+       "dificiles": 2,
+       "dificiles2": 35
+      }
+     },
+     "0.9": {
+      "activacion_pct": 93.3,
+      "fp_eventos": 29,
+      "fp_clips": 29,
+      "fp_hora": 155.13,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 1,
+       "dificiles2": 28
+      }
+     },
+     "0.95": {
+      "activacion_pct": 88.3,
+      "fp_eventos": 18,
+      "fp_clips": 18,
+      "fp_hora": 96.29,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 18
+      }
+     }
+    }
+   },
+   "test_voz_fuera": {
+    "positivos": 86,
+    "clips_neg": 103,
+    "horas_neg": 0.0538,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 98.8,
+      "fp_eventos": 40,
+      "fp_clips": 40,
+      "fp_hora": 742.88,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 40
+      }
+     },
+     "0.7": {
+      "activacion_pct": 98.8,
+      "fp_eventos": 34,
+      "fp_clips": 34,
+      "fp_hora": 631.45,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 34
+      }
+     },
+     "0.8": {
+      "activacion_pct": 98.8,
+      "fp_eventos": 27,
+      "fp_clips": 27,
+      "fp_hora": 501.45,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 27
+      }
+     },
+     "0.9": {
+      "activacion_pct": 95.3,
+      "fp_eventos": 22,
+      "fp_clips": 22,
+      "fp_hora": 408.59,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 22
+      }
+     },
+     "0.95": {
+      "activacion_pct": 91.9,
+      "fp_eventos": 14,
+      "fp_clips": 14,
+      "fp_hora": 260.01,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 14
+      }
+     }
+    }
+   }
+  },
+  "cand16": {
+   "test": {
+    "positivos": 120,
+    "clips_neg": 200,
+    "horas_neg": 0.1869,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 98.3,
+      "fp_eventos": 62,
+      "fp_clips": 60,
+      "fp_hora": 331.65,
+      "fp_clips_por_carpeta": {
+       "negativos": 9,
+       "dificiles": 10,
+       "dificiles2": 41
+      }
+     },
+     "0.7": {
+      "activacion_pct": 95.8,
+      "fp_eventos": 51,
+      "fp_clips": 50,
+      "fp_hora": 272.81,
+      "fp_clips_por_carpeta": {
+       "negativos": 8,
+       "dificiles": 9,
+       "dificiles2": 33
+      }
+     },
+     "0.8": {
+      "activacion_pct": 95.8,
+      "fp_eventos": 37,
+      "fp_clips": 37,
+      "fp_hora": 197.92,
+      "fp_clips_por_carpeta": {
+       "negativos": 3,
+       "dificiles": 7,
+       "dificiles2": 27
+      }
+     },
+     "0.9": {
+      "activacion_pct": 94.2,
+      "fp_eventos": 32,
+      "fp_clips": 32,
+      "fp_hora": 171.18,
+      "fp_clips_por_carpeta": {
+       "negativos": 2,
+       "dificiles": 7,
+       "dificiles2": 23
+      }
+     },
+     "0.95": {
+      "activacion_pct": 92.5,
+      "fp_eventos": 27,
+      "fp_clips": 27,
+      "fp_hora": 144.43,
+      "fp_clips_por_carpeta": {
+       "negativos": 1,
+       "dificiles": 6,
+       "dificiles2": 20
+      }
+     }
+    }
+   },
+   "test_voz_fuera": {
+    "positivos": 86,
+    "clips_neg": 103,
+    "horas_neg": 0.0538,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 98.8,
+      "fp_eventos": 37,
+      "fp_clips": 37,
+      "fp_hora": 687.17,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 37
+      }
+     },
+     "0.7": {
+      "activacion_pct": 96.5,
+      "fp_eventos": 29,
+      "fp_clips": 29,
+      "fp_hora": 538.59,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 29
+      }
+     },
+     "0.8": {
+      "activacion_pct": 96.5,
+      "fp_eventos": 23,
+      "fp_clips": 23,
+      "fp_hora": 427.16,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 23
+      }
+     },
+     "0.9": {
+      "activacion_pct": 95.3,
+      "fp_eventos": 20,
+      "fp_clips": 20,
+      "fp_hora": 371.44,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 20
+      }
+     },
+     "0.95": {
+      "activacion_pct": 94.2,
+      "fp_eventos": 18,
+      "fp_clips": 18,
+      "fp_hora": 334.3,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 18
+      }
+     }
+    }
+   }
+  },
+  "cand16d": {
+   "test": {
+    "positivos": 120,
+    "clips_neg": 200,
+    "horas_neg": 0.1869,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 95.0,
+      "fp_eventos": 74,
+      "fp_clips": 71,
+      "fp_hora": 395.84,
+      "fp_clips_por_carpeta": {
+       "negativos": 13,
+       "dificiles": 10,
+       "dificiles2": 48
+      }
+     },
+     "0.7": {
+      "activacion_pct": 92.5,
+      "fp_eventos": 58,
+      "fp_clips": 57,
+      "fp_hora": 310.26,
+      "fp_clips_por_carpeta": {
+       "negativos": 6,
+       "dificiles": 8,
+       "dificiles2": 43
+      }
+     },
+     "0.8": {
+      "activacion_pct": 90.8,
+      "fp_eventos": 50,
+      "fp_clips": 50,
+      "fp_hora": 267.46,
+      "fp_clips_por_carpeta": {
+       "negativos": 5,
+       "dificiles": 7,
+       "dificiles2": 38
+      }
+     },
+     "0.9": {
+      "activacion_pct": 86.7,
+      "fp_eventos": 34,
+      "fp_clips": 34,
+      "fp_hora": 181.87,
+      "fp_clips_por_carpeta": {
+       "negativos": 1,
+       "dificiles": 7,
+       "dificiles2": 26
+      }
+     },
+     "0.95": {
+      "activacion_pct": 81.7,
+      "fp_eventos": 20,
+      "fp_clips": 20,
+      "fp_hora": 106.98,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 7,
+       "dificiles2": 13
+      }
+     }
+    }
+   },
+   "test_voz_fuera": {
+    "positivos": 86,
+    "clips_neg": 103,
+    "horas_neg": 0.0538,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 96.5,
+      "fp_eventos": 40,
+      "fp_clips": 40,
+      "fp_hora": 742.88,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 40
+      }
+     },
+     "0.7": {
+      "activacion_pct": 94.2,
+      "fp_eventos": 36,
+      "fp_clips": 36,
+      "fp_hora": 668.6,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 36
+      }
+     },
+     "0.8": {
+      "activacion_pct": 93.0,
+      "fp_eventos": 32,
+      "fp_clips": 32,
+      "fp_hora": 594.31,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 32
+      }
+     },
+     "0.9": {
+      "activacion_pct": 90.7,
+      "fp_eventos": 21,
+      "fp_clips": 21,
+      "fp_hora": 390.01,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 21
+      }
+     },
+     "0.95": {
+      "activacion_pct": 86.0,
+      "fp_eventos": 10,
+      "fp_clips": 10,
+      "fp_hora": 185.72,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 10
+      }
+     }
+    }
+   }
+  },
+  "cand24": {
+   "test": {
+    "positivos": 120,
+    "clips_neg": 200,
+    "horas_neg": 0.1869,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 82.5,
+      "fp_eventos": 40,
+      "fp_clips": 38,
+      "fp_hora": 213.97,
+      "fp_clips_por_carpeta": {
+       "negativos": 6,
+       "dificiles": 4,
+       "dificiles2": 28
+      }
+     },
+     "0.7": {
+      "activacion_pct": 80.8,
+      "fp_eventos": 28,
+      "fp_clips": 27,
+      "fp_hora": 149.78,
+      "fp_clips_por_carpeta": {
+       "negativos": 4,
+       "dificiles": 4,
+       "dificiles2": 19
+      }
+     },
+     "0.8": {
+      "activacion_pct": 79.2,
+      "fp_eventos": 23,
+      "fp_clips": 23,
+      "fp_hora": 123.03,
+      "fp_clips_por_carpeta": {
+       "negativos": 4,
+       "dificiles": 3,
+       "dificiles2": 16
+      }
+     },
+     "0.9": {
+      "activacion_pct": 73.3,
+      "fp_eventos": 16,
+      "fp_clips": 16,
+      "fp_hora": 85.59,
+      "fp_clips_por_carpeta": {
+       "negativos": 3,
+       "dificiles": 1,
+       "dificiles2": 12
+      }
+     },
+     "0.95": {
+      "activacion_pct": 66.7,
+      "fp_eventos": 13,
+      "fp_clips": 13,
+      "fp_hora": 69.54,
+      "fp_clips_por_carpeta": {
+       "negativos": 3,
+       "dificiles": 1,
+       "dificiles2": 9
+      }
+     }
+    }
+   },
+   "test_voz_fuera": {
+    "positivos": 86,
+    "clips_neg": 103,
+    "horas_neg": 0.0538,
+    "umbrales": {
+     "0.5": {
+      "activacion_pct": 82.6,
+      "fp_eventos": 19,
+      "fp_clips": 19,
+      "fp_hora": 352.87,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 19
+      }
+     },
+     "0.7": {
+      "activacion_pct": 80.2,
+      "fp_eventos": 13,
+      "fp_clips": 13,
+      "fp_hora": 241.44,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 13
+      }
+     },
+     "0.8": {
+      "activacion_pct": 77.9,
+      "fp_eventos": 11,
+      "fp_clips": 11,
+      "fp_hora": 204.29,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 11
+      }
+     },
+     "0.9": {
+      "activacion_pct": 75.6,
+      "fp_eventos": 9,
+      "fp_clips": 9,
+      "fp_hora": 167.15,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 9
+      }
+     },
+     "0.95": {
+      "activacion_pct": 67.4,
+      "fp_eventos": 8,
+      "fp_clips": 8,
+      "fp_hora": 148.58,
+      "fp_clips_por_carpeta": {
+       "negativos": 0,
+       "dificiles": 0,
+       "dificiles2": 8
+      }
+     }
+    }
+   }
+  }
+ }
+}

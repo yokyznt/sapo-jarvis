@@ -1,0 +1,721 @@
+archivo,frase,tipo,voz,speaker,snr,rir
+dif2_0000.wav,"oye, ¿estás ahí?",oye_solo,es_ES-carlfm-x_low,,16.5,
+dif2_0001.wav,oye Pancho,oye,es_ES-davefx-medium,,,
+dif2_0002.wav,oye cuándo,oye,es_ES-sharvard-medium,0,,
+dif2_0003.wav,oye amiga,oye,es_ES-sharvard-medium,1,5.0,
+dif2_0004.wav,sapo verde,sapo,es_MX-ald-medium,,10.3,
+dif2_0005.wav,pasó el camión,parecida,es_MX-ald-x_low,,,
+dif2_0006.wav,oye sala,oye,es_MX-claude-high,,,
+dif2_0007.wav,oye Poncho,oye,es_ES-carlfm-x_low,,7.8,0.78
+dif2_0008.wav,oye sopapo,parecida,es_ES-davefx-medium,,18.2,
+dif2_0009.wav,oye mouse,oye,es_ES-sharvard-medium,0,13.8,0.28
+dif2_0010.wav,oye Sandra,oye,es_ES-sharvard-medium,1,,0.48
+dif2_0011.wav,"oye, ¿ya pasó?",parecida,es_MX-ald-medium,,,
+dif2_0012.wav,oye Juan,oye,es_MX-ald-x_low,,15.9,
+dif2_0013.wav,oye Saúl,oye,es_MX-claude-high,,5.3,0.76
+dif2_0014.wav,oye sábado,oye,es_ES-carlfm-x_low,,12.8,0.6
+dif2_0015.wav,"oye, espérame",oye,es_ES-davefx-medium,,14.1,0.76
+dif2_0016.wav,oye coco,oye,es_ES-sharvard-medium,0,9.3,
+dif2_0017.wav,oye saber,oye,es_ES-sharvard-medium,1,20.0,
+dif2_0018.wav,oye oso,oye,es_MX-ald-medium,,,
+dif2_0019.wav,"oye, morra",oye,es_MX-ald-x_low,,17.4,0.72
+dif2_0020.wav,¡oye saber!,oye,es_MX-claude-high,,13.7,
+dif2_0021.wav,oye Sapira,oye,es_ES-carlfm-x_low,,,
+dif2_0022.wav,oye espera,oye,es_ES-davefx-medium,,13.2,
+dif2_0023.wav,¡oye sopor!,oye,es_ES-sharvard-medium,0,6.7,
+dif2_0024.wav,oye prima,oye,es_ES-sharvard-medium,1,14.0,
+dif2_0025.wav,oye clase.,oye,es_MX-ald-medium,,15.5,0.57
+dif2_0026.wav,voy a la tienda,parecida,es_MX-ald-x_low,,,
+dif2_0027.wav,"oye poco, ven",oye,es_MX-claude-high,,7.3,
+dif2_0028.wav,"oye, amiga",oye,es_ES-carlfm-x_low,,9.6,0.62
+dif2_0029.wav,oye papa,oye,es_ES-davefx-medium,,,0.61
+dif2_0030.wav,oye sábado,oye,es_ES-sharvard-medium,0,14.4,
+dif2_0031.wav,"oye, ¿en serio?",oye_solo,es_ES-sharvard-medium,1,11.0,
+dif2_0032.wav,oye gordo,oye,es_MX-ald-medium,,14.5,0.52
+dif2_0033.wav,oye Sapira.,oye,es_MX-ald-x_low,,9.4,
+dif2_0034.wav,oye ventana,oye,es_MX-claude-high,,16.4,0.7
+dif2_0035.wav,el sapo de la fábula,sapo,es_ES-carlfm-x_low,,19.5,
+dif2_0036.wav,un sapo cualquiera,sapo,es_ES-davefx-medium,,,0.75
+dif2_0037.wav,oye jueves,oye,es_ES-sharvard-medium,0,14.3,0.69
+dif2_0038.wav,"oye, apaga la luz",oye_solo,es_ES-sharvard-medium,1,19.9,
+dif2_0039.wav,oye güero,oye,es_MX-ald-medium,,5.2,0.3
+dif2_0040.wav,el sapo croa cuando llueve,sapo,es_MX-ald-x_low,,15.2,
+dif2_0041.wav,oye Sergio,oye,es_MX-claude-high,,19.7,
+dif2_0042.wav,oye cielo,oye,es_ES-carlfm-x_low,,8.6,
+dif2_0043.wav,oye pastel.,oye,es_ES-davefx-medium,,,
+dif2_0044.wav,oye sapiencia,parecida,es_ES-sharvard-medium,0,19.9,
+dif2_0045.wav,¡oye amigo!,oye,es_ES-sharvard-medium,1,6.9,0.71
+dif2_0046.wav,"oye, no te olvides del pan",oye_solo,es_MX-ald-medium,,16.7,0.62
+dif2_0047.wav,oye casa,oye,es_MX-ald-x_low,,,0.24
+dif2_0048.wav,oye amigo,oye,es_MX-claude-high,,14.8,0.48
+dif2_0049.wav,oye hoy,oye,es_ES-carlfm-x_low,,14.5,
+dif2_0050.wav,oye pasa.,oye,es_ES-davefx-medium,,9.1,
+dif2_0051.wav,oye sopa,oye,es_ES-sharvard-medium,0,18.3,
+dif2_0052.wav,¡oye Pedro!,oye,es_ES-sharvard-medium,1,,
+dif2_0053.wav,"mira, un sapo",sapo,es_MX-ald-medium,,,
+dif2_0054.wav,oye sala,oye,es_MX-ald-x_low,,14.7,0.21
+dif2_0055.wav,oye mama,oye,es_MX-claude-high,,,
+dif2_0056.wav,oye zopenco,oye,es_ES-carlfm-x_low,,7.4,
+dif2_0057.wav,oye wey,oye,es_ES-davefx-medium,,17.0,
+dif2_0058.wav,oye Toño,oye,es_ES-sharvard-medium,0,,
+dif2_0059.wav,"oye, tapón",oye,es_ES-sharvard-medium,1,7.1,0.66
+dif2_0060.wav,"oye, se me hace tarde",oye_solo,es_MX-ald-medium,,18.2,0.71
+dif2_0061.wav,oye viernes,oye,es_MX-ald-x_low,,19.8,0.79
+dif2_0062.wav,oye sapote,oye,es_MX-claude-high,,13.4,0.64
+dif2_0063.wav,¡oye tipo!,oye,es_ES-carlfm-x_low,,17.1,
+dif2_0064.wav,oye campo,oye,es_ES-davefx-medium,,8.6,
+dif2_0065.wav,oye chava,oye,es_ES-sharvard-medium,0,15.8,0.54
+dif2_0066.wav,oye sepo,oye,es_ES-sharvard-medium,1,,
+dif2_0067.wav,oye sopero,oye,es_MX-ald-medium,,,0.46
+dif2_0068.wav,oye perro,oye,es_MX-ald-x_low,,12.9,
+dif2_0069.wav,dame el zapato,parecida,es_MX-claude-high,,,0.28
+dif2_0070.wav,oye santa,oye,es_ES-carlfm-x_low,,,0.49
+dif2_0071.wav,oye poco,oye,es_ES-davefx-medium,,10.2,
+dif2_0072.wav,"oye tarro, ven",oye,es_ES-sharvard-medium,0,12.1,
+dif2_0073.wav,"oye puerta, ven",oye,es_ES-sharvard-medium,1,5.7,
+dif2_0074.wav,oye mono,oye,es_MX-ald-medium,,13.9,
+dif2_0075.wav,oiga,oye_solo,es_MX-ald-x_low,,13.6,0.71
+dif2_0076.wav,oye sabo,oye,es_MX-claude-high,,15.5,
+dif2_0077.wav,oye vieja,oye,es_ES-carlfm-x_low,,,
+dif2_0078.wav,oye sapote.,oye,es_ES-davefx-medium,,,0.74
+dif2_0079.wav,oye Zoe,oye,es_ES-sharvard-medium,0,,
+dif2_0080.wav,oye pan,oye,es_ES-sharvard-medium,1,11.2,
+dif2_0081.wav,oye robot,oye,es_MX-ald-medium,,,
+dif2_0082.wav,oye chato,oye,es_MX-ald-x_low,,,
+dif2_0083.wav,oye salto,oye,es_MX-claude-high,,,
+dif2_0084.wav,"oye, pan",oye,es_ES-carlfm-x_low,,18.0,
+dif2_0085.wav,"oye, sipo",oye,es_ES-davefx-medium,,,
+dif2_0086.wav,¡oye taza!,oye,es_ES-sharvard-medium,0,,
+dif2_0087.wav,oye hermano,oye,es_ES-sharvard-medium,1,,0.44
+dif2_0088.wav,"oye, zumo",oye,es_MX-ald-medium,,9.3,
+dif2_0089.wav,oye tío,oye,es_MX-ald-x_low,,15.9,
+dif2_0090.wav,¡oye coco!,oye,es_MX-claude-high,,17.8,
+dif2_0091.wav,oye Pepe,oye,es_ES-carlfm-x_low,,,
+dif2_0092.wav,oye mama,oye,es_ES-davefx-medium,,18.2,0.75
+dif2_0093.wav,oye tomate.,oye,es_ES-sharvard-medium,0,,
+dif2_0094.wav,oye coche,oye,es_ES-sharvard-medium,1,17.3,0.4
+dif2_0095.wav,el sapo salta en el estanque,sapo,es_MX-ald-medium,,6.1,
+dif2_0096.wav,oye maestra,oye,es_MX-ald-x_low,,,0.21
+dif2_0097.wav,oye peso,oye,es_MX-claude-high,,10.1,0.74
+dif2_0098.wav,oye sabor,oye,es_ES-carlfm-x_low,,5.9,
+dif2_0099.wav,¡oye Paola!,oye,es_ES-davefx-medium,,17.3,
+dif2_0100.wav,tenemos un sapo en el patio,sapo,es_ES-sharvard-medium,0,16.5,
+dif2_0101.wav,oye vato.,oye,es_ES-sharvard-medium,1,,0.5
+dif2_0102.wav,"oye Pepe, ven",oye,es_MX-ald-medium,,17.3,
+dif2_0103.wav,oye carnal,oye,es_MX-ald-x_low,,19.1,
+dif2_0104.wav,oye tubo,oye,es_MX-claude-high,,15.4,0.73
+dif2_0105.wav,oye Pati,oye,es_ES-carlfm-x_low,,17.6,
+dif2_0106.wav,oye tampoco,oye,es_ES-davefx-medium,,5.6,0.43
+dif2_0107.wav,oye cielo,oye,es_ES-sharvard-medium,0,5.7,
+dif2_0108.wav,"oye chato, ven",oye,es_ES-sharvard-medium,1,12.3,
+dif2_0109.wav,¡oye Checo!,oye,es_MX-ald-medium,,,
+dif2_0110.wav,oye campo,oye,es_MX-ald-x_low,,,
+dif2_0111.wav,oye tía,oye,es_MX-claude-high,,17.5,
+dif2_0112.wav,oye zapo,parecida,es_ES-carlfm-x_low,,,
+dif2_0113.wav,oye Checo,oye,es_ES-davefx-medium,,19.9,
+dif2_0114.wav,oye sapero,oye,es_ES-sharvard-medium,0,,0.27
+dif2_0115.wav,me asustó un sapo en el baño,sapo,es_ES-sharvard-medium,1,,
+dif2_0116.wav,oye carnal,oye,es_MX-ald-medium,,,
+dif2_0117.wav,oye papa,oye,es_MX-ald-x_low,,,
+dif2_0118.wav,"oye, ya vámonos",oye_solo,es_MX-claude-high,,,
+dif2_0119.wav,oye tubo,oye,es_ES-carlfm-x_low,,6.5,
+dif2_0120.wav,oye Luis,oye,es_ES-davefx-medium,,16.4,
+dif2_0121.wav,oye Sofía,oye,es_ES-sharvard-medium,0,,
+dif2_0122.wav,oye vieja,oye,es_ES-sharvard-medium,1,,
+dif2_0123.wav,oye sapa,oye,es_MX-ald-medium,,,
+dif2_0124.wav,ese sapo me mira raro,sapo,es_MX-ald-x_low,,,0.59
+dif2_0125.wav,¡oye sabio!,oye,es_MX-claude-high,,19.5,
+dif2_0126.wav,"oye Samuel, ven",oye,es_ES-carlfm-x_low,,,
+dif2_0127.wav,¡oye sapiens!,oye,es_ES-davefx-medium,,6.9,
+dif2_0128.wav,oye espera.,oye,es_ES-sharvard-medium,0,15.7,
+dif2_0129.wav,oye prieto,oye,es_ES-sharvard-medium,1,18.2,
+dif2_0130.wav,"oye miércoles, ven",oye,es_MX-ald-medium,,,0.37
+dif2_0131.wav,oye jarvis,oye,es_MX-ald-x_low,,,0.46
+dif2_0132.wav,"oye, papo",oye,es_MX-claude-high,,17.0,0.25
+dif2_0133.wav,el sapito croaba toda la noche,sapo,es_ES-carlfm-x_low,,16.1,0.49
+dif2_0134.wav,"oye tarro, ven",oye,es_ES-davefx-medium,,15.2,
+dif2_0135.wav,"oye, doctora",oye,es_ES-sharvard-medium,0,8.4,
+dif2_0136.wav,oye bici.,oye,es_ES-sharvard-medium,1,,0.24
+dif2_0137.wav,"oye, sapa",oye,es_MX-ald-medium,,15.9,
+dif2_0138.wav,hoy sapo,sapo,es_MX-ald-x_low,,9.3,
+dif2_0139.wav,oye jefe,oye,es_MX-claude-high,,6.6,
+dif2_0140.wav,oye lunes,oye,es_ES-carlfm-x_low,,,
+dif2_0141.wav,oye eso suena raro,oye_solo,es_ES-davefx-medium,,,0.44
+dif2_0142.wav,oye sopero,oye,es_ES-sharvard-medium,0,6.2,
+dif2_0143.wav,oye sopapo,oye,es_ES-sharvard-medium,1,17.9,
+dif2_0144.wav,oye sopera,oye,es_MX-ald-medium,,19.2,0.64
+dif2_0145.wav,oye zapato,oye,es_MX-ald-x_low,,13.0,0.34
+dif2_0146.wav,"oye, hoy",oye,es_MX-claude-high,,,0.34
+dif2_0147.wav,oye lobo,oye,es_ES-carlfm-x_low,,18.4,
+dif2_0148.wav,¡oye sampo!,oye,es_ES-davefx-medium,,19.3,
+dif2_0149.wav,tengo sueño,parecida,es_ES-sharvard-medium,0,,
+dif2_0150.wav,oye silla,oye,es_ES-sharvard-medium,1,,
+dif2_0151.wav,"oye, sapiente",oye,es_MX-ald-medium,,9.7,
+dif2_0152.wav,ayer capturamos un sapo,sapo,es_MX-ald-x_low,,16.5,
+dif2_0153.wav,"oye, jarvis",oye,es_MX-claude-high,,19.1,
+dif2_0154.wav,"oye, lobo",oye,es_ES-carlfm-x_low,,,0.74
+dif2_0155.wav,oye pasó,oye,es_ES-davefx-medium,,14.6,0.29
+dif2_0156.wav,¡oye zopenco!,oye,es_ES-sharvard-medium,0,,0.43
+dif2_0157.wav,oye papá,oye,es_ES-sharvard-medium,1,12.2,
+dif2_0158.wav,oye Sapira,oye,es_MX-ald-medium,,10.4,
+dif2_0159.wav,oye Poncho,oye,es_MX-ald-x_low,,10.9,
+dif2_0160.wav,oye Sandra,oye,es_MX-claude-high,,10.0,0.65
+dif2_0161.wav,oye sapote,oye,es_ES-carlfm-x_low,,17.8,
+dif2_0162.wav,dile al sapo que se vaya,sapo,es_ES-davefx-medium,,,
+dif2_0163.wav,oye lápiz,oye,es_ES-sharvard-medium,0,16.4,0.35
+dif2_0164.wav,oye ya,oye,es_ES-sharvard-medium,1,12.9,
+dif2_0165.wav,oye Rafa,oye,es_MX-ald-medium,,18.2,
+dif2_0166.wav,oye bici.,oye,es_MX-ald-x_low,,,0.66
+dif2_0167.wav,oye Beto,oye,es_MX-claude-high,,6.3,
+dif2_0168.wav,oye tuco,oye,es_ES-carlfm-x_low,,,
+dif2_0169.wav,"oye, domingo",oye,es_ES-davefx-medium,,10.4,
+dif2_0170.wav,oye ándale,oye,es_ES-sharvard-medium,0,15.8,
+dif2_0171.wav,oye dónde,oye,es_ES-sharvard-medium,1,,
+dif2_0172.wav,"oye morra, ven",oye,es_MX-ald-medium,,19.2,
+dif2_0173.wav,ese sapo es enorme,sapo,es_MX-ald-x_low,,6.0,
+dif2_0174.wav,oye Pablo,oye,es_MX-claude-high,,7.5,
+dif2_0175.wav,el sapo brinca muy alto,sapo,es_ES-carlfm-x_low,,,
+dif2_0176.wav,boya sapo,sapo,es_ES-davefx-medium,,,
+dif2_0177.wav,dibujé un sapo para la tarea,sapo,es_ES-sharvard-medium,0,,0.59
+dif2_0178.wav,¡oye Memo!,oye,es_ES-sharvard-medium,1,6.4,0.21
+dif2_0179.wav,oye morro.,oye,es_MX-ald-medium,,,
+dif2_0180.wav,oye sampo,oye,es_MX-ald-x_low,,,
+dif2_0181.wav,oye Chuy,oye,es_MX-claude-high,,,
+dif2_0182.wav,"oye, doctora",oye,es_ES-carlfm-x_low,,,0.58
+dif2_0183.wav,"oye, tapa",oye,es_ES-davefx-medium,,,
+dif2_0184.wav,oye espera,oye,es_ES-sharvard-medium,0,18.2,
+dif2_0185.wav,oye Luna,oye,es_ES-sharvard-medium,1,10.3,0.74
+dif2_0186.wav,¡oye saco!,oye,es_MX-ald-medium,,,
+dif2_0187.wav,oye Rafa,oye,es_MX-ald-x_low,,15.2,
+dif2_0188.wav,oye pan,oye,es_MX-claude-high,,,
+dif2_0189.wav,¡oye silla!,oye,es_ES-carlfm-x_low,,,
+dif2_0190.wav,oye salto.,oye,es_ES-davefx-medium,,16.6,
+dif2_0191.wav,el pasto está mojado,parecida,es_ES-sharvard-medium,0,11.3,
+dif2_0192.wav,oye lobo,oye,es_ES-sharvard-medium,1,17.2,
+dif2_0193.wav,oye sampa,oye,es_MX-ald-medium,,,
+dif2_0194.wav,oye Rafa,oye,es_MX-ald-x_low,,12.8,
+dif2_0195.wav,"oye, ¿me ayudas?",oye_solo,es_MX-claude-high,,9.8,0.54
+dif2_0196.wav,oye Sergio,oye,es_ES-carlfm-x_low,,,
+dif2_0197.wav,oye Ana,oye,es_ES-davefx-medium,,,
+dif2_0198.wav,oye eso no se hace,oye_solo,es_ES-sharvard-medium,0,,
+dif2_0199.wav,"oye espérame, ven",oye,es_ES-sharvard-medium,1,6.2,
+dif2_0200.wav,oye salsa,parecida,es_MX-ald-medium,,,
+dif2_0201.wav,oye maestra.,oye,es_MX-ald-x_low,,,
+dif2_0202.wav,oye Pancho.,oye,es_MX-claude-high,,,0.21
+dif2_0203.wav,oye robot,oye,es_ES-carlfm-x_low,,,
+dif2_0204.wav,oye saco,parecida,es_ES-davefx-medium,,16.8,0.44
+dif2_0205.wav,oye soplo,oye,es_ES-sharvard-medium,0,,
+dif2_0206.wav,oye soga,oye,es_ES-sharvard-medium,1,12.7,
+dif2_0207.wav,oye tuco,oye,es_MX-ald-medium,,,
+dif2_0208.wav,"oye, Checo",oye,es_MX-ald-x_low,,,
+dif2_0209.wav,oye capo.,oye,es_MX-claude-high,,,0.64
+dif2_0210.wav,oye socio,parecida,es_ES-carlfm-x_low,,,0.6
+dif2_0211.wav,oye saco,oye,es_ES-davefx-medium,,,
+dif2_0212.wav,oye pato,oye,es_ES-sharvard-medium,0,,0.58
+dif2_0213.wav,oye zumo,oye,es_ES-sharvard-medium,1,13.7,0.51
+dif2_0214.wav,la rana y el sapo son parientes,sapo,es_MX-ald-medium,,,
+dif2_0215.wav,oye tapete,oye,es_MX-ald-x_low,,8.5,
+dif2_0216.wav,"oye, vieja",oye,es_MX-claude-high,,,0.52
+dif2_0217.wav,oye papo,oye,es_ES-carlfm-x_low,,9.0,0.53
+dif2_0218.wav,oye cero,oye,es_ES-davefx-medium,,5.7,0.55
+dif2_0219.wav,oye puerta,oye,es_ES-sharvard-medium,0,17.4,0.31
+dif2_0220.wav,oye doctor,oye,es_ES-sharvard-medium,1,19.0,
+dif2_0221.wav,oye sabio,oye,es_MX-ald-medium,,15.9,
+dif2_0222.wav,"oye, Juan",oye,es_MX-ald-x_low,,15.7,
+dif2_0223.wav,oye pantalla,oye,es_MX-claude-high,,6.3,0.65
+dif2_0224.wav,cierra la puerta,parecida,es_ES-carlfm-x_low,,13.9,0.49
+dif2_0225.wav,oye monitor,oye,es_ES-davefx-medium,,19.5,
+dif2_0226.wav,oye Lalo,oye,es_ES-sharvard-medium,0,14.0,0.42
+dif2_0227.wav,hoy es sábado por la tarde,parecida,es_ES-sharvard-medium,1,,
+dif2_0228.wav,"oye, ¿quién es?",oye_solo,es_MX-ald-medium,,,
+dif2_0229.wav,"oye, qué buena canción",oye_solo,es_MX-ald-x_low,,,0.27
+dif2_0230.wav,oye saber,oye,es_MX-claude-high,,14.6,0.34
+dif2_0231.wav,"oye, control",oye,es_ES-carlfm-x_low,,,
+dif2_0232.wav,oye mapa,oye,es_ES-davefx-medium,,10.2,
+dif2_0233.wav,"oye, dame eso",oye_solo,es_ES-sharvard-medium,0,10.9,
+dif2_0234.wav,"oye, ya llegué",oye_solo,es_ES-sharvard-medium,1,,
+dif2_0235.wav,oye sapiente,oye,es_MX-ald-medium,,,
+dif2_0236.wav,"oye ventana, ven",oye,es_MX-ald-x_low,,6.6,0.46
+dif2_0237.wav,oye abuela,oye,es_MX-claude-high,,,
+dif2_0238.wav,¡oye santa!,oye,es_ES-carlfm-x_low,,6.8,0.76
+dif2_0239.wav,oye pasa,oye,es_ES-davefx-medium,,6.4,
+dif2_0240.wav,oye robot,oye,es_ES-sharvard-medium,0,,
+dif2_0241.wav,"oye Pati, ven",oye,es_ES-sharvard-medium,1,,
+dif2_0242.wav,oye camión.,oye,es_MX-ald-medium,,8.7,0.28
+dif2_0243.wav,oye lápiz.,oye,es_MX-ald-x_low,,15.0,0.68
+dif2_0244.wav,oye comadre,oye,es_MX-claude-high,,10.4,
+dif2_0245.wav,oye sapa,oye,es_ES-carlfm-x_low,,16.5,0.21
+dif2_0246.wav,oye Santiago,oye,es_ES-davefx-medium,,,
+dif2_0247.wav,¡oye comadre!,oye,es_ES-sharvard-medium,0,17.8,
+dif2_0248.wav,oye copo,oye,es_ES-sharvard-medium,1,,
+dif2_0249.wav,¡oye pasta!,oye,es_MX-ald-medium,,5.9,
+dif2_0250.wav,no vi al sapo,sapo,es_MX-ald-x_low,,11.8,
+dif2_0251.wav,hoy sopa,parecida,es_MX-claude-high,,14.7,0.79
+dif2_0252.wav,oye mundo,oye,es_ES-carlfm-x_low,,14.6,
+dif2_0253.wav,el sapo es un anfibio,sapo,es_ES-davefx-medium,,19.0,
+dif2_0254.wav,pásame la sopa,parecida,es_ES-sharvard-medium,0,,
+dif2_0255.wav,¡oye sapote!,oye,es_ES-sharvard-medium,1,,
+dif2_0256.wav,oye chavo,oye,es_MX-ald-medium,,9.6,
+dif2_0257.wav,oye Memo,oye,es_MX-ald-x_low,,8.2,
+dif2_0258.wav,oye compu,oye,es_MX-claude-high,,7.2,
+dif2_0259.wav,como un sapo,sapo,es_ES-carlfm-x_low,,7.0,
+dif2_0260.wav,oye bro.,oye,es_ES-davefx-medium,,,0.22
+dif2_0261.wav,oye toco,oye,es_ES-sharvard-medium,0,,
+dif2_0262.wav,oye silla,oye,es_ES-sharvard-medium,1,,
+dif2_0263.wav,oye sala,oye,es_MX-ald-medium,,12.7,0.57
+dif2_0264.wav,"oye, güero",oye,es_MX-ald-x_low,,5.0,
+dif2_0265.wav,oye doctor,oye,es_MX-claude-high,,9.5,
+dif2_0266.wav,oye Nacho,oye,es_ES-carlfm-x_low,,9.1,
+dif2_0267.wav,oye viejo,oye,es_ES-davefx-medium,,10.1,
+dif2_0268.wav,oye chaparro.,oye,es_ES-sharvard-medium,0,18.6,
+dif2_0269.wav,oye dónde,oye,es_ES-sharvard-medium,1,,0.22
+dif2_0270.wav,"oye, chavo",oye,es_MX-ald-medium,,,0.44
+dif2_0271.wav,oye sipo,oye,es_MX-ald-x_low,,,0.32
+dif2_0272.wav,¡oye Chuy!,oye,es_MX-claude-high,,13.9,0.73
+dif2_0273.wav,oye cepo,oye,es_ES-carlfm-x_low,,17.9,0.75
+dif2_0274.wav,el sapo está en la maceta,sapo,es_ES-davefx-medium,,14.5,
+dif2_0275.wav,oye tipo.,oye,es_ES-sharvard-medium,0,7.8,
+dif2_0276.wav,oye bro,oye,es_ES-sharvard-medium,1,,0.7
+dif2_0277.wav,oye capo,parecida,es_MX-ald-medium,,18.1,
+dif2_0278.wav,oye hija,oye,es_MX-ald-x_low,,,
+dif2_0279.wav,oye tarro,oye,es_MX-claude-high,,8.9,0.46
+dif2_0280.wav,"oye, atiende",oye_solo,es_ES-carlfm-x_low,,,
+dif2_0281.wav,vi un sapo verde en el jardín,sapo,es_ES-davefx-medium,,,0.23
+dif2_0282.wav,"oye, puerta",oye,es_ES-sharvard-medium,0,18.8,
+dif2_0283.wav,oye mundo,oye,es_ES-sharvard-medium,1,11.4,
+dif2_0284.wav,oye pozo,oye,es_MX-ald-medium,,18.9,0.42
+dif2_0285.wav,¡oye moto!,oye,es_MX-ald-x_low,,16.8,
+dif2_0286.wav,oye vato,oye,es_MX-claude-high,,11.8,
+dif2_0287.wav,oye Sapira,oye,es_ES-carlfm-x_low,,19.7,0.77
+dif2_0288.wav,"oye, mira nada más",oye_solo,es_ES-davefx-medium,,17.3,
+dif2_0289.wav,oye sapiencia,oye,es_ES-sharvard-medium,0,14.1,0.65
+dif2_0290.wav,oye Samuel,oye,es_ES-sharvard-medium,1,13.9,
+dif2_0291.wav,oye mamá,oye,es_MX-ald-medium,,,
+dif2_0292.wav,"oye, espérame tantito",oye_solo,es_MX-ald-x_low,,,0.27
+dif2_0293.wav,oye espera,oye,es_MX-claude-high,,13.9,
+dif2_0294.wav,oye miércoles,oye,es_ES-carlfm-x_low,,,
+dif2_0295.wav,"oye, sopera",oye,es_ES-davefx-medium,,,
+dif2_0296.wav,oye abuelo,oye,es_ES-sharvard-medium,0,6.8,
+dif2_0297.wav,ya pasó la hora,parecida,es_ES-sharvard-medium,1,,
+dif2_0298.wav,oye tapón,oye,es_MX-ald-medium,,16.4,0.32
+dif2_0299.wav,¡oye Pati!,oye,es_MX-ald-x_low,,16.0,
+dif2_0300.wav,oye sapa,parecida,es_MX-claude-high,,,
+dif2_0301.wav,oye clase,oye,es_ES-carlfm-x_low,,12.3,
+dif2_0302.wav,"oye caso, ven",oye,es_ES-davefx-medium,,9.5,
+dif2_0303.wav,oye cuándo.,oye,es_ES-sharvard-medium,0,18.2,
+dif2_0304.wav,"oye güero, ven",oye,es_ES-sharvard-medium,1,15.6,
+dif2_0305.wav,"oye, ¿cuánto cuesta?",oye_solo,es_MX-ald-medium,,15.6,
+dif2_0306.wav,oye santa,oye,es_MX-ald-x_low,,19.2,
+dif2_0307.wav,oye cuate,oye,es_MX-claude-high,,5.2,
+dif2_0308.wav,oye santo,oye,es_ES-carlfm-x_low,,,
+dif2_0309.wav,"oye, ¿ya comiste?",oye_solo,es_ES-davefx-medium,,6.7,
+dif2_0310.wav,no lo sé,parecida,es_ES-sharvard-medium,0,12.3,0.48
+dif2_0311.wav,¡oye mouse!,oye,es_ES-sharvard-medium,1,10.1,
+dif2_0312.wav,oye ándale,oye,es_MX-ald-medium,,13.6,
+dif2_0313.wav,oye Sandra,oye,es_MX-ald-x_low,,17.4,0.3
+dif2_0314.wav,la piel del sapo,sapo,es_MX-claude-high,,9.5,
+dif2_0315.wav,oye Saúl,oye,es_ES-carlfm-x_low,,14.6,0.45
+dif2_0316.wav,"oye, Nacho",oye,es_ES-davefx-medium,,9.6,
+dif2_0317.wav,"oye pato, ven",oye,es_ES-sharvard-medium,0,13.6,
+dif2_0318.wav,oye Sapira,oye,es_ES-sharvard-medium,1,15.4,0.66
+dif2_0319.wav,oye carro,oye,es_MX-ald-medium,,,0.52
+dif2_0320.wav,"oye mama, ven",oye,es_MX-ald-x_low,,11.9,
+dif2_0321.wav,oye tapo,oye,es_MX-claude-high,,14.4,
+dif2_0322.wav,oye Luna,oye,es_ES-carlfm-x_low,,,
+dif2_0323.wav,¡oye teléfono!,oye,es_ES-davefx-medium,,19.9,
+dif2_0324.wav,"oye Luis, ven",oye,es_ES-sharvard-medium,0,,
+dif2_0325.wav,oye cómo,oye,es_ES-sharvard-medium,1,18.2,
+dif2_0326.wav,¡oye vente!,oye,es_MX-ald-medium,,18.3,
+dif2_0327.wav,oye Luna,oye,es_MX-ald-x_low,,13.4,0.5
+dif2_0328.wav,oye Zoe,oye,es_MX-claude-high,,17.4,
+dif2_0329.wav,oye tapete,oye,es_ES-carlfm-x_low,,,
+dif2_0330.wav,oye jarvis,oye,es_ES-davefx-medium,,14.8,
+dif2_0331.wav,oye zampa,oye,es_ES-sharvard-medium,0,17.8,
+dif2_0332.wav,"oye, soplo",oye,es_ES-sharvard-medium,1,,0.25
+dif2_0333.wav,oye Pedro,oye,es_MX-ald-medium,,,
+dif2_0334.wav,oye doctor,oye,es_MX-ald-x_low,,14.5,0.27
+dif2_0335.wav,"oye ya, ven",oye,es_MX-claude-high,,,
+dif2_0336.wav,"oye sopapo, ven",oye,es_ES-carlfm-x_low,,,0.28
+dif2_0337.wav,"oye, mono",oye,es_ES-davefx-medium,,10.5,
+dif2_0338.wav,"oye, tengo una duda",oye_solo,es_ES-sharvard-medium,0,18.5,
+dif2_0339.wav,oye sabo,parecida,es_ES-sharvard-medium,1,,
+dif2_0340.wav,oye mono,oye,es_MX-ald-medium,,,
+dif2_0341.wav,oye lobo,oye,es_MX-ald-x_low,,12.1,
+dif2_0342.wav,oye paz,oye,es_MX-claude-high,,8.0,0.28
+dif2_0343.wav,oye salsa,oye,es_ES-carlfm-x_low,,,
+dif2_0344.wav,oye Chuy,oye,es_ES-davefx-medium,,11.4,
+dif2_0345.wav,oye zumo,oye,es_ES-sharvard-medium,0,11.1,
+dif2_0346.wav,oye mama,oye,es_ES-sharvard-medium,1,13.3,0.63
+dif2_0347.wav,oye sano,oye,es_MX-ald-medium,,18.6,0.58
+dif2_0348.wav,oye tapo,oye,es_MX-ald-x_low,,,0.61
+dif2_0349.wav,oye sacapuntas,oye,es_MX-claude-high,,,0.61
+dif2_0350.wav,"oye moto, ven",oye,es_ES-carlfm-x_low,,,
+dif2_0351.wav,oye perro,oye,es_ES-davefx-medium,,18.8,
+dif2_0352.wav,hay un sapo en la alberca,sapo,es_ES-sharvard-medium,0,7.2,0.66
+dif2_0353.wav,"oye gato, ven",oye,es_ES-sharvard-medium,1,,
+dif2_0354.wav,oye silla,oye,es_MX-ald-medium,,12.0,
+dif2_0355.wav,qué sabroso está,parecida,es_MX-ald-x_low,,8.7,
+dif2_0356.wav,"oye, güero",oye,es_MX-claude-high,,,0.52
+dif2_0357.wav,"oye, casa",oye,es_ES-carlfm-x_low,,13.2,0.27
+dif2_0358.wav,"oye, zapata",oye,es_ES-davefx-medium,,13.8,
+dif2_0359.wav,"oye, ven",oye,es_ES-sharvard-medium,0,,
+dif2_0360.wav,oye morro,oye,es_ES-sharvard-medium,1,,
+dif2_0361.wav,oye bien lo que te digo,oye_solo,es_MX-ald-medium,,,
+dif2_0362.wav,oye tapo,parecida,es_MX-ald-x_low,,7.7,
+dif2_0363.wav,"oye, cállate",oye_solo,es_MX-claude-high,,,
+dif2_0364.wav,oye sipo,oye,es_ES-carlfm-x_low,,,
+dif2_0365.wav,oye control,oye,es_ES-davefx-medium,,9.7,0.47
+dif2_0366.wav,oye quién,oye,es_ES-sharvard-medium,0,,
+dif2_0367.wav,oye Nacho,oye,es_ES-sharvard-medium,1,,
+dif2_0368.wav,oye bici,oye,es_MX-ald-medium,,8.6,
+dif2_0369.wav,oye lápiz,oye,es_MX-ald-x_low,,,
+dif2_0370.wav,oye chaparro,oye,es_MX-claude-high,,19.2,
+dif2_0371.wav,oye loco,oye,es_ES-carlfm-x_low,,,
+dif2_0372.wav,"oye, lápiz",oye,es_ES-davefx-medium,,19.8,
+dif2_0373.wav,"ey, oye",oye_solo,es_ES-sharvard-medium,0,,
+dif2_0374.wav,oye sipo.,oye,es_ES-sharvard-medium,1,18.2,
+dif2_0375.wav,¡oye martes!,oye,es_MX-ald-medium,,,
+dif2_0376.wav,oye cosa,oye,es_MX-ald-x_low,,11.8,0.62
+dif2_0377.wav,oye Sara,oye,es_MX-claude-high,,13.8,
+dif2_0378.wav,oye Checo,oye,es_ES-carlfm-x_low,,19.6,
+dif2_0379.wav,oye hermana,oye,es_ES-davefx-medium,,15.7,
+dif2_0380.wav,"oye pelo, ven",oye,es_ES-sharvard-medium,0,12.5,0.23
+dif2_0381.wav,oye maestro,oye,es_ES-sharvard-medium,1,,
+dif2_0382.wav,oye hija,oye,es_MX-ald-medium,,12.2,
+dif2_0383.wav,oye sipo,oye,es_MX-ald-x_low,,,
+dif2_0384.wav,oye paz.,oye,es_MX-claude-high,,,
+dif2_0385.wav,"oye qué, ven",oye,es_ES-carlfm-x_low,,16.8,
+dif2_0386.wav,"oye, saldo",oye,es_ES-davefx-medium,,18.4,
+dif2_0387.wav,oye bici.,oye,es_ES-sharvard-medium,0,11.3,
+dif2_0388.wav,oye tapón,oye,es_ES-sharvard-medium,1,,0.7
+dif2_0389.wav,oye pan,oye,es_MX-ald-medium,,,0.31
+dif2_0390.wav,¡oye jarvis!,oye,es_MX-ald-x_low,,,
+dif2_0391.wav,"oye, ¿ya pasó el camión?",parecida,es_MX-claude-high,,,
+dif2_0392.wav,oye saldo,oye,es_ES-carlfm-x_low,,,
+dif2_0393.wav,"oye, escucha esto",oye_solo,es_ES-davefx-medium,,,0.78
+dif2_0394.wav,"oye, no me dijiste",oye_solo,es_ES-sharvard-medium,0,8.7,
+dif2_0395.wav,oye pasta,oye,es_ES-sharvard-medium,1,9.0,
+dif2_0396.wav,"oye soplo, ven",oye,es_MX-ald-medium,,5.6,0.32
+dif2_0397.wav,oye soplo,oye,es_MX-ald-x_low,,6.6,
+dif2_0398.wav,"oye, Beto",oye,es_MX-claude-high,,15.5,0.34
+dif2_0399.wav,oye paz,oye,es_ES-carlfm-x_low,,,
+dif2_0400.wav,la sopa está fría,parecida,es_ES-davefx-medium,,5.4,0.3
+dif2_0401.wav,¡oye zumo!,oye,es_ES-sharvard-medium,0,,
+dif2_0402.wav,"oye, peso",oye,es_ES-sharvard-medium,1,,
+dif2_0403.wav,oye poco,oye,es_MX-ald-medium,,18.8,
+dif2_0404.wav,ya pasó,parecida,es_MX-ald-x_low,,15.0,
+dif2_0405.wav,"oye Zacarías, ven",oye,es_MX-claude-high,,,0.55
+dif2_0406.wav,ese es un sapo,sapo,es_ES-carlfm-x_low,,15.2,0.34
+dif2_0407.wav,oye sofá,oye,es_ES-davefx-medium,,7.9,0.48
+dif2_0408.wav,¡oye chaparro!,oye,es_ES-sharvard-medium,0,18.3,
+dif2_0409.wav,oye sampa.,oye,es_ES-sharvard-medium,1,12.4,0.72
+dif2_0410.wav,oye sopero,oye,es_MX-ald-medium,,8.2,
+dif2_0411.wav,"oye cero, ven",oye,es_MX-ald-x_low,,12.3,0.33
+dif2_0412.wav,los sapos salen de noche,sapo,es_MX-claude-high,,10.6,
+dif2_0413.wav,oye celular,oye,es_ES-carlfm-x_low,,,
+dif2_0414.wav,oye morro.,oye,es_ES-davefx-medium,,,
+dif2_0415.wav,oye sopor,oye,es_ES-sharvard-medium,0,,
+dif2_0416.wav,oye santa,oye,es_ES-sharvard-medium,1,5.9,
+dif2_0417.wav,oye Paco,oye,es_MX-ald-medium,,15.2,
+dif2_0418.wav,oye cepo,oye,es_MX-ald-x_low,,,
+dif2_0419.wav,oye abuela,oye,es_MX-claude-high,,,0.63
+dif2_0420.wav,¡oye pan!,oye,es_ES-carlfm-x_low,,13.4,0.45
+dif2_0421.wav,un sapo cruzó el camino,sapo,es_ES-davefx-medium,,11.4,0.48
+dif2_0422.wav,oye espera,oye,es_ES-sharvard-medium,0,,0.32
+dif2_0423.wav,oye quién,oye,es_ES-sharvard-medium,1,13.3,0.23
+dif2_0424.wav,oye sopera,oye,es_MX-ald-medium,,,
+dif2_0425.wav,oye Zacarías,oye,es_MX-ald-x_low,,5.4,
+dif2_0426.wav,"oye copo, ven",oye,es_MX-claude-high,,6.1,0.5
+dif2_0427.wav,ya me voy a dormir,parecida,es_ES-carlfm-x_low,,,
+dif2_0428.wav,oye sala,oye,es_ES-davefx-medium,,,
+dif2_0429.wav,oye poso,oye,es_ES-sharvard-medium,0,18.8,0.45
+dif2_0430.wav,"oye oso, ven",oye,es_ES-sharvard-medium,1,11.7,
+dif2_0431.wav,oye mira,oye,es_MX-ald-medium,,,
+dif2_0432.wav,oye quién,oye,es_MX-ald-x_low,,11.6,
+dif2_0433.wav,"oye, Poncho",oye,es_MX-claude-high,,9.0,
+dif2_0434.wav,oye salsa,oye,es_ES-carlfm-x_low,,,0.25
+dif2_0435.wav,oye camión,oye,es_ES-davefx-medium,,,
+dif2_0436.wav,oye pantalla,oye,es_ES-sharvard-medium,0,10.3,
+dif2_0437.wav,¡oye oso!,oye,es_ES-sharvard-medium,1,12.1,0.57
+dif2_0438.wav,oye sapa,oye,es_MX-ald-medium,,8.1,
+dif2_0439.wav,oye cómo,oye,es_MX-ald-x_low,,,
+dif2_0440.wav,"oye, zampa",oye,es_MX-claude-high,,12.2,
+dif2_0441.wav,"oye, flaco",oye,es_ES-carlfm-x_low,,5.4,
+dif2_0442.wav,oye moto,oye,es_ES-davefx-medium,,,
+dif2_0443.wav,¡oye jefe!,oye,es_ES-sharvard-medium,0,,0.44
+dif2_0444.wav,oye perro,oye,es_ES-sharvard-medium,1,,0.41
+dif2_0445.wav,"oye, hoy es sábado",parecida,es_MX-ald-medium,,7.9,0.22
+dif2_0446.wav,oye doctora,oye,es_MX-ald-x_low,,5.1,0.78
+dif2_0447.wav,¡oye Juan!,oye,es_MX-claude-high,,12.8,
+dif2_0448.wav,oye tuco,oye,es_ES-carlfm-x_low,,,0.57
+dif2_0449.wav,oye sabor,oye,es_ES-davefx-medium,,17.2,
+dif2_0450.wav,oye sábado,oye,es_ES-sharvard-medium,0,13.4,
+dif2_0451.wav,soy sapo,sapo,es_ES-sharvard-medium,1,9.0,
+dif2_0452.wav,oye mesa,oye,es_MX-ald-medium,,17.8,
+dif2_0453.wav,"oye control, ven",oye,es_MX-ald-x_low,,15.8,
+dif2_0454.wav,oye sopapo,oye,es_MX-claude-high,,,
+dif2_0455.wav,oye carro,oye,es_ES-carlfm-x_low,,6.1,0.43
+dif2_0456.wav,oye pozo,oye,es_ES-davefx-medium,,19.1,
+dif2_0457.wav,oye lápiz.,oye,es_ES-sharvard-medium,0,,0.52
+dif2_0458.wav,oigan todos,oye_solo,es_ES-sharvard-medium,1,12.0,
+dif2_0459.wav,oye mira,oye,es_MX-ald-medium,,,0.48
+dif2_0460.wav,oye Beto,oye,es_MX-ald-x_low,,,
+dif2_0461.wav,ese es un zapo,parecida,es_MX-claude-high,,,
+dif2_0462.wav,"oye loco, ven",oye,es_ES-carlfm-x_low,,18.8,
+dif2_0463.wav,sapo gigante,sapo,es_ES-davefx-medium,,17.4,0.3
+dif2_0464.wav,"oye Sandra, ven",oye,es_ES-sharvard-medium,0,,
+dif2_0465.wav,oye mapa,oye,es_ES-sharvard-medium,1,,
+dif2_0466.wav,oye sábado,oye,es_MX-ald-medium,,,
+dif2_0467.wav,qué feo está ese sapo,sapo,es_MX-ald-x_low,,13.8,0.34
+dif2_0468.wav,oye carnal,oye,es_MX-claude-high,,16.5,
+dif2_0469.wav,oye sopa,oye,es_ES-carlfm-x_low,,,
+dif2_0470.wav,¡oye Paola!,oye,es_ES-davefx-medium,,10.9,0.39
+dif2_0471.wav,oye sofá,oye,es_ES-sharvard-medium,0,6.2,
+dif2_0472.wav,"oye sopa, ven",oye,es_ES-sharvard-medium,1,14.1,
+dif2_0473.wav,"oye, lápiz",oye,es_MX-ald-medium,,13.9,
+dif2_0474.wav,oye pasta,oye,es_MX-ald-x_low,,17.3,0.28
+dif2_0475.wav,"oye tapón, ven",oye,es_MX-claude-high,,,
+dif2_0476.wav,oye teléfono,oye,es_ES-carlfm-x_low,,,0.62
+dif2_0477.wav,¡oye tomate!,oye,es_ES-davefx-medium,,,
+dif2_0478.wav,oye silla.,oye,es_ES-sharvard-medium,0,6.0,
+dif2_0479.wav,ahora sí,parecida,es_ES-sharvard-medium,1,,
+dif2_0480.wav,oye órale,oye,es_MX-ald-medium,,,0.31
+dif2_0481.wav,¡oye cepo!,oye,es_MX-ald-x_low,,,0.66
+dif2_0482.wav,oye toro.,oye,es_MX-claude-high,,5.2,
+dif2_0483.wav,el sapo y yo,sapo,es_ES-carlfm-x_low,,,
+dif2_0484.wav,oye Ana,oye,es_ES-davefx-medium,,10.5,0.52
+dif2_0485.wav,oye caballo,oye,es_ES-sharvard-medium,0,8.0,
+dif2_0486.wav,oye espérame,oye,es_ES-sharvard-medium,1,13.7,
+dif2_0487.wav,oye martes,oye,es_MX-ald-medium,,10.6,
+dif2_0488.wav,oye caballo,oye,es_MX-ald-x_low,,,
+dif2_0489.wav,ya lo sé,parecida,es_MX-claude-high,,8.9,0.25
+dif2_0490.wav,oye zapato,oye,es_ES-carlfm-x_low,,15.1,
+dif2_0491.wav,"oye, ven acá",oye_solo,es_ES-davefx-medium,,,0.66
+dif2_0492.wav,oye sábado.,oye,es_ES-sharvard-medium,0,13.6,
+dif2_0493.wav,oye Juan.,oye,es_ES-sharvard-medium,1,13.4,
+dif2_0494.wav,oye viejo,oye,es_MX-ald-medium,,10.6,0.47
+dif2_0495.wav,oye Eva,oye,es_MX-ald-x_low,,9.7,
+dif2_0496.wav,sapo de pantano,sapo,es_MX-claude-high,,14.4,0.3
+dif2_0497.wav,oye zopenco,oye,es_ES-carlfm-x_low,,14.3,0.3
+dif2_0498.wav,"oye, abuela",oye,es_ES-davefx-medium,,,0.3
+dif2_0499.wav,oye ratón,oye,es_ES-sharvard-medium,0,,0.26
+dif2_0500.wav,oye tarro,oye,es_ES-sharvard-medium,1,,0.37
+dif2_0501.wav,oye mama,oye,es_MX-ald-medium,,18.3,
+dif2_0502.wav,"oye Zoe, ven",oye,es_MX-ald-x_low,,10.8,
+dif2_0503.wav,qué sapo tan grande,sapo,es_MX-claude-high,,10.5,
+dif2_0504.wav,oye tomate,oye,es_ES-carlfm-x_low,,,0.75
+dif2_0505.wav,¡oye chaparro!,oye,es_ES-davefx-medium,,,
+dif2_0506.wav,"oye, sábado",oye,es_ES-sharvard-medium,0,,
+dif2_0507.wav,oye casa,oye,es_ES-sharvard-medium,1,,
+dif2_0508.wav,oye zapata,oye,es_MX-ald-medium,,,
+dif2_0509.wav,oye jarvis,oye,es_MX-ald-x_low,,9.3,
+dif2_0510.wav,hoy es sábado,parecida,es_MX-claude-high,,,
+dif2_0511.wav,¡oye quién!,oye,es_ES-carlfm-x_low,,10.7,
+dif2_0512.wav,¡oye taza!,oye,es_ES-davefx-medium,,11.7,
+dif2_0513.wav,oye sapiens,oye,es_ES-sharvard-medium,0,,0.52
+dif2_0514.wav,oye sacapuntas,oye,es_ES-sharvard-medium,1,6.0,
+dif2_0515.wav,oye,oye_solo,es_MX-ald-medium,,,0.46
+dif2_0516.wav,"oye zumo, ven",oye,es_MX-ald-x_low,,11.2,
+dif2_0517.wav,oye peso,oye,es_MX-claude-high,,,
+dif2_0518.wav,oye Zoe,oye,es_ES-carlfm-x_low,,,
+dif2_0519.wav,"oye sábado, ven",oye,es_ES-davefx-medium,,18.3,
+dif2_0520.wav,oye viernes.,oye,es_ES-sharvard-medium,0,,
+dif2_0521.wav,oye jefa,oye,es_ES-sharvard-medium,1,,
+dif2_0522.wav,"oye pasa, ven",oye,es_MX-ald-medium,,,
+dif2_0523.wav,oye compadre,oye,es_MX-ald-x_low,,18.6,
+dif2_0524.wav,oye morro,oye,es_MX-claude-high,,14.5,0.31
+dif2_0525.wav,oye pelo,oye,es_ES-carlfm-x_low,,,0.65
+dif2_0526.wav,oye morra,oye,es_ES-davefx-medium,,,0.49
+dif2_0527.wav,"oye celular, ven",oye,es_ES-sharvard-medium,0,12.7,
+dif2_0528.wav,"oye, zapata",oye,es_ES-sharvard-medium,1,18.5,
+dif2_0529.wav,"oye, ya pasó",parecida,es_MX-ald-medium,,13.6,0.43
+dif2_0530.wav,oye sabo,oye,es_MX-ald-x_low,,,
+dif2_0531.wav,oye moto.,oye,es_MX-claude-high,,,
+dif2_0532.wav,oye cargador,oye,es_ES-carlfm-x_low,,14.7,0.6
+dif2_0533.wav,oye Pablo.,oye,es_ES-davefx-medium,,15.5,
+dif2_0534.wav,oye chava,oye,es_ES-sharvard-medium,0,,
+dif2_0535.wav,oye Rosa,oye,es_ES-sharvard-medium,1,6.6,
+dif2_0536.wav,"oye, préstame tu lápiz",oye_solo,es_MX-ald-medium,,,
+dif2_0537.wav,oye saldo,oye,es_MX-ald-x_low,,,0.21
+dif2_0538.wav,este sapo es mío,sapo,es_MX-claude-high,,,
+dif2_0539.wav,oye maestra,oye,es_ES-carlfm-x_low,,11.2,
+dif2_0540.wav,oye chaparro.,oye,es_ES-davefx-medium,,12.6,0.75
+dif2_0541.wav,¡oye tipo!,oye,es_ES-sharvard-medium,0,,0.43
+dif2_0542.wav,oye sopero.,oye,es_ES-sharvard-medium,1,12.5,
+dif2_0543.wav,¡oye wey!,oye,es_MX-ald-medium,,18.0,
+dif2_0544.wav,oye sapiente,oye,es_MX-ald-x_low,,,
+dif2_0545.wav,oye camión.,oye,es_MX-claude-high,,19.2,
+dif2_0546.wav,oye pavo,oye,es_ES-carlfm-x_low,,13.5,
+dif2_0547.wav,oye doctor,oye,es_ES-davefx-medium,,6.3,
+dif2_0548.wav,¡oye paz!,oye,es_ES-sharvard-medium,0,14.1,
+dif2_0549.wav,oye Paola,oye,es_ES-sharvard-medium,1,8.8,0.47
+dif2_0550.wav,oye vente,oye,es_MX-ald-medium,,19.1,
+dif2_0551.wav,"oye tú, el de atrás",oye_solo,es_MX-ald-x_low,,19.7,
+dif2_0552.wav,oye sampo,parecida,es_MX-claude-high,,,0.43
+dif2_0553.wav,oye escucha,oye,es_ES-carlfm-x_low,,,0.28
+dif2_0554.wav,"oye mamá, ven",oye,es_ES-davefx-medium,,5.4,
+dif2_0555.wav,oye salto,oye,es_ES-sharvard-medium,0,17.5,
+dif2_0556.wav,el sapo se comió una mosca,sapo,es_ES-sharvard-medium,1,10.8,
+dif2_0557.wav,oye órale,oye,es_MX-ald-medium,,16.1,0.75
+dif2_0558.wav,oye Pedro,oye,es_MX-ald-x_low,,18.6,
+dif2_0559.wav,"oye zumo, ven",oye,es_MX-claude-high,,16.0,
+dif2_0560.wav,oye control.,oye,es_ES-carlfm-x_low,,7.1,
+dif2_0561.wav,oye mesa,oye,es_ES-davefx-medium,,16.1,0.73
+dif2_0562.wav,oye paz,oye,es_ES-sharvard-medium,0,19.0,
+dif2_0563.wav,"oye tapa, ven",oye,es_ES-sharvard-medium,1,,
+dif2_0564.wav,oye qué,oye,es_MX-ald-medium,,9.6,
+dif2_0565.wav,oye sapiens,oye,es_MX-ald-x_low,,16.3,
+dif2_0566.wav,oye Zacarías,oye,es_MX-claude-high,,,0.21
+dif2_0567.wav,oye sofá.,oye,es_ES-carlfm-x_low,,18.6,0.73
+dif2_0568.wav,oye topo,oye,es_ES-davefx-medium,,,
+dif2_0569.wav,"oye, abre la puerta",oye_solo,es_ES-sharvard-medium,0,19.7,
+dif2_0570.wav,oye hijo,oye,es_ES-sharvard-medium,1,9.0,
+dif2_0571.wav,oye güero,oye,es_MX-ald-medium,,7.3,
+dif2_0572.wav,oye sopera,oye,es_MX-ald-x_low,,,
+dif2_0573.wav,oye tarea,oye,es_MX-claude-high,,19.4,
+dif2_0574.wav,oye sano,oye,es_ES-carlfm-x_low,,,
+dif2_0575.wav,oye pasó,oye,es_ES-davefx-medium,,15.6,
+dif2_0576.wav,ay sapa,parecida,es_ES-sharvard-medium,0,17.7,
+dif2_0577.wav,oye Checo,oye,es_ES-sharvard-medium,1,8.5,0.27
+dif2_0578.wav,oye tipo,oye,es_MX-ald-medium,,,
+dif2_0579.wav,joya sapo verde,sapo,es_MX-ald-x_low,,14.9,
+dif2_0580.wav,oye sopera.,oye,es_MX-claude-high,,7.2,
+dif2_0581.wav,oye pesa,oye,es_ES-carlfm-x_low,,10.2,0.59
+dif2_0582.wav,oye salto,oye,es_ES-davefx-medium,,,
+dif2_0583.wav,oye Rosa,oye,es_ES-sharvard-medium,0,14.5,
+dif2_0584.wav,"oye, ¿tú sabes qué hora es?",oye_solo,es_ES-sharvard-medium,1,12.3,
+dif2_0585.wav,oye moto,oye,es_MX-ald-medium,,,
+dif2_0586.wav,oye zapato,oye,es_MX-ald-x_low,,16.2,0.61
+dif2_0587.wav,"oye bro, ven",oye,es_MX-claude-high,,13.8,
+dif2_0588.wav,oye primo,oye,es_ES-carlfm-x_low,,18.3,
+dif2_0589.wav,oye flaco,oye,es_ES-davefx-medium,,,
+dif2_0590.wav,"oye mesa, ven",oye,es_ES-sharvard-medium,0,18.1,
+dif2_0591.wav,oye zapato.,oye,es_ES-sharvard-medium,1,,
+dif2_0592.wav,"oye pantalla, ven",oye,es_MX-ald-medium,,19.1,
+dif2_0593.wav,el cuento del sapo y la princesa,sapo,es_MX-ald-x_low,,,0.61
+dif2_0594.wav,"oye morro, ven",oye,es_MX-claude-high,,,
+dif2_0595.wav,había un sapo debajo de la piedra,sapo,es_ES-carlfm-x_low,,,0.67
+dif2_0596.wav,oye espera,oye,es_ES-davefx-medium,,5.2,0.74
+dif2_0597.wav,oye oso,oye,es_ES-sharvard-medium,0,16.7,
+dif2_0598.wav,oye Pancho,oye,es_ES-sharvard-medium,1,,0.55
+dif2_0599.wav,oye hermana,oye,es_MX-ald-medium,,17.8,
+dif2_0600.wav,oye bro,oye,es_MX-ald-x_low,,,
+dif2_0601.wav,"oye Eva, ven",oye,es_MX-claude-high,,5.1,0.44
+dif2_0602.wav,oye capo,oye,es_ES-carlfm-x_low,,7.0,
+dif2_0603.wav,los sapitos nacen en el agua,sapo,es_ES-davefx-medium,,9.1,0.38
+dif2_0604.wav,ya pasó todo,parecida,es_ES-sharvard-medium,0,,
+dif2_0605.wav,oye cerro,oye,es_ES-sharvard-medium,1,8.1,
+dif2_0606.wav,está muy sabroso el caldo,parecida,es_MX-ald-medium,,9.2,0.63
+dif2_0607.wav,joya sapo,sapo,es_MX-ald-x_low,,,0.72
+dif2_0608.wav,oye escucha,oye,es_MX-claude-high,,,
+dif2_0609.wav,oye chato.,oye,es_ES-carlfm-x_low,,8.4,0.66
+dif2_0610.wav,oye pantalla,oye,es_ES-davefx-medium,,8.9,
+dif2_0611.wav,oye gato,oye,es_ES-sharvard-medium,0,,
+dif2_0612.wav,oye güey,oye,es_ES-sharvard-medium,1,,
+dif2_0613.wav,oye Checo.,oye,es_MX-ald-medium,,12.3,
+dif2_0614.wav,oye ratón,oye,es_MX-ald-x_low,,,
+dif2_0615.wav,"oye, ¿lo escuchaste?",oye_solo,es_MX-claude-high,,18.6,
+dif2_0616.wav,¡oye pasó!,oye,es_ES-carlfm-x_low,,,
+dif2_0617.wav,oye examen,oye,es_ES-davefx-medium,,,0.74
+dif2_0618.wav,"oye chaparro, ven",oye,es_ES-sharvard-medium,0,12.2,
+dif2_0619.wav,oye jarvis,oye,es_ES-sharvard-medium,1,11.4,
+dif2_0620.wav,oye tapón,oye,es_MX-ald-medium,,19.2,
+dif2_0621.wav,"oye, ¿a dónde vas?",oye_solo,es_MX-ald-x_low,,,0.72
+dif2_0622.wav,oye jefa,oye,es_MX-claude-high,,,0.26
+dif2_0623.wav,oye amigo,oye,es_ES-carlfm-x_low,,,0.43
+dif2_0624.wav,mi hermano encontró un sapo,sapo,es_ES-davefx-medium,,,
+dif2_0625.wav,"oye mama, ven",oye,es_ES-sharvard-medium,0,,
+dif2_0626.wav,oye cielo.,oye,es_ES-sharvard-medium,1,,0.39
+dif2_0627.wav,oye gato,oye,es_MX-ald-medium,,,0.69
+dif2_0628.wav,oye güero.,oye,es_MX-ald-x_low,,,0.51
+dif2_0629.wav,oye jueves,oye,es_MX-claude-high,,,
+dif2_0630.wav,"oye, Zacarías",oye,es_ES-carlfm-x_low,,7.0,0.77
+dif2_0631.wav,oye libro,oye,es_ES-davefx-medium,,,
+dif2_0632.wav,oye Toño,oye,es_ES-sharvard-medium,0,18.4,
+dif2_0633.wav,oye gordo,oye,es_ES-sharvard-medium,1,,
+dif2_0634.wav,oye ratón,oye,es_MX-ald-medium,,5.1,
+dif2_0635.wav,oye ven,oye,es_MX-ald-x_low,,,0.28
+dif2_0636.wav,"oye espera, ven",oye,es_MX-claude-high,,,0.41
+dif2_0637.wav,mira el sapo,sapo,es_ES-carlfm-x_low,,,
+dif2_0638.wav,oye saldo.,oye,es_ES-davefx-medium,,19.0,0.77
+dif2_0639.wav,¡oye maestro!,oye,es_ES-sharvard-medium,0,,0.67
+dif2_0640.wav,oye taza,oye,es_ES-sharvard-medium,1,13.9,
+dif2_0641.wav,oye robot,oye,es_MX-ald-medium,,15.2,
+dif2_0642.wav,"oye, no manches",oye_solo,es_MX-ald-x_low,,,
+dif2_0643.wav,¡oye pantalla!,oye,es_MX-claude-high,,12.2,
+dif2_0644.wav,"oye pastel, ven",oye,es_ES-carlfm-x_low,,8.8,
+dif2_0645.wav,"oye viejo, ven",oye,es_ES-davefx-medium,,9.3,
+dif2_0646.wav,oye coco,oye,es_ES-sharvard-medium,0,8.2,
+dif2_0647.wav,oye hoy,oye,es_ES-sharvard-medium,1,17.4,
+dif2_0648.wav,oye mesa.,oye,es_MX-ald-medium,,14.8,
+dif2_0649.wav,oye toro,oye,es_MX-ald-x_low,,11.2,
+dif2_0650.wav,oye tapa,oye,es_MX-claude-high,,,0.67
+dif2_0651.wav,oye sabio,oye,es_ES-carlfm-x_low,,9.4,
+dif2_0652.wav,"oye lápiz, ven",oye,es_ES-davefx-medium,,,
+dif2_0653.wav,¡oye maestro!,oye,es_ES-sharvard-medium,0,7.5,
+dif2_0654.wav,oye copo.,oye,es_ES-sharvard-medium,1,,
+dif2_0655.wav,"oye, sampa",oye,es_MX-ald-medium,,,
+dif2_0656.wav,oye loro,oye,es_MX-ald-x_low,,,
+dif2_0657.wav,ya sé qué hacer,parecida,es_MX-claude-high,,,
+dif2_0658.wav,¡oye lápiz!,oye,es_ES-carlfm-x_low,,,
+dif2_0659.wav,oye domingo,oye,es_ES-davefx-medium,,16.7,0.54
+dif2_0660.wav,oye paso,oye,es_ES-sharvard-medium,0,,
+dif2_0661.wav,"oye, vato",oye,es_ES-sharvard-medium,1,9.8,
+dif2_0662.wav,¡oye morra!,oye,es_MX-ald-medium,,19.0,0.61
+dif2_0663.wav,"oye tarro, ven",oye,es_MX-ald-x_low,,,
+dif2_0664.wav,oye capo.,oye,es_MX-claude-high,,11.0,0.77
+dif2_0665.wav,"oye escucha, ven",oye,es_ES-carlfm-x_low,,,0.33
+dif2_0666.wav,un sapito verde saltó,sapo,es_ES-davefx-medium,,9.9,
+dif2_0667.wav,¡oye toro!,oye,es_ES-sharvard-medium,0,11.4,
+dif2_0668.wav,oye pastel,oye,es_ES-sharvard-medium,1,,
+dif2_0669.wav,¡oye tuco!,oye,es_MX-ald-medium,,,
+dif2_0670.wav,¡oye sampa!,oye,es_MX-ald-x_low,,13.7,
+dif2_0671.wav,oye lunes,oye,es_MX-claude-high,,5.5,
+dif2_0672.wav,oye Zacarías,oye,es_ES-carlfm-x_low,,,0.55
+dif2_0673.wav,oye salto,oye,es_ES-davefx-medium,,11.5,
+dif2_0674.wav,"oye, cuéntame todo",oye_solo,es_ES-sharvard-medium,0,,
+dif2_0675.wav,"oye, otra vez",oye_solo,es_ES-sharvard-medium,1,8.0,0.77
+dif2_0676.wav,"oye, carro",oye,es_MX-ald-medium,,,
+dif2_0677.wav,"oye, ¿qué haces?",oye_solo,es_MX-ald-x_low,,5.0,0.47
+dif2_0678.wav,oye sopera,oye,es_MX-claude-high,,,0.69
+dif2_0679.wav,¡oye viejo!,oye,es_ES-carlfm-x_low,,14.6,
+dif2_0680.wav,"hey, oye",oye_solo,es_ES-davefx-medium,,10.8,
+dif2_0681.wav,oye doctora,oye,es_ES-sharvard-medium,0,10.2,
+dif2_0682.wav,"oye, compu",oye,es_ES-sharvard-medium,1,,
+dif2_0683.wav,oye caso,oye,es_MX-ald-medium,,12.6,0.33
+dif2_0684.wav,oye martes,oye,es_MX-ald-x_low,,17.4,0.63
+dif2_0685.wav,"oye pesa, ven",oye,es_MX-claude-high,,,
+dif2_0686.wav,oye cargador,oye,es_ES-carlfm-x_low,,19.4,
+dif2_0687.wav,oye poso.,oye,es_ES-davefx-medium,,17.7,0.44
+dif2_0688.wav,"oye lobo, ven",oye,es_ES-sharvard-medium,0,13.8,
+dif2_0689.wav,oye domingo,oye,es_ES-sharvard-medium,1,,
+dif2_0690.wav,oye tío,oye,es_MX-ald-medium,,10.7,0.37
+dif2_0691.wav,oye Pancho,oye,es_MX-ald-x_low,,13.7,
+dif2_0692.wav,oye qué,oye,es_MX-claude-high,,,
+dif2_0693.wav,oye prima,oye,es_ES-carlfm-x_low,,,
+dif2_0694.wav,oye pantalla,oye,es_ES-davefx-medium,,14.6,
+dif2_0695.wav,oye teclado,oye,es_ES-sharvard-medium,0,,0.73
+dif2_0696.wav,¡oye papo!,oye,es_ES-sharvard-medium,1,,0.22
+dif2_0697.wav,doy sapo,sapo,es_MX-ald-medium,,,0.5
+dif2_0698.wav,un sapo gigante vive en el río,sapo,es_MX-ald-x_low,,9.0,
+dif2_0699.wav,"oye, martes",oye,es_MX-claude-high,,12.1,
+dif2_0700.wav,oye tapa,oye,es_ES-carlfm-x_low,,,
+dif2_0701.wav,oye sampa,oye,es_ES-davefx-medium,,15.5,
+dif2_0702.wav,"oye, hoy",oye,es_ES-sharvard-medium,0,,0.65
+dif2_0703.wav,oye mamá,oye,es_ES-sharvard-medium,1,6.5,
+dif2_0704.wav,ese chavo es muy payaso,parecida,es_MX-ald-medium,,8.4,
+dif2_0705.wav,oye salsa,oye,es_MX-ald-x_low,,,
+dif2_0706.wav,oye perro,oye,es_MX-claude-high,,,0.21
+dif2_0707.wav,oye cuate,oye,es_ES-carlfm-x_low,,,
+dif2_0708.wav,ese pobre sapo,sapo,es_ES-davefx-medium,,6.6,
+dif2_0709.wav,oye zumo,oye,es_ES-sharvard-medium,0,14.4,
+dif2_0710.wav,oye campo,oye,es_ES-sharvard-medium,1,,
+dif2_0711.wav,toya sapo,sapo,es_MX-ald-medium,,,0.3
+dif2_0712.wav,oye pesa,oye,es_MX-ald-x_low,,5.7,0.26
+dif2_0713.wav,oye pasa,oye,es_MX-claude-high,,,
+dif2_0714.wav,¡oye pozo!,oye,es_ES-carlfm-x_low,,,
+dif2_0715.wav,hoya sapo,sapo,es_ES-davefx-medium,,16.5,
+dif2_0716.wav,oye zapatero,oye,es_ES-sharvard-medium,0,5.5,
+dif2_0717.wav,oye pasó,oye,es_ES-sharvard-medium,1,11.8,0.34
+dif2_0718.wav,"oye, sal de ahí",parecida,es_MX-ald-medium,,8.0,
+dif2_0719.wav,"oye, sopera",oye,es_MX-ald-x_low,,8.2,

@@ -1,4 +1,5 @@
 import argparse
+import json
 import random
 import wave
 from pathlib import Path
@@ -38,110 +39,120 @@ def embeber(af, x):
     return af.embed_clips(np.stack([y, y]), batch_size=2)[0]
 
 
-def ventanas(emb, fin_ini, fin_fin):
-    n = len(emb)
+def ventanas(emb, fin_ini, fin_fin, ctx):
     sal = []
-    for k in range(15, n):
+    for k in range(ctx - 1, len(emb)):
         t = INI + PASO * k
         if fin_ini <= t <= fin_fin:
-            sal.append(emb[k - 15 : k + 1])
+            sal.append(emb[k - ctx + 1 : k + 1])
     return sal
 
 
-def mezclar(voz, fondo, snr, ganancia, rng):
+def todas(emb, ctx, paso=1):
+    return [emb[k - ctx + 1 : k + 1] for k in range(ctx - 1, len(emb), paso)]
+
+
+def mezclar(voz, fondo, snr, ganancia):
     pv = np.sqrt(np.mean(voz**2)) + 1e-9
     pf = np.sqrt(np.mean(fondo**2)) + 1e-9
     f = fondo * (pv / pf) / (10 ** (snr / 20))
     return np.clip((voz + f) * ganancia, -1, 1)
 
 
-def construir(af, args, rng):
-    pos = sorted((SINT / "positivos").glob("*.wav"))
-    neg = sorted((SINT / "negativos").glob("*.wav"))
-    dif = sorted((SINT / "dificiles").glob("*.wav"))
-    for l in (pos, neg, dif):
+def con_fondo(x, fondos, rng):
+    base = np.concatenate([np.zeros(RATE, np.float32), x, np.zeros(int(1.2 * RATE), np.float32)])
+    fo = fondos[rng.randrange(len(fondos))]
+    if len(fo) <= len(base):
+        fo = np.resize(fo, len(base) + 1)
+    o = rng.randint(0, len(fo) - len(base))
+    return mezclar(base, fo[o : o + len(base)], rng.uniform(0, 20), 10 ** rng.uniform(-0.8, 0.2))
+
+
+def cargar_split():
+    ruta = SALIDA / "split.json"
+    return json.loads(ruta.read_text(encoding="utf-8"))["test"]
+
+
+def listas(rng):
+    test = cargar_split()
+    sal = {}
+    for c in ("positivos", "negativos", "dificiles", "dificiles2"):
+        fuera = set(test[c])
+        l = sorted(f for f in (SINT / c).glob("*.wav") if f.name not in fuera)
         rng.shuffle(l)
-
-    def corte(l):
         k = max(1, int(len(l) * 0.15))
-        return l[k:], l[:k]
+        sal[c] = (l[k:], l[:k])
+    return sal
 
-    ptr, pva = corte(pos)
-    ntr, nva = corte(neg)
-    dtr, dva = corte(dif)
+
+def construir(af, args, rng):
+    ctx = args.ctx
+    L = listas(rng)
+    ptr, pva = L["positivos"]
+    ntr, nva = L["negativos"]
+    dtr = L["dificiles"][0] + L["dificiles2"][0]
+    dva = L["dificiles"][1] + L["dificiles2"][1]
     fondos = [leer(f) for f in ntr]
-    d = {"xt": [], "yt": [], "xv": [], "yv": [], "negv": []}
+    tr = ([], [], [])
+    va = ([], [])
+    negv = []
 
-    def neg_ventanas(x, paso_f=1):
-        emb = embeber(af, x)
-        return emb[15::paso_f] if False else [emb[k - 15 : k + 1] for k in range(15, len(emb), paso_f)]
+    def agregar(destino, ws, y, w):
+        for v in ws:
+            destino[0].append(v)
+            destino[1].append(y)
+            if len(destino) > 2:
+                destino[2].append(w)
 
-    def positivo(x, fondo_f, destino, aug):
+    def positivo(x, aug):
         ini, fin = limites_voz(x)
-        z = np.zeros(int(1.0 * RATE), np.float32)
-        base = np.concatenate([z, x, np.zeros(int(1.2 * RATE), np.float32)])
+        base = np.concatenate([np.zeros(RATE, np.float32), x, np.zeros(int(1.2 * RATE), np.float32)])
         if aug:
-            n = len(base)
-            fo = fondos[fondo_f]
-            o = rng.randint(0, len(fo) - n)
-            base = mezclar(base, fo[o : o + n], rng.uniform(0, 20), 10 ** rng.uniform(-0.8, 0.2), rng)
+            fo = fondos[rng.randrange(len(fondos))]
+            o = rng.randint(0, len(fo) - len(base))
+            base = mezclar(base, fo[o : o + len(base)], rng.uniform(0, 20), 10 ** rng.uniform(-0.8, 0.2))
         emb = embeber(af, base)
         fin_t = 1.0 + fin
         ini_t = 1.0 + ini
-        p = ventanas(emb, fin_t - 0.05, fin_t + 0.2)
-        q = ventanas(emb, ini_t + 0.15, fin_t - 0.3) if fin - ini > 0.9 else []
-        for w in p:
-            destino[0].append(w)
-            destino[1].append(1)
-        for w in q:
-            destino[0].append(w)
-            destino[1].append(0)
+        p = ventanas(emb, fin_t - 0.05, fin_t + 0.2, ctx)
+        q = ventanas(emb, ini_t + 0.15, fin_t - 0.3, ctx) if fin - ini > 0.9 else []
+        return p, q
 
-    tr = ([], [])
     for f in ptr:
         x = leer(f)
-        positivo(x, 0, tr, False)
-        for _ in range(args.aug):
-            positivo(x, rng.randrange(len(fondos)), tr, True)
-    va = ([], [])
+        for k in range(args.aug + 1):
+            p, q = positivo(x, k > 0)
+            agregar(tr, p, 1, 1.0)
+            agregar(tr, q, 0, args.peso_neg)
     for f in pva:
-        positivo(leer(f), 0, va, False)
-    for f in ntr + dtr:
-        for w in neg_ventanas(leer(f)):
-            tr[0].append(w)
-            tr[1].append(0)
+        p, q = positivo(leer(f), False)
+        agregar(va, p, 1, 1.0)
+    for f in ntr:
+        agregar(tr, todas(embeber(af, leer(f)), ctx), 0, args.peso_neg)
+    peso_d = args.peso_neg * args.peso_dif
     for f in dtr:
         x = leer(f)
-        for k in range(args.aug * 3 + 1):
-            base = np.concatenate([np.zeros(RATE, np.float32), x, np.zeros(int(1.2 * RATE), np.float32)])
-            if k:
-                fo = fondos[rng.randrange(len(fondos))]
-                o = rng.randint(0, len(fo) - len(base))
-                base = mezclar(base, fo[o : o + len(base)], rng.uniform(0, 20), 10 ** rng.uniform(-0.8, 0.2), rng)
-            for w in neg_ventanas(base):
-                tr[0].append(w)
-                tr[1].append(0)
+        for k in range(args.aug_dif + 1):
+            base = np.concatenate([np.zeros(RATE, np.float32), x, np.zeros(int(1.2 * RATE), np.float32)]) if k == 0 else con_fondo(x, fondos, rng)
+            agregar(tr, todas(embeber(af, base), ctx), 0, peso_d)
     for f in nva + dva:
-        x = leer(f)
-        emb = embeber(af, x)
-        ws = np.stack([emb[k - 15 : k + 1] for k in range(15, len(emb))])
-        d["negv"].append(ws)
-        for w in ws[::2]:
-            va[0].append(w)
-            va[1].append(0)
+        ws = np.stack(todas(embeber(af, leer(f)), ctx))
+        negv.append(ws)
+        agregar(va, ws[::2], 0, 1.0)
     xt = np.stack(tr[0]).astype(np.float32)
     yt = np.array(tr[1], np.float32)
+    wt = np.array(tr[2], np.float32)
     xv = np.stack(va[0]).astype(np.float32)
     yv = np.array(va[1], np.float32)
-    return xt, yt, xv, yv, d["negv"]
+    return xt, yt, wt, xv, yv, negv
 
 
 class Cabeza(nn.Module):
-    def __init__(self):
+    def __init__(self, ctx=16):
         super().__init__()
         self.red = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(1536, 128),
+            nn.Linear(ctx * 96, 128),
             nn.LayerNorm(128),
             nn.ReLU(),
             nn.Dropout(0.3),
@@ -155,6 +166,31 @@ class Cabeza(nn.Module):
 
     def forward(self, x):
         return self.red(x)
+
+
+def muestrear(yt, wt, n):
+    pos = np.nonzero(yt > 0)[0]
+    neg = np.nonzero(yt == 0)[0]
+    pn = wt[neg] / wt[neg].sum()
+    ip = np.random.choice(pos, n // 2)
+    ineg = np.random.choice(neg, n // 2, p=pn)
+    ix = np.concatenate([ip, ineg])
+    np.random.shuffle(ix)
+    return torch.from_numpy(ix)
+
+
+def cargar_init(m, ruta):
+    import onnx
+    from onnx import numpy_helper
+
+    g = onnx.load(ruta).graph
+    ini = {i.name: numpy_helper.to_array(i) for i in g.initializer}
+    sd = m.state_dict()
+    for k in sd:
+        if k not in ini:
+            raise SystemExit("init: falta " + k + " en " + str(sorted(ini)))
+        sd[k] = torch.from_numpy(ini[k].copy())
+    m.load_state_dict(sd)
 
 
 def evaluar(m, xv, yv, negv, umbral):
@@ -179,58 +215,71 @@ def main():
     p.add_argument("--epocas", type=int, default=40)
     p.add_argument("--aug", type=int, default=3)
     p.add_argument("--peso-neg", type=float, default=10.0)
+    p.add_argument("--peso-dif", type=float, default=3.0)
+    p.add_argument("--aug-dif", type=int, default=3)
+    p.add_argument("--ctx", type=int, default=16)
+    p.add_argument("--salida", default="oye_sapo_cand.onnx")
+    p.add_argument("--init", default="")
+    p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--lote-epoca", type=int, default=60000)
     p.add_argument("--wd", type=float, default=1e-3)
     p.add_argument("--ruido", type=float, default=0.03)
     p.add_argument("--semilla", type=int, default=1)
     a = p.parse_args()
     rng = random.Random(a.semilla)
     torch.manual_seed(a.semilla)
+    np.random.seed(a.semilla)
     SALIDA.mkdir(exist_ok=True)
     modelos = Path(openwakeword.__file__).parent / "resources" / "models"
     if not (modelos / "embedding_model.onnx").exists():
         download_models(["alexa"])
     af = AudioFeatures(inference_framework="onnx")
-    cache = SALIDA / f"feat2_{a.aug}_{a.semilla}.npz"
+    cache = SALIDA / f"feat3_{a.ctx}_{a.aug}_{a.aug_dif}_{a.semilla}.npz"
     if cache.exists():
         z = np.load(cache, allow_pickle=True)
-        xt, yt, xv, yv, negv = z["xt"], z["yt"], z["xv"], z["yv"], list(z["negv"])
+        xt, yt, wt, xv, yv, negv = z["xt"], z["yt"], z["wt"], z["xv"], z["yv"], list(z["negv"])
     else:
-        xt, yt, xv, yv, negv = construir(af, a, rng)
+        xt, yt, wt, xv, yv, negv = construir(af, a, rng)
         o = np.empty(len(negv), object)
         for i, n in enumerate(negv):
             o[i] = n
-        np.savez(cache, xt=xt, yt=yt, xv=xv, yv=yv, negv=o)
+        np.savez(cache, xt=xt, yt=yt, wt=wt, xv=xv, yv=yv, negv=o)
     print("train", xt.shape, int(yt.sum()), "val", xv.shape, int(yv.sum()), flush=True)
-    m = Cabeza()
-    opt = torch.optim.Adam(m.parameters(), 1e-3, weight_decay=a.wd)
+    m = Cabeza(a.ctx)
+    if a.init:
+        cargar_init(m, a.init)
+    opt = torch.optim.Adam(m.parameters(), a.lr, weight_decay=a.wd)
     xt_t, yt_t = torch.from_numpy(xt), torch.from_numpy(yt)
-    w = torch.where(yt_t > 0, torch.tensor(1.0), torch.tensor(a.peso_neg))
+    w = torch.from_numpy(wt)
     mejor = (-1e9, None, 0)
     for ep in range(a.epocas):
         m.train()
-        perm = torch.randperm(len(xt_t))
+        perm = muestrear(yt, wt, a.lote_epoca)
         tot = 0.0
         for i in range(0, len(perm), 256):
             ix = perm[i : i + 256]
             xb = xt_t[ix]
             xb = xb + a.ruido * xb.std() * torch.randn_like(xb)
             sal = m(xb).squeeze(1)
-            loss = nn.functional.binary_cross_entropy(sal, yt_t[ix], weight=w[ix])
+            loss = nn.functional.binary_cross_entropy(sal, yt_t[ix])
             opt.zero_grad()
             loss.backward()
             opt.step()
             tot += loss.item() * len(ix)
         act, fph, fp, h = evaluar(m, xv, yv, negv, 0.5)
-        sc = act - 0.5 * min(fph, 200)
+        sc = act - 1.5 * min(fph, 200)
         print(ep + 1, round(tot / len(perm), 4), "act", round(act, 1), "fp/h", round(fph, 2), flush=True)
+        if ep == 4 and mejor[0] <= 0 and act == 0.0:
+            print("act sigue en 0 a las 5 epocas: abortando", flush=True)
+            return
         if sc > mejor[0]:
             mejor = (sc, {k: v.clone() for k, v in m.state_dict().items()}, ep + 1)
     m.load_state_dict(mejor[1])
     print("mejor epoca", mejor[2])
     m.eval()
-    ruta = SALIDA / "oye_sapo.onnx"
+    ruta = SALIDA / a.salida
     torch.onnx.export(
-        m, torch.zeros(1, 16, 96), str(ruta), input_names=["input"], output_names=["output"], opset_version=13, dynamo=False
+        m, torch.zeros(1, a.ctx, 96), str(ruta), input_names=["input"], output_names=["output"], opset_version=13, dynamo=False
     )
     for u in (0.3, 0.5, 0.7, 0.8, 0.9):
         act, fph, fp, h = evaluar(m, xv, yv, negv, u)
