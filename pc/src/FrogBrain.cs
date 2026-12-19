@@ -151,7 +151,9 @@ public partial class Frog
                     if (_quiet) _player?.Stop();
                     break;
                 case "croak":
-                    Croak(root.GetProperty("kind").GetString() ?? "corto");
+                    var ck = root.GetProperty("kind").GetString() ?? "corto";
+                    ApplyCroakMood(ck);
+                    Croak(ck);
                     break;
                 case "confirm_reply":
                 case "confirm_done":
@@ -171,7 +173,13 @@ public partial class Frog
 
     void ApplyMood(JsonElement root)
     {
-        if (root.TryGetProperty("mood", out var mood) && mood.ValueKind == JsonValueKind.String && mood.GetString() == "happy") _happy = 1.2f;
+        if (!root.TryGetProperty("mood", out var mood) || mood.ValueKind != JsonValueKind.String) return;
+        switch (mood.GetString())
+        {
+            case "happy": _happy = 1.2f; break;
+            case "sad": _sadT = 3f; break;
+            case "laugh": _laughT = 1.8f; break;
+        }
     }
 
     void StartSay(string id, JsonElement root)
@@ -252,11 +260,6 @@ public partial class Frog
             float fadeOut = Mathf.Clamp((_bubbleLife - _bubbleT) / 0.2f, 0f, 1f);
             alpha = Mathf.Min(1f - (1f - fadeIn) * (1f - fadeIn), fadeOut);
         }
-        else if (_thinking)
-        {
-            text = Dots;
-            alpha = 1f;
-        }
         else return false;
         var font = ThemeDB.FallbackFont;
         float maxW = BubbleWrap(text);
@@ -302,25 +305,29 @@ public partial class Frog
 
     void DrawListening(Vector2 o)
     {
-        if (!_listening || _hidden) return;
-        var body = o + new Vector2(0f, -_hop.V);
-        float pop = Mathf.Clamp((_time - _listenFrom) / 0.25f, 0f, 1f);
+        if (!ShowListen || _hidden) return;
+        var body = o + new Vector2(0f, -_hop.V - R * 0.1f);
+        float pop = Mathf.Clamp((_time - _listenFrom) / 0.35f, 0f, 1f);
         float grow = 1f - Mathf.Pow(1f - pop, 3f);
-        float beat = 0.5f + 0.5f * Mathf.Sin(_time * 7f);
-        DrawCircle(body, R * (1.2f + 0.08f * beat) * grow, new Color(Ear, 0.16f + 0.08f * beat));
-        DrawArc(body, R * (1.22f + 0.08f * beat) * grow, 0f, Mathf.Tau, 48, new Color(Ear, 0.95f), 5f, true);
+        float beat = 0.5f + 0.5f * Mathf.Sin((_time - _listenFrom) * 2.4f);
+        float rr = R * (1.22f + 0.06f * beat) * grow;
+        DrawCircle(body, rr, new Color(Ear, 0.07f + 0.05f * beat), true, -1f, true);
+        for (int i = 3; i >= 1; i--) DrawArc(body, rr, 0f, Mathf.Tau, 64, new Color(Ear, (0.07f + 0.05f * beat) / i), 4f + i * 4f, true);
+        DrawArc(body, rr, 0f, Mathf.Tau, 64, new Color(Ear, 0.9f), 3.5f, true);
+        DrawArc(body, rr - 2.5f, Mathf.Pi * 1.1f, Mathf.Pi * 1.45f, 16, new Color(1f, 1f, 1f, 0.55f * grow), 2f, true);
         for (int i = 0; i < 2; i++)
         {
-            float t = Mathf.PosMod((_time - _listenFrom) * 1.2f + i * 0.5f, 1f);
-            DrawArc(body, R * (1.25f + t * 0.9f), 0f, Mathf.Tau, 48, new Color(Ear, (1f - t) * 0.8f), 4f, true);
+            float t = Mathf.PosMod((_time - _listenFrom) * 0.55f + i * 0.5f, 1f);
+            float e = t * (2f - t);
+            DrawArc(body, rr + R * e * 0.75f, 0f, Mathf.Tau, 64, new Color(Ear, (1f - t) * (1f - t) * 0.6f), 3f, true);
         }
         for (int s = -1; s <= 1; s += 2)
             for (int i = 0; i < 3; i++)
             {
-                float t = Mathf.PosMod(_time * 1.8f + i / 3f, 1f);
-                var c = body + new Vector2(s * R * 1.3f, -R * 0.2f);
+                float t = Mathf.PosMod(_time * 1.1f + i / 3f, 1f);
+                var c = body + new Vector2(s * R * 1.3f, -R * 0.1f);
                 float a0 = s > 0 ? -0.3f * Mathf.Pi : 0.7f * Mathf.Pi;
-                DrawArc(c, R * (0.3f + t * 0.6f), a0, a0 + 0.6f * Mathf.Pi, 12, new Color(Ear, 1f - t), 5f, true);
+                DrawArc(c, R * (0.3f + t * 0.6f), a0, a0 + 0.6f * Mathf.Pi, 12, new Color(Ear, (1f - t) * Mathf.Min(1f, t * 5f)), 4f, true);
             }
     }
 

@@ -119,6 +119,7 @@ public partial class Frog : Node2D
             if (a.StartsWith("--boredom=") && float.TryParse(a[10..], System.Globalization.CultureInfo.InvariantCulture, out var bo)) _boredom = Mathf.Clamp(bo, 0f, 1f);
             if (a.StartsWith("--brain=")) BrainUrl = a[8..];
             if (a.StartsWith("--skin=")) _argSkin = a[7..];
+            ParseAnimArg(a);
             if (a == "--menu") _argMenu = 2.5f;
             if (a.StartsWith("--point="))
             {
@@ -264,7 +265,7 @@ public partial class Frog : Node2D
         TickTray(dt);
         UpdateRegion();
         QueueRedraw();
-        int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
+        int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
     }
 
@@ -377,7 +378,7 @@ public partial class Frog : Node2D
             {
                 _state = State.Idle;
                 Pin(new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f));
-                if (click) Pet(c);
+                if (click) { Pet(c); _hop.Vel += R * 4f; }
                 else Croak("plop");
                 _prevLmb = lmb;
                 return;
@@ -438,6 +439,7 @@ public partial class Frog : Node2D
         {
             case State.Idle:
                 if (_menuOpen || _chatOpen || _eatT >= 0f) break;
+                if (StepWalk(dt)) break;
                 _actionTimer -= dt;
                 if (!_pinned)
                 {
@@ -592,6 +594,8 @@ public partial class Frog : Node2D
         {
             (2.2f, () => true),
             (1f, LookAround),
+            (_pinned ? 0f : 0.8f, StartWalk),
+            (b > 0.4f ? 0.5f : 0.12f, StartYawn),
             (_energy switch { Energy.Zen => 0.05f, Energy.Normal => 0.15f, _ => 0.3f }, StartDance),
             (b < 0.3f ? (_energy == Energy.Zen ? 0.35f : 0.15f) : 0f, StartNap),
             (wild && CanTouch && b > 0.35f ? b * 1.4f : 0f, TryTongueCursor),
@@ -706,6 +710,7 @@ public partial class Frog : Node2D
 
     void DoAction(string name)
     {
+        if (AnimAction(name)) return;
         if (_state != State.Idle) return;
         if (_pinned && name is "jump" or "steal_cursor") return;
         if (name == "steal_cursor" && _energy != Energy.Travieso) return;
