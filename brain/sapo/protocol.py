@@ -78,7 +78,7 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         seconds = data.get("seconds", 0)
         if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
             seconds = 0
-        return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False))}
+        return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False)), "title": str(data.get("title") or "")[:120]}
     if kind == "hermes_status":
         return {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
     raise ProtocolError(f"tipo desconocido: {kind!r}")

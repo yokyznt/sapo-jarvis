@@ -20,7 +20,7 @@ from .intents import control, library_question, music, platform
 from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
-from .ambient import Ambient, for_hermes, gist, laughing, toggle
+from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
 from .protocol import MAX_SAY, action, confirm, croak, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import Result, Toolbox, clip_seconds, parse_yes_no, wants_clip, wants_tools
@@ -76,6 +76,7 @@ class Brain:
         style: Callable[[], str] | None = None,
         ambient: Ambient | None = None,
         ambient_state: Path | None = None,
+        projects: list[str] | None = None,
     ):
         self.llm = llm
         self.ambient = ambient or Ambient(None, clock=clock)
@@ -83,6 +84,15 @@ class Brain:
         self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
         self.hermes_seen = float("-inf")
         self.hermes_pending: list[str] = []
+        self.projects = projects or []
+        self.hermes_batch: list[tuple[str, bool]] = []
+        self.hermes_texts: list[str] = []
+        self.hermes_first = 0.0
+        self.hermes_last = 0.0
+        self.hermes_gap = 45.0
+        self.hermes_window = 120.0
+        self.hermes_task: asyncio.Task | None = None
+        self.hermes_timer: Callable[[], float] = time.monotonic
         self.last_heard_chat = float("-inf")
         self.memory = memory
         self.persona = persona
@@ -146,7 +156,7 @@ class Brain:
             self.hermes_seen = self.clock()
         elif kind == "hermes_done":
             self.hermes_seen = self.clock()
-            await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False))
+            await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False), msg.get("title", ""))
 
     def listening_all(self) -> bool:
         return self.config.brain.ambient and not self.ambient_off
@@ -203,14 +213,38 @@ class Brain:
     def hermes_alive(self) -> bool:
         return self.clock() - self.hermes_seen < 75
 
-    async def on_hermes_done(self, text: str, seconds: float, focused: bool) -> None:
+    async def on_hermes_done(self, text: str, seconds: float, focused: bool, title: str = "") -> None:
         if not self.config.brain.hermes:
             return
         if focused and seconds < 25:
             return
-        line = await self.hermes_line(text)
-        if not line:
+        self.hermes_texts = (self.hermes_texts + [text])[-5:]
+        name = await self.hermes_project(text, title)
+        now = self.hermes_timer()
+        if not self.hermes_batch:
+            self.hermes_first = now
+        self.hermes_last = now
+        self.hermes_batch.append((name, failed(text)))
+        if self.hermes_task is None or self.hermes_task.done():
+            self.hermes_task = asyncio.create_task(self.hermes_wait())
+
+    async def hermes_wait(self) -> None:
+        while self.hermes_batch:
+            due = min(self.hermes_last + self.hermes_gap, self.hermes_first + self.hermes_window)
+            left = due - self.hermes_timer()
+            if left <= 0:
+                break
+            await asyncio.sleep(min(left, 1.0))
+        await self.hermes_flush()
+
+    async def hermes_flush(self) -> None:
+        batch, self.hermes_batch = self.hermes_batch, []
+        if not batch:
             return
+        names = join_names([n for n, _ in batch])
+        key = "hermes_done_pending" if any(f for _, f in batch) else "hermes_done"
+        line = self.persona.strings[key].replace("{proyecto}", names)
+        line = " ".join(line.replace(" ,", ",").replace(" .", ".").split())
         if self.quiet_cause() == "call":
             self.hermes_pending = (self.hermes_pending + [line])[-3:]
             return
@@ -220,19 +254,30 @@ class Brain:
         self.remember(Reply(line, "happy"))
         await self.send(say(line, "happy", urgent=True))
 
-    async def hermes_line(self, text: str) -> str:
-        short = gist(text)
-        prompt = self.persona.strings["hermes_summary"]
+    async def hermes_project(self, text: str, title: str) -> str:
+        name = project_of(text, title, self.projects)
+        if name:
+            return name
         try:
-            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": prompt}, {"role": "user", "content": text[:6000]}], lite=True), 12)
+            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": self.persona.strings["hermes_summary"]}, {"role": "user", "content": text[:4000]}], lite=True), 8)
+            return short_name(parse_reply(raw).say.strip('"'), 3)
+        except Exception as e:
+            log.info("no pude sacar el tema de Hermes: %r", e)
+            return ""
+
+    async def hermes_detail(self) -> Reply:
+        if not self.hermes_texts:
+            return Reply(self.persona.strings["hermes_nothing"], "neutral")
+        body = "\n\n---\n\n".join(self.hermes_texts[-3:])
+        short = gist(self.hermes_texts[-1])
+        try:
+            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": self.persona.strings["hermes_detail"]}, {"role": "user", "content": body[:8000]}], lite=True), 12)
             out = " ".join(parse_reply(raw).say.split()).strip('"')
             if out:
                 short = out
         except Exception as e:
             log.info("no pude resumir a Hermes: %r", e)
-        if not short:
-            return ""
-        return clip(self.persona.strings["hermes_done"].replace("{resumen}", short), MAX_SAY)
+        return Reply(clip(short, MAX_SAY), "happy")
 
     async def tell_hermes(self, body: str) -> Reply:
         if not self.hermes_alive():
@@ -780,6 +825,10 @@ class Brain:
             if answer is not None:
                 return
         self.last_heard_chat = self.clock()
+        if asks_hermes_detail(text):
+            self.memory.add_message("user", text)
+            await self.deliver(await self.hermes_detail())
+            return
         body = for_hermes(text)
         if body is not None:
             self.memory.add_message("user", text)

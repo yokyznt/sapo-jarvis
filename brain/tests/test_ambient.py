@@ -109,12 +109,71 @@ async def test_voice_toggle_turns_listening_off(make_brain, outbox, tmp_path):
     assert brain.listening_all() and not (tmp_path / "oido_apagado").exists()
 
 
+def fast(brain):
+    brain.hermes_gap = 0.05
+    brain.hermes_window = 0.3
+    return brain
+
+
+async def settle(brain):
+    if brain.hermes_task is not None:
+        await brain.hermes_task
+
+
 async def test_hermes_summary_is_spoken_urgent(make_brain, outbox, clock):
-    llm = FakeLLM([json.dumps({"say": "ya lee toda tu biblioteca de Spotify y no tienes que hacer nada", "mood": "happy", "action": "none"})])
-    brain = make_brain(llm)
-    await brain.handle({"type": "hermes_done", "text": "result: biblioteca completa", "seconds": 120, "focused": False})
+    brain = fast(make_brain(FakeLLM(fail=True)))
+    await brain.handle({"type": "hermes_done", "text": "Listo en C:\\Users\\x\\Trabajos\\Proyectos\\sapo-jarvis\n\nresult: biblioteca completa", "seconds": 120, "focused": False})
+    await settle(brain)
     said = [m for m in outbox if m["type"] == "say"]
-    assert said and said[0]["urgent"] and said[0]["text"].startswith("Hermes terminó: ya lee toda")
+    assert said and said[0]["urgent"] and said[0]["text"] == "Hermes terminó sapo-jarvis."
+
+
+async def test_hermes_done_is_short(make_brain, outbox):
+    long = "## Resumen\n" + "Cambié muchísimas cosas en el código y en la documentación del proyecto. " * 40 + "\nresult: el PR quedó listo en github.com/yokyznt/roadmap"
+    brain = fast(make_brain(FakeLLM(fail=True)))
+    await brain.handle({"type": "hermes_done", "text": long, "seconds": 300, "focused": False})
+    await settle(brain)
+    said = [m["text"] for m in outbox if m["type"] == "say"]
+    assert len(said) == 1 and len(said[0].split()) <= 12 and "roadmap" in said[0]
+
+
+async def test_hermes_done_uses_title_then_llm(make_brain, outbox):
+    brain = fast(make_brain(FakeLLM([json.dumps({"say": "la página escolar", "mood": "happy", "action": "none"})])))
+    await brain.handle({"type": "hermes_done", "text": "Ya quedó todo.", "seconds": 90, "focused": False, "title": "Portafolio nuevo"})
+    await settle(brain)
+    await brain.handle({"type": "hermes_done", "text": "Ya quedó todo.", "seconds": 90, "focused": False})
+    await settle(brain)
+    said = [m["text"] for m in outbox if m["type"] == "say"]
+    assert said == ["Hermes terminó Portafolio nuevo.", "Hermes terminó la página escolar."]
+
+
+async def test_hermes_done_reports_pending(make_brain, outbox):
+    brain = fast(make_brain(FakeLLM(fail=True)))
+    await brain.handle({"type": "hermes_done", "text": "Avance en Proyectos/uniship\nresult: falló el build, quedó pendiente", "seconds": 90, "focused": False})
+    await settle(brain)
+    said = [m["text"] for m in outbox if m["type"] == "say"]
+    assert said == ["Hermes terminó uniship, pero quedó algo pendiente."]
+
+
+async def test_hermes_done_batches(make_brain, outbox):
+    brain = fast(make_brain(FakeLLM(fail=True)))
+    await brain.handle({"type": "hermes_done", "text": "en Proyectos/sapo-jarvis listo", "seconds": 90, "focused": False})
+    await brain.handle({"type": "hermes_done", "text": "en Proyectos/roadmap listo", "seconds": 90, "focused": False})
+    await settle(brain)
+    said = [m["text"] for m in outbox if m["type"] == "say"]
+    assert said == ["Hermes terminó sapo-jarvis y roadmap."]
+
+
+async def test_hermes_detail_on_request(make_brain, outbox):
+    llm = FakeLLM([json.dumps({"say": "Arregló el oído y dejó el PR listo, solo falta que lo revises.", "mood": "happy", "action": "none"})])
+    brain = fast(make_brain(llm))
+    brain.llm = FakeLLM(fail=True)
+    await brain.handle({"type": "hermes_done", "text": "en Proyectos/sapo-jarvis\nresult: oído arreglado, PR listo", "seconds": 90, "focused": False})
+    await settle(brain)
+    brain.llm = llm
+    await brain.handle({"type": "chat", "text": "oye sapo qué hizo hermes"})
+    said = [m["text"] for m in outbox if m["type"] in ("say", "say_end")] + [m.get("text", "") for m in outbox if m["type"] == "say_part"]
+    assert any("revises" in t for t in said)
 
 
 async def test_hermes_short_turn_while_looking_is_skipped(make_brain, outbox):
@@ -130,13 +189,14 @@ async def test_hermes_summary_waits_for_call_to_end(make_brain, outbox):
         quiet = True
 
     att = Att()
-    brain = make_brain(FakeLLM(fail=True), attention=att)
-    await brain.handle({"type": "hermes_done", "text": "result: quedó el PR", "seconds": 90, "focused": False})
+    brain = fast(make_brain(FakeLLM(fail=True), attention=att))
+    await brain.handle({"type": "hermes_done", "text": "Proyectos/sapo-jarvis\nresult: quedó el PR", "seconds": 90, "focused": False})
+    await settle(brain)
     assert not [m for m in outbox if m["type"] == "say"]
     att.call = att.quiet = False
     await brain.sync_quiet()
     said = [m for m in outbox if m["type"] == "say"]
-    assert said and "quedó el PR" in said[0]["text"]
+    assert said and said[0]["text"] == "Hermes terminó sapo-jarvis."
 
 
 async def test_tell_hermes_needs_the_plugin(make_brain, outbox, clock):

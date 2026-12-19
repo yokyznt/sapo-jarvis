@@ -12,6 +12,10 @@ HERMES = re.compile(
     r"^(?:oye\s+)?(?:sapo\s*,?\s*)?(?:porfa\s+)?(?:dile|escribele|escribe|mandale|manda|pidele|preguntale|pregunta|ponle|pon)\s+(?:a|en|al)\s+(?:el\s+)?(?:chat\s+de\s+)?hermes\s*(?:que\s+|en\s+el\s+chat\s+|esto\s*:?\s*|lo\s+siguiente\s*:?\s*|:\s*|,\s*)?(.+)$",
     re.I,
 )
+PROJECT = re.compile(r"(?:proyectos|repos?|projects)[\\/]+([a-z0-9][\w.-]{1,40})|github\.com/[\w-]+/([\w.-]{2,40})", re.I)
+FAILED = re.compile(r"\b(fallo|fallaron|fallando|no se pudo|no pude|bloquead\w*|pendiente|quedo algo|errores?|no funciona)\b")
+DETAIL = re.compile(r"\b(que (?:hizo|termino|dijo|paso con|hay de|onda con)|como (?:le )?(?:fue|quedo)|resumeme lo de|que fue lo de)\s+(?:el\s+|lo de\s+)?hermes\b")
+SKIP = {"proyectos", "trabajos", "src", "docs", "scratch", "cache", "brain", "pc"}
 MD = re.compile(r"(\*\*|__|`+|^#+\s*|^\s*[-*]\s+|^\s*\d+\.\s+|\[([^\]]*)\]\([^)]*\)|::\w+\{[^}]*\}|MEDIA:\S+)", re.M)
 
 
@@ -109,3 +113,51 @@ class Ambient:
 
     def laughed(self) -> None:
         self.last_laugh = self.clock()
+
+
+def plain(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", fold(text)).split())
+
+
+def asks_hermes_detail(text: str) -> bool:
+    return bool(DETAIL.search(plain(text)))
+
+
+def known_projects(roots) -> list[str]:
+    out: list[str] = []
+    for root in roots:
+        try:
+            out += [p.name for p in Path(root).expanduser().iterdir() if p.is_dir() and not p.name.startswith(".")]
+        except OSError:
+            continue
+    return sorted(set(out), key=len, reverse=True)
+
+
+def short_name(text: str, words: int = 4) -> str:
+    out = " ".join(re.sub(r"[`*_#\[\]()\"]", " ", text).split()[:words]).strip(" .,:;-")
+    return out
+
+
+def project_of(text: str, title: str = "", known=()) -> str:
+    for m in PROJECT.finditer(text):
+        name = (m.group(1) or m.group(2) or "").strip(".-")
+        if name and name.lower() not in SKIP:
+            return name.removesuffix(".git")
+    low = fold(text)
+    for k in known:
+        if len(k) > 2 and re.search(rf"(?<![\w-]){re.escape(fold(k))}(?![\w-])", low):
+            return k
+    return short_name(title)
+
+
+def failed(text: str) -> bool:
+    lines = [l for l in text.splitlines() if l.strip()]
+    tail = " ".join(l for l in lines if fold(l).lstrip("*").startswith("result")) or " ".join(lines[-3:])
+    return bool(FAILED.search(plain(tail)))
+
+
+def join_names(names: list[str]) -> str:
+    names = list(dict.fromkeys(n for n in names if n))
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " y " + names[-1]

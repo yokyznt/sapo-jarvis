@@ -9,7 +9,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
 from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
-from .ambient import Ambient
+from .ambient import Ambient, known_projects
 from .brain import Brain
 from .clips import make_clipper
 from .config import LiveConfig, Settings
@@ -141,6 +141,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         style=style.describe,
         ambient=Ambient(Path(settings.db_path).parent / "recuerdos"),
         ambient_state=Path(settings.db_path).parent / "oido_apagado",
+        projects=known_projects(config.brain.project_roots),
     )
     link = PhoneLink(brain, config, style=style)
     try:

@@ -98,6 +98,20 @@ export default {
       if (!started.has(sid)) started.set(sid, Date.now())
     })
 
+    const titleOf = (ev, sid) => {
+      const read = v => (typeof v === 'string' ? v : '')
+      let t = read(ev?.payload?.title) || read(ev?.title) || read(ev?.session_title)
+      if (!t) {
+        try {
+          const all = host.state.sessions?.get?.()
+          const list = Array.isArray(all) ? all : all && typeof all === 'object' ? Object.values(all) : []
+          const hit = list.find(s => s && (s.id === sid || s.session_id === sid))
+          t = read(hit?.title) || read(hit?.name)
+        } catch {}
+      }
+      return t.trim().slice(0, 120)
+    }
+
     ctx.onEvent('message.complete', ev => {
       const sid = ev?.session_id || 'x'
       const text = String(ev?.payload?.text ?? '')
@@ -110,7 +124,8 @@ export default {
         type: 'hermes_done',
         text,
         seconds: begin ? Math.round((Date.now() - begin) / 1000) : 0,
-        focused
+        focused,
+        title: titleOf(ev, sid)
       })
     })
 

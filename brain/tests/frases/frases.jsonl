@@ -1,0 +1,200 @@
+{"texto": "abre spotify pon gym y bájale tantito", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.abrir", "args": {"nombre": "spotify"}}, {"herramienta": "musica.poner", "args": {"busqueda": "gym", "donde": "spotify"}}, {"herramienta": "sistema.volumen", "args": {"cambio": -10}}]}}
+{"texto": "oye sapo abre chrome y busca recetas de pozole", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.abrir", "args": {"nombre": "chrome"}}, {"herramienta": "web.buscar", "args": {"consulta": "recetas de pozole"}}]}}
+{"texto": "abre discord y cierra spotify", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.abrir", "args": {"nombre": "discord"}}, {"herramienta": "apps.cerrar", "args": {"nombre": "spotify"}}]}}
+{"texto": "sube el brillo y pon música de fondo", "herramienta": "plan", "args": {"pasos": [{"herramienta": "sistema.brillo", "args": {"cambio": 10}}, {"herramienta": "musica.poner", "args": {"busqueda": "música de fondo"}}]}}
+{"texto": "pon el volumen a 20 y abre youtube", "herramienta": "plan", "args": {"pasos": [{"herramienta": "sistema.volumen", "args": {"nivel": 20}}, {"herramienta": "web.abrir", "args": {"url": "youtube.com"}}]}}
+{"texto": "graba la pantalla y abre el juego", "herramienta": "plan", "args": {"pasos": [{"herramienta": "obs.grabar", "args": {"on": true}}, {"herramienta": "apps.abrir", "args": {"nombre": "juego"}}]}}
+{"texto": "oye sapo captura la pantalla y guárdala en notas", "herramienta": "plan", "args": {"pasos": [{"herramienta": "sistema.captura", "args": {}}, {"herramienta": "notas.crear", "args": {"texto": "captura de pantalla"}}]}}
+{"texto": "abre el bloc de notas y escribe hola", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.abrir", "args": {"nombre": "bloc de notas"}}, {"herramienta": "pantalla.tarea", "args": {"app": "bloc de notas", "tarea": "escribe hola"}}]}}
+{"texto": "cierra todo y bloquea la compu", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.minimizar", "args": {"nombre": "todo"}}, {"herramienta": "sistema.bloquear", "args": {}}]}}
+{"texto": "pausa la música y baja el volumen a 10", "herramienta": "plan", "args": {"pasos": [{"herramienta": "musica.control", "args": {"accion": "pausa"}}, {"herramienta": "sistema.volumen", "args": {"nivel": 10}}]}}
+{"texto": "busca el clima en monterrey y avísame mañana a las 7", "herramienta": "plan", "args": {"pasos": [{"herramienta": "clima.consultar", "args": {"ciudad": "monterrey"}}, {"herramienta": "recordatorios.crear", "args": {"texto": "avisar", "cuando": "mañana a las 7"}}]}}
+{"texto": "abre descargas y busca facturas", "herramienta": "plan", "args": {"pasos": [{"herramienta": "archivos.abrir", "args": {"ruta": "descargas"}}, {"herramienta": "archivos.buscar", "args": {"consulta": "facturas", "carpeta": "descargas"}}]}}
+{"texto": "ponle la de bad bunny y súbele", "herramienta": "plan", "args": {"pasos": [{"herramienta": "musica.poner", "args": {"busqueda": "bad bunny"}}, {"herramienta": "sistema.volumen", "args": {"cambio": 10}}]}}
+{"texto": "manda a la Paty que ya voy y ponme un recordatorio en 10 minutos", "herramienta": "plan", "args": {"pasos": [{"herramienta": "whatsapp.enviar", "args": {"contacto": "la paty", "texto": "ya voy"}}, {"herramienta": "recordatorios.crear", "args": {"texto": "recordatorio", "cuando": "en 10 minutos"}}]}}
+{"texto": "cambia a la escena del juego y empieza a grabar", "herramienta": "plan", "args": {"pasos": [{"herramienta": "obs.escena", "args": {"nombre": "juego"}}, {"herramienta": "obs.grabar", "args": {"on": true}}]}}
+{"texto": "oye sapo pon lofi en youtube y baja el brillo", "herramienta": "plan", "args": {"pasos": [{"herramienta": "musica.poner", "args": {"busqueda": "lofi", "donde": "youtube"}}, {"herramienta": "sistema.brillo", "args": {"cambio": -10}}]}}
+{"texto": "dile a hermes que revise mis pendientes y pon el estado", "herramienta": "plan", "args": {"pasos": [{"herramienta": "hermes.escribir", "args": {"texto": "revise mis pendientes"}}, {"herramienta": "hermes.estado", "args": {}}]}}
+{"texto": "abre word y escribe la carta", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.abrir", "args": {"nombre": "word"}}, {"herramienta": "pantalla.tarea", "args": {"app": "word", "tarea": "escribe la carta"}}]}}
+{"texto": "silencia todo y minimiza las ventanas", "herramienta": "plan", "args": {"pasos": [{"herramienta": "sistema.silencio", "args": {"on": true}}, {"herramienta": "apps.minimizar", "args": {"nombre": "todo"}}]}}
+{"texto": "copia el reporte a documentos y ábrelo", "herramienta": "plan", "args": {"pasos": [{"herramienta": "archivos.copiar", "args": {"origen": "reporte", "destino": "documentos"}}, {"herramienta": "archivos.abrir", "args": {"ruta": "reporte"}}]}}
+{"texto": "guarda un clip de 30 segundos y avísale a Juan por discord", "herramienta": "plan", "args": {"pasos": [{"herramienta": "obs.clip", "args": {"segundos": 30}}, {"herramienta": "discord.enviar", "args": {"destino": "juan", "texto": "clip listo"}}]}}
+{"texto": "pon la siguiente y súbele tantito", "herramienta": "plan", "args": {"pasos": [{"herramienta": "musica.control", "args": {"accion": "siguiente"}}, {"herramienta": "sistema.volumen", "args": {"cambio": 10}}]}}
+{"texto": "abre la calculadora y dime la hora", "herramienta": "plan", "args": {"pasos": [{"herramienta": "apps.abrir", "args": {"nombre": "calculadora"}}, {"herramienta": "sistema.hora", "args": {}}]}}
+{"texto": "lee la página y guárdala en notas", "herramienta": "plan", "args": {"pasos": [{"herramienta": "web.leer", "args": {}}, {"herramienta": "notas.crear", "args": {"texto": "resumen de la página"}}]}}
+{"texto": "suspende la compu en cuanto termines de bajar el volumen", "herramienta": "plan", "args": {"pasos": [{"herramienta": "sistema.volumen", "args": {"cambio": -10}}, {"herramienta": "sistema.suspender", "args": {}}]}}
+{"texto": "ciérrala", "herramienta": "apps.cerrar", "args": {"nombre": "chrome"}, "contexto": {"ventana": "chrome"}}
+{"texto": "ciérralo", "herramienta": "apps.cerrar", "args": {"nombre": "spotify"}, "contexto": {"ventana": "spotify"}}
+{"texto": "minimízala", "herramienta": "apps.minimizar", "args": {"nombre": "discord"}, "contexto": {"ventana": "discord"}}
+{"texto": "maximízala", "herramienta": "apps.maximizar", "args": {"nombre": "word"}, "contexto": {"ventana": "word"}}
+{"texto": "bórralo", "herramienta": "archivos.borrar", "args": {"ruta": "informe.docx"}, "contexto": {"ultimo": "informe.docx"}}
+{"texto": "bórrala", "herramienta": "archivos.borrar", "args": {"ruta": "foto.png"}, "contexto": {"ultimo": "foto.png"}}
+{"texto": "ábrelo", "herramienta": "archivos.abrir", "args": {"ruta": "presupuesto.xlsx"}, "contexto": {"ultimo": "presupuesto.xlsx"}}
+{"texto": "cámbiale el nombre a tarea final", "herramienta": "archivos.renombrar", "args": {"ruta": "tarea.docx", "nuevo": "tarea final"}, "contexto": {"ultimo": "tarea.docx"}}
+{"texto": "muévelo a documentos", "herramienta": "archivos.mover", "args": {"origen": "contrato.pdf", "destino": "documentos"}, "contexto": {"ultimo": "contrato.pdf"}}
+{"texto": "cópialo al escritorio", "herramienta": "archivos.copiar", "args": {"origen": "lista.txt", "destino": "escritorio"}, "contexto": {"ultimo": "lista.txt"}}
+{"texto": "no la otra", "herramienta": "apps.abrir", "args": {"nombre": "edge"}, "contexto": {"ultimo": "chrome"}}
+{"texto": "no el otro", "herramienta": "apps.cerrar", "args": {"nombre": "discord"}, "contexto": {"ventana": "spotify", "ultimo": "discord"}}
+{"texto": "quítale el sonido", "herramienta": "sistema.silencio", "args": {"on": true}, "contexto": {"musica": true}}
+{"texto": "pausa", "herramienta": "musica.control", "args": {"accion": "pausa"}, "contexto": {"musica": true}}
+{"texto": "ponla otra vez", "herramienta": "musica.control", "args": {"accion": "repetir"}, "contexto": {"musica": true}}
+{"texto": "bájale tantito", "herramienta": "sistema.volumen", "args": {"cambio": -10}}
+{"texto": "bájale tantito a la música", "herramienta": "sistema.volumen", "args": {"cambio": -10}}
+{"texto": "súbele", "herramienta": "sistema.volumen", "args": {"cambio": 10}}
+{"texto": "súbele tantito", "herramienta": "sistema.volumen", "args": {"cambio": 10}}
+{"texto": "ponlo a 30", "herramienta": "sistema.volumen", "args": {"nivel": 30}}
+{"texto": "órale pon reggaeton", "herramienta": "musica.poner", "args": {"busqueda": "reggaeton"}}
+{"texto": "ponle la de peso pluma", "herramienta": "musica.poner", "args": {"busqueda": "peso pluma"}}
+{"texto": "ponle la de los tigres del norte", "herramienta": "musica.poner", "args": {"busqueda": "los tigres del norte"}}
+{"texto": "chécame el clima", "herramienta": "clima.consultar", "args": {}}
+{"texto": "chécame el clima de guadalajara", "herramienta": "clima.consultar", "args": {"ciudad": "guadalajara"}}
+{"texto": "aviéntate el clima de puebla", "herramienta": "clima.consultar", "args": {"ciudad": "puebla"}}
+{"texto": "aviéntate una rola de café tacvba", "herramienta": "musica.poner", "args": {"busqueda": "café tacvba"}}
+{"texto": "aviéntame la hora", "herramienta": "sistema.hora", "args": {}}
+{"texto": "chécame qué hora es", "herramienta": "sistema.hora", "args": {}}
+{"texto": "órale abre spotify", "herramienta": "apps.abrir", "args": {"nombre": "spotify"}}
+{"texto": "órale cierra el chrome", "herramienta": "apps.cerrar", "args": {"nombre": "chrome"}}
+{"texto": "échale un ojo a la pantalla", "herramienta": "pantalla.tarea", "args": {"app": "pantalla", "tarea": "ver qué hay"}}
+{"texto": "apágale a la música", "herramienta": "musica.control", "args": {"accion": "pausa"}}
+{"texto": "ponle pausa", "herramienta": "musica.control", "args": {"accion": "pausa"}}
+{"texto": "dale a la siguiente", "herramienta": "musica.control", "args": {"accion": "siguiente"}}
+{"texto": "regrésale a la canción", "herramienta": "musica.control", "args": {"accion": "anterior"}}
+{"texto": "quítale el volumen", "herramienta": "sistema.silencio", "args": {"on": true}}
+{"texto": "ya ponle sonido", "herramienta": "sistema.silencio", "args": {"on": false}}
+{"texto": "aviéntame un clip de los últimos 20 segundos", "herramienta": "obs.clip", "args": {"segundos": 20}}
+{"texto": "chécame si hermes ya acabó", "herramienta": "hermes.estado", "args": {}}
+{"texto": "ahorita me recuerdas sacar la basura en 5 minutos", "herramienta": "recordatorios.crear", "args": {"texto": "sacar la basura", "cuando": "en 5 minutos"}}
+{"texto": "apúntame comprar tortillas", "herramienta": "notas.crear", "args": {"texto": "comprar tortillas"}}
+{"texto": "bájale al brillo", "herramienta": "sistema.brillo", "args": {"cambio": -10}}
+{"texto": "subele al brillo", "herramienta": "sistema.brillo", "args": {"cambio": 10}}
+{"texto": "ponle brillo a 70", "herramienta": "sistema.brillo", "args": {"nivel": 70}}
+{"texto": "órale búscame tacos al pastor", "herramienta": "web.buscar", "args": {"consulta": "tacos al pastor"}}
+{"texto": "chécame qué hay en descargas", "herramienta": "archivos.abrir", "args": {"ruta": "descargas"}}
+{"texto": "aviéntame lo que copié", "herramienta": "portapapeles.leer", "args": {}}
+{"texto": "ándale pon la de Natanael Cano en youtube", "herramienta": "musica.poner", "args": {"busqueda": "natanael cano", "donde": "youtube"}}
+{"texto": "no manches bórralo", "herramienta": "archivos.borrar", "args": {"ruta": "basura.txt"}, "contexto": {"ultimo": "basura.txt"}}
+{"texto": "ya estuvo apaga la compu", "herramienta": "sistema.apagar", "args": {}}
+{"texto": "no mames deshaz eso", "herramienta": "deshacer", "args": {}}
+{"texto": "ahí muere cancela", "herramienta": "cancelar", "args": {}}
+{"texto": "oye sapo bájale tantito", "herramienta": "sistema.volumen", "args": {"cambio": -10}}
+{"texto": "oye sapo súbele tantito", "herramienta": "sistema.volumen", "args": {"cambio": 10}}
+{"texto": "oye sapo cómo estás", "herramienta": "charla", "args": {}}
+{"texto": "qué onda sapo", "herramienta": "charla", "args": {}}
+{"texto": "cuéntame un chiste", "herramienta": "charla", "args": {}}
+{"texto": "gracias sapo", "herramienta": "charla", "args": {}}
+{"texto": "quién eres", "herramienta": "charla", "args": {}}
+{"texto": "qué opinas del fútbol", "herramienta": "charla", "args": {}}
+{"texto": "oye sapo estás ahí", "herramienta": "charla", "args": {}}
+{"texto": "buenos días", "herramienta": "charla", "args": {}}
+{"texto": "qué me recomiendas para cenar", "herramienta": "charla", "args": {}}
+{"texto": "me aburro", "herramienta": "charla", "args": {}}
+{"texto": "eres muy listo", "herramienta": "charla", "args": {}}
+{"texto": "cuál es la capital de francia", "herramienta": "charla", "args": {}}
+{"texto": "oye sapo qué puedes hacer", "herramienta": "charla", "args": {}}
+{"texto": "buenas noches sapo", "herramienta": "charla", "args": {}}
+{"texto": "échame porras", "herramienta": "charla", "args": {}}
+{"texto": "oye sapo abre el bloc de notas", "herramienta": "apps.abrir", "args": {"nombre": "bloc de notas"}}
+{"texto": "abre whatsapp", "herramienta": "apps.abrir", "args": {"nombre": "whatsapp"}}
+{"texto": "cierra discord", "herramienta": "apps.cerrar", "args": {"nombre": "discord"}}
+{"texto": "minimiza todo", "herramienta": "apps.minimizar", "args": {"nombre": "todo"}}
+{"texto": "minimiza spotify", "herramienta": "apps.minimizar", "args": {"nombre": "spotify"}}
+{"texto": "maximiza chrome", "herramienta": "apps.maximizar", "args": {"nombre": "chrome"}}
+{"texto": "muéstrame obs", "herramienta": "apps.mostrar", "args": {"nombre": "obs"}}
+{"texto": "trae el discord", "herramienta": "apps.mostrar", "args": {"nombre": "discord"}}
+{"texto": "volumen a 50", "herramienta": "sistema.volumen", "args": {"nivel": 50}}
+{"texto": "ponle el volumen al máximo", "herramienta": "sistema.volumen", "args": {"nivel": 100}}
+{"texto": "silencio", "herramienta": "sistema.silencio", "args": {"on": true}}
+{"texto": "quita el silencio", "herramienta": "sistema.silencio", "args": {"on": false}}
+{"texto": "brillo al 40", "herramienta": "sistema.brillo", "args": {"nivel": 40}}
+{"texto": "apaga la computadora", "herramienta": "sistema.apagar", "args": {}}
+{"texto": "reinicia la compu", "herramienta": "sistema.reiniciar", "args": {}}
+{"texto": "suspende la compu", "herramienta": "sistema.suspender", "args": {}}
+{"texto": "bloquea la pantalla", "herramienta": "sistema.bloquear", "args": {}}
+{"texto": "toma una captura", "herramienta": "sistema.captura", "args": {}}
+{"texto": "qué hora es", "herramienta": "sistema.hora", "args": {}}
+{"texto": "pon música", "herramienta": "musica.poner", "args": {"busqueda": "música"}}
+{"texto": "pon blinding lights", "herramienta": "musica.poner", "args": {"busqueda": "blinding lights", "donde": "spotify"}}
+{"texto": "oye sapo pon rock en español", "herramienta": "musica.poner", "args": {"busqueda": "rock en español"}}
+{"texto": "pon a soda stereo en youtube", "herramienta": "musica.poner", "args": {"busqueda": "soda stereo", "donde": "youtube"}}
+{"texto": "pon un video de gatos en youtube", "herramienta": "musica.poner", "args": {"busqueda": "gatos", "donde": "youtube"}}
+{"texto": "reproduce cumbias", "herramienta": "musica.poner", "args": {"busqueda": "cumbias"}}
+{"texto": "pon música para estudiar", "herramienta": "musica.poner", "args": {"busqueda": "música para estudiar"}}
+{"texto": "pausa la música", "herramienta": "musica.control", "args": {"accion": "pausa"}}
+{"texto": "sigue con la música", "herramienta": "musica.control", "args": {"accion": "sigue"}}
+{"texto": "siguiente canción", "herramienta": "musica.control", "args": {"accion": "siguiente"}}
+{"texto": "la anterior", "herramienta": "musica.control", "args": {"accion": "anterior"}}
+{"texto": "repite la canción", "herramienta": "musica.control", "args": {"accion": "repetir"}}
+{"texto": "busca mi tarea de historia", "herramienta": "archivos.buscar", "args": {"consulta": "tarea de historia"}}
+{"texto": "busca fotos en documentos", "herramienta": "archivos.buscar", "args": {"consulta": "fotos", "carpeta": "documentos"}}
+{"texto": "abre mis descargas", "herramienta": "archivos.abrir", "args": {"ruta": "descargas"}}
+{"texto": "abre la carpeta de documentos", "herramienta": "archivos.abrir", "args": {"ruta": "documentos"}}
+{"texto": "mueve el reporte al escritorio", "herramienta": "archivos.mover", "args": {"origen": "reporte", "destino": "escritorio"}}
+{"texto": "copia fotos a documentos", "herramienta": "archivos.copiar", "args": {"origen": "fotos", "destino": "documentos"}}
+{"texto": "renombra examen a examen final", "herramienta": "archivos.renombrar", "args": {"ruta": "examen", "nuevo": "examen final"}}
+{"texto": "borra el archivo viejo", "herramienta": "archivos.borrar", "args": {"ruta": "viejo"}}
+{"texto": "busca cuánto cuesta un iphone", "herramienta": "web.buscar", "args": {"consulta": "cuánto cuesta un iphone"}}
+{"texto": "googlea receta de enchiladas", "herramienta": "web.buscar", "args": {"consulta": "receta de enchiladas"}}
+{"texto": "abre youtube", "herramienta": "web.abrir", "args": {"url": "youtube.com"}}
+{"texto": "abre twitch", "herramienta": "web.abrir", "args": {"url": "twitch.tv"}}
+{"texto": "lee esta página", "herramienta": "web.leer", "args": {}}
+{"texto": "léeme la página de wikipedia.org", "herramienta": "web.leer", "args": {"url": "wikipedia.org"}}
+{"texto": "guarda un clip", "herramienta": "obs.clip", "args": {}}
+{"texto": "clip de los últimos 30 segundos", "herramienta": "obs.clip", "args": {"segundos": 30}}
+{"texto": "empieza a grabar", "herramienta": "obs.grabar", "args": {"on": true}}
+{"texto": "deja de grabar", "herramienta": "obs.grabar", "args": {"on": false}}
+{"texto": "cambia a la escena de charla", "herramienta": "obs.escena", "args": {"nombre": "charla"}}
+{"texto": "pon la escena de juego", "herramienta": "obs.escena", "args": {"nombre": "juego"}}
+{"texto": "dile a hermes que revise el correo", "herramienta": "hermes.escribir", "args": {"texto": "revise el correo"}}
+{"texto": "oye sapo dile a hermes que resuma mis notas", "herramienta": "hermes.escribir", "args": {"texto": "resuma mis notas"}}
+{"texto": "dile a hermes que busque vuelos baratos", "herramienta": "hermes.escribir", "args": {"texto": "busque vuelos baratos"}}
+{"texto": "cómo va hermes", "herramienta": "hermes.estado", "args": {}}
+{"texto": "mándale un whatsapp a Juan que ya llegué", "herramienta": "whatsapp.enviar", "args": {"contacto": "juan", "texto": "ya llegué"}}
+{"texto": "dile a mamá por whatsapp que voy tarde", "herramienta": "whatsapp.enviar", "args": {"contacto": "mamá", "texto": "voy tarde"}}
+{"texto": "avísale a la Paty que salgo en un rato", "herramienta": "whatsapp.enviar", "args": {"contacto": "la paty", "texto": "salgo en un rato"}}
+{"texto": "mándale a Juan por discord que entre a la llamada", "herramienta": "discord.enviar", "args": {"destino": "juan", "texto": "entre a la llamada"}}
+{"texto": "escríbele en discord a la Paty que gracias", "herramienta": "discord.enviar", "args": {"destino": "la paty", "texto": "gracias"}}
+{"texto": "acuérdate que mi clave de la bici es azul", "herramienta": "memoria.guardar", "args": {"texto": "mi clave de la bici es azul"}}
+{"texto": "recuerda que a Juan le gusta el café", "herramienta": "memoria.guardar", "args": {"texto": "a juan le gusta el café"}}
+{"texto": "olvida lo de la bici", "herramienta": "memoria.olvidar", "args": {"tema": "bici"}}
+{"texto": "qué te dije de Juan", "herramienta": "memoria.buscar", "args": {"pregunta": "qué te dije de juan"}}
+{"texto": "dónde dejé las llaves", "herramienta": "memoria.buscar", "args": {"pregunta": "dónde dejé las llaves"}}
+{"texto": "recuérdame llamar a mamá en 10 minutos", "herramienta": "recordatorios.crear", "args": {"texto": "llamar a mamá", "cuando": "en 10 minutos"}}
+{"texto": "avísame mañana a las 7 que hay junta", "herramienta": "recordatorios.crear", "args": {"texto": "hay junta", "cuando": "mañana a las 7"}}
+{"texto": "qué recordatorios tengo", "herramienta": "recordatorios.listar", "args": {}}
+{"texto": "cómo está el clima", "herramienta": "clima.consultar", "args": {}}
+{"texto": "va a llover en monterrey", "herramienta": "clima.consultar", "args": {"ciudad": "monterrey"}}
+{"texto": "en el bloc de notas escribe hola", "herramienta": "pantalla.tarea", "args": {"app": "bloc de notas", "tarea": "escribe hola"}}
+{"texto": "en excel suma la columna a", "herramienta": "pantalla.tarea", "args": {"app": "excel", "tarea": "suma la columna a"}}
+{"texto": "en paint dibuja un círculo", "herramienta": "pantalla.tarea", "args": {"app": "paint", "tarea": "dibuja un círculo"}}
+{"texto": "qué copié", "herramienta": "portapapeles.leer", "args": {}}
+{"texto": "anota que hay que pagar la luz", "herramienta": "notas.crear", "args": {"texto": "pagar la luz"}}
+{"texto": "nota comprar leche", "herramienta": "notas.crear", "args": {"texto": "comprar leche"}}
+{"texto": "cuánto es 15 por 12", "herramienta": "calcular", "args": {"expresion": "15*12"}}
+{"texto": "cuánto es 200 entre 8", "herramienta": "calcular", "args": {"expresion": "200/8"}}
+{"texto": "oye sapo cuánto es el 20 por ciento de 350", "herramienta": "calcular", "args": {"expresion": "350*0.2"}}
+{"texto": "deshaz lo último", "herramienta": "deshacer", "args": {}}
+{"texto": "cancela", "herramienta": "cancelar", "args": {}}
+{"texto": "déjalo así no hagas nada", "herramienta": "cancelar", "args": {}}
+{"texto": "oye sapo apaga todo", "herramienta": "sistema.apagar", "args": {}}
+{"texto": "sube el volumen", "herramienta": "sistema.volumen", "args": {"cambio": 10}}
+{"texto": "baja el volumen", "herramienta": "sistema.volumen", "args": {"cambio": -10}}
+{"texto": "ponlo a 80", "herramienta": "sistema.volumen", "args": {"nivel": 80}}
+{"texto": "más brillo", "herramienta": "sistema.brillo", "args": {"cambio": 10}}
+{"texto": "oye sapo pon corridos tumbados", "herramienta": "musica.poner", "args": {"busqueda": "corridos tumbados"}}
+{"texto": "pon el soundtrack de interestelar en youtube", "herramienta": "musica.poner", "args": {"busqueda": "soundtrack de interestelar", "donde": "youtube"}}
+{"texto": "abre steam", "herramienta": "apps.abrir", "args": {"nombre": "steam"}}
+{"texto": "cierra word", "herramienta": "apps.cerrar", "args": {"nombre": "word"}}
+{"texto": "maximiza el bloc de notas", "herramienta": "apps.maximizar", "args": {"nombre": "bloc de notas"}}
+{"texto": "busca contratos en documentos", "herramienta": "archivos.buscar", "args": {"consulta": "contratos", "carpeta": "documentos"}}
+{"texto": "abre github", "herramienta": "web.abrir", "args": {"url": "github.com"}}
+{"texto": "busca noticias de hoy", "herramienta": "web.buscar", "args": {"consulta": "noticias de hoy"}}
+{"texto": "oye sapo recuérdame tomar agua en 30 minutos", "herramienta": "recordatorios.crear", "args": {"texto": "tomar agua", "cuando": "en 30 minutos"}}
+{"texto": "clima en cdmx", "herramienta": "clima.consultar", "args": {"ciudad": "cdmx"}}
+{"texto": "dile a Juan por whatsapp que ya compré los boletos", "herramienta": "whatsapp.enviar", "args": {"contacto": "juan", "texto": "ya compré los boletos"}}
+{"texto": "oye sapo qué onda como andas", "herramienta": "charla", "args": {}}
+{"texto": "para qué sirves", "herramienta": "charla", "args": {}}
+{"texto": "en el navegador abre una pestaña nueva", "herramienta": "pantalla.tarea", "args": {"app": "navegador", "tarea": "abre una pestaña nueva"}}
+{"texto": "empieza a grab", "herramienta": "obs.grabar", "args": {"on": true}}
+{"texto": "apaga el", "herramienta": "sistema.apagar", "args": {}}
+{"texto": "olvida lo de Juan", "herramienta": "memoria.olvidar", "args": {"tema": "juan"}}
+{"texto": "pon la pausa", "herramienta": "musica.control", "args": {"accion": "pausa"}}

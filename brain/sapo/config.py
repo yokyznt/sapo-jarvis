@@ -97,6 +97,7 @@ class BrainConfig:
     ambient: bool = True
     roast_minutes: float = 4.0
     hermes: bool = True
+    project_roots: tuple[str, ...] = ("~/Trabajos/Proyectos", "D:/Trabajos/Proyectos", "~/Documents/GitHub", "~/source/repos")
     blacklist: tuple[str, ...] = DEFAULT_BLACKLIST
 
     @classmethod
@@ -124,6 +125,9 @@ class BrainConfig:
         roast = raw.get("roast_minutes")
         if isinstance(roast, (int, float)) and not isinstance(roast, bool) and 0.5 <= roast <= 240:
             values["roast_minutes"] = float(roast)
+        roots = raw.get("project_roots")
+        if isinstance(roots, list):
+            values["project_roots"] = tuple(r.strip() for r in roots if isinstance(r, str) and r.strip())
         black = raw.get("blacklist")
         if isinstance(black, list):
             values["blacklist"] = tuple(w.strip().lower() for w in black if isinstance(w, str) and w.strip())
