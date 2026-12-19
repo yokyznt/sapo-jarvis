@@ -1,3 +1,4 @@
+from pathlib import Path
 import argparse
 import asyncio
 import json
@@ -7,7 +8,8 @@ from typing import Any
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from .attention import Attention, capture, idle_seconds, read_foreground
+from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
+from .ambient import Ambient
 from .brain import Brain
 from .clips import make_clipper
 from .config import LiveConfig, Settings
@@ -45,7 +47,7 @@ class Hub:
         task.add_done_callback(self.tasks.discard)
 
 
-LOCAL_ORIGINS = [None]
+LOCAL_ORIGINS = [None, "file://"]
 
 
 async def relay(raw: str | bytes, sender: ServerConnection, hub: Hub) -> bool:
@@ -117,7 +119,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     persona = Persona(settings.lang)
     hub = Hub()
     style = StyleStore()
-    attention = Attention()
+    attention = Attention(mic=MicWatch())
     clipper = make_clipper(config)
     spotify = Spotify()
     try:
@@ -137,6 +139,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         attention=attention,
         capture=capture,
         style=style.describe,
+        ambient=Ambient(Path(settings.db_path).parent / "recuerdos"),
+        ambient_state=Path(settings.db_path).parent / "oido_apagado",
     )
     link = PhoneLink(brain, config, style=style)
     try:

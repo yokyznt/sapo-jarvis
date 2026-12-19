@@ -121,11 +121,11 @@ def test_listener_two_steps_and_timeout():
     assert not lis.armed
 
 
-def test_listener_ignores_chatter():
+def test_listener_passes_chatter_as_heard_not_chat():
     vad = FakeVad()
     lis = Listener(vad, FakeStt(["la tele está hablando"]), WakeMatcher())
     vad.segments = [np.zeros(10)]
-    assert lis.feed(np.zeros(10)) == []
+    assert lis.feed(np.zeros(10)) == [{"type": "heard", "text": "la tele está hablando"}]
 
 
 class FakeBrain:
@@ -229,7 +229,7 @@ def test_pipeline_ignores_other_speech(engines):
     msgs = []
     for chunk in chunks(utterance(tts, "hoy vamos a comer tacos con mi familia")):
         msgs.extend(lis.feed(chunk))
-    assert msgs == []
+    assert [m["type"] for m in msgs] == ["heard"] and "tacos" in msgs[0]["text"].lower()
 
 
 class FakeMic:

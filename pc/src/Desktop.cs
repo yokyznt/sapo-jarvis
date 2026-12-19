@@ -243,7 +243,12 @@ public sealed class Desktop
         bool known = GameProcesses.Contains(ProcessName(fg));
         bool fullscreen = false;
         if (Win32.GetWindowRect(fg, out var r))
-            fullscreen = !Win32.IsZoomed(fg) && r.Left <= info.rcMonitor.Left && r.Top <= info.rcMonitor.Top && r.Right >= info.rcMonitor.Right && r.Bottom >= info.rcMonitor.Bottom;
+        {
+            var m = info.rcMonitor;
+            bool covers = r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
+            int overhang = Math.Max(Math.Max(m.Left - r.Left, m.Top - r.Top), Math.Max(r.Right - m.Right, r.Bottom - m.Bottom));
+            fullscreen = !Win32.IsZoomed(fg) && covers && overhang <= 2;
+        }
         if (!known && !fullscreen) return;
         GameRunning = true;
         GameMonitor = ToRect(info.rcMonitor);

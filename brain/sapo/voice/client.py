@@ -38,6 +38,10 @@ def chat(text: str) -> dict[str, Any]:
     return {"type": "chat", "text": text, "source": "voice"}
 
 
+def heard(text: str) -> dict[str, Any]:
+    return {"type": "heard", "text": text}
+
+
 def listening(on: bool) -> dict[str, Any]:
     return {"type": "listening", "on": on}
 
@@ -263,7 +267,8 @@ class Listener:
         text = self.transcribe(segment)
         hit = self.wake.match(text)
         if not hit.found:
-            return []
+            clean = " ".join(text.split())
+            return [heard(clean)] if len(clean) >= 3 else []
         if len(hit.rest) >= MIN_COMMAND:
             out = self.notify(listening(True))
             command = self.better(segment, hit.rest, False)
@@ -729,7 +734,7 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     talk.end()
             elif kind == "say" and msg.get("text"):
                 print(f"sapo> {msg['text']}", flush=True)
-                if should_speak(state, conf):
+                if should_speak(state, conf, urgent=bool(msg.get("urgent"))):
                     await sayings.put((speaker.gen, msg["text"]))
 
     async def speak() -> None:
@@ -760,11 +765,13 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             task.cancel()
 
 
-def should_speak(state: dict[str, Any], conf: LiveConfig | None, now: float | None = None) -> bool:
+def should_speak(state: dict[str, Any], conf: LiveConfig | None, now: float | None = None, urgent: bool = False) -> bool:
     if conf is not None:
         conf.poll()
         if not conf.voice.enabled:
             return False
+    if urgent:
+        return True
     replying = (now if now is not None else time.monotonic()) - state.get("asked", 0.0) < REPLY_WINDOW
     return replying or not state.get("quiet")
 

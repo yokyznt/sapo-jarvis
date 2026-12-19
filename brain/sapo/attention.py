@@ -87,6 +87,86 @@ def blocked(fg: Foreground, words: Iterable[str]) -> bool:
     return False
 
 
+CALL_APPS = ("discord", "teams", "ms-teams", "msteams", "zoom", "slack", "whatsapp", "telegram", "skype", "webex", "signal", "guilded", "teamspeak", "ts3client", "mumble", "element") + tuple(BROWSERS)
+MIC_KEY = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+
+
+def mic_users() -> set[str]:
+    try:
+        import winreg
+    except ImportError:
+        return set()
+    found: set[str] = set()
+
+    def walk(path: str, depth: int) -> None:
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path)
+        except OSError:
+            return
+        i = 0
+        while True:
+            try:
+                name = winreg.EnumKey(key, i)
+            except OSError:
+                break
+            i += 1
+            try:
+                sub = winreg.OpenKey(key, name)
+                if winreg.QueryValueEx(sub, "LastUsedTimeStop")[0] == 0:
+                    found.add(name.replace("#", "\\").lower())
+            except OSError:
+                if depth < 2:
+                    walk(path + "\\" + name, depth + 1)
+
+    walk(MIC_KEY, 0)
+    return found
+
+
+def running_exes() -> set[str]:
+    try:
+        import psutil
+    except ImportError:
+        return set()
+    out: set[str] = set()
+    for p in psutil.process_iter(["exe"]):
+        exe = p.info.get("exe")
+        if exe:
+            out.add(exe.lower())
+    return out
+
+
+class MicWatch:
+    def __init__(self, users: Callable[[], set[str]] = mic_users, running: Callable[[], set[str]] = running_exes, clock: Callable[[], float] = time.monotonic, every: float = 4.0):
+        self.users = users
+        self.running = running
+        self.clock = clock
+        self.every = every
+        self.at = float("-inf")
+        self.value = False
+        self.app = ""
+
+    def busy(self) -> bool:
+        now = self.clock()
+        if now - self.at < self.every:
+            return self.value
+        self.at = now
+        try:
+            active = self.users()
+            live = self.running() if active else set()
+        except Exception as e:
+            log.info("no pude ver quién usa el micrófono: %r", e)
+            return self.value
+        self.value, self.app = False, ""
+        for path in active:
+            if path not in live and not path.startswith(("microsoft.", "windows.")):
+                continue
+            base = stem(Path(path).name)
+            if any(base == n or base.startswith(n) for n in CALL_APPS):
+                self.value, self.app = True, base
+                break
+        return self.value
+
+
 def in_call(fg: Foreground) -> bool:
     base = stem(fg.process)
     title = normalize(fg.title)
@@ -131,7 +211,9 @@ class Attention:
         vision_every: float = 600.0,
         max_step: float = 15.0,
         idle_limit: float = 300.0,
+        mic: MicWatch | None = None,
     ):
+        self.mic = mic
         self.clock = clock
         self.today = today
         self.settle = settle
@@ -173,7 +255,7 @@ class Attention:
         if fg is None or stem(fg.process) in IGNORED or fg.pid == os.getpid():
             return False
         self.private = blocked(fg, blacklist)
-        self.call = in_call(fg)
+        self.call = in_call(fg) or (self.mic is not None and self.mic.busy())
         self.fullscreen = fg.fullscreen
         key = "privado" if self.private else activity_key(fg)
         changed = key != self.key

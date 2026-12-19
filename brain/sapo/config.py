@@ -94,6 +94,9 @@ class BrainConfig:
     comment_minutes: float = 10.0
     attention: bool = True
     vision: bool = True
+    ambient: bool = True
+    roast_minutes: float = 4.0
+    hermes: bool = True
     blacklist: tuple[str, ...] = DEFAULT_BLACKLIST
 
     @classmethod
@@ -115,9 +118,12 @@ class BrainConfig:
         minutes = raw.get("comment_minutes")
         if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and 1 <= minutes <= 240:
             values["comment_minutes"] = float(minutes)
-        for key in ("attention", "vision"):
+        for key in ("attention", "vision", "ambient", "hermes"):
             if isinstance(raw.get(key), bool):
                 values[key] = raw[key]
+        roast = raw.get("roast_minutes")
+        if isinstance(roast, (int, float)) and not isinstance(roast, bool) and 0.5 <= roast <= 240:
+            values["roast_minutes"] = float(roast)
         black = raw.get("blacklist")
         if isinstance(black, list):
             values["blacklist"] = tuple(w.strip().lower() for w in black if isinstance(w, str) and w.strip())

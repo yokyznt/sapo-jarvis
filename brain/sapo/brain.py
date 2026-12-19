@@ -17,8 +17,11 @@ from .memory import Memory
 from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
 from .intents import control, library_question, music, platform
-from .recall import crutches, forget, learn, memo, relevant
-from .protocol import MAX_SAY, action, confirm, croak, next_id, quiet, say, say_end, say_part, say_start, thinking
+from .recall import crutches, forget, learn, memo, relevant, stamp
+from pathlib import Path
+
+from .ambient import Ambient, for_hermes, gist, laughing, toggle
+from .protocol import MAX_SAY, action, confirm, croak, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import Result, Toolbox, clip_seconds, parse_yes_no, wants_clip, wants_tools
 
@@ -71,8 +74,16 @@ class Brain:
         capture: Capture | None = None,
         clock: Callable[[], float] = time.monotonic,
         style: Callable[[], str] | None = None,
+        ambient: Ambient | None = None,
+        ambient_state: Path | None = None,
     ):
         self.llm = llm
+        self.ambient = ambient or Ambient(None, clock=clock)
+        self.ambient_state = ambient_state
+        self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
+        self.hermes_seen = float("-inf")
+        self.hermes_pending: list[str] = []
+        self.last_heard_chat = float("-inf")
         self.memory = memory
         self.persona = persona
         self.send = send
@@ -129,6 +140,105 @@ class Brain:
             self.answer(msg["ok"], msg["id"])
         elif kind == "hush":
             self.hush()
+        elif kind == "heard":
+            await self.on_heard(msg["text"])
+        elif kind == "hermes_status":
+            self.hermes_seen = self.clock()
+        elif kind == "hermes_done":
+            self.hermes_seen = self.clock()
+            await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False))
+
+    def listening_all(self) -> bool:
+        return self.config.brain.ambient and not self.ambient_off
+
+    def set_ambient(self, on: bool) -> None:
+        self.ambient_off = not on
+        if self.ambient_state is None:
+            return
+        try:
+            if on:
+                self.ambient_state.unlink(missing_ok=True)
+            else:
+                self.ambient_state.parent.mkdir(parents=True, exist_ok=True)
+                self.ambient_state.write_text("off", encoding="utf-8")
+        except OSError as e:
+            log.info("no pude guardar el oído: %r", e)
+
+    async def on_heard(self, text: str) -> None:
+        if not self.listening_all():
+            return
+        text = " ".join(text.split())
+        laugh = laughing(text)
+        if len(text) < 6 and not laugh:
+            return
+        self.memory.add_heard(text)
+        self.ambient.note(text)
+        fact = learn(text, datetime.now())
+        if fact and not fact.split(") ", 1)[-1].startswith(("oye", "sapo")):
+            self.memory.add_fact(fact)
+        if self.quiet() or self.lock.locked() or self.pending or self.clock() - self.last_heard_chat < 25:
+            return
+        if laugh and self.ambient.laugh_due():
+            self.ambient.laughed()
+            await self.send(croak("feliz"))
+            if self.ambient.roast_due() and self.rng.random() < 0.5:
+                await self.roast(text, laugh=True)
+            return
+        if not laugh and self.ambient.roast_due() and len(text.split()) >= 4:
+            await self.roast(text)
+
+    async def roast(self, text: str, laugh: bool = False) -> bool:
+        self.ambient.roast_gap = self.config.brain.roast_minutes * 60 * self.rng.uniform(0.8, 1.4)
+        self.ambient.roasted()
+        context = " | ".join(f"«{t}»" for t in self.ambient.recent(600, 6)[:-1])
+        key = "ambient_laugh" if laugh else "ambient_roast"
+        instruction = self.persona.strings[key].replace("{dijo}", text).replace("{antes}", context or "-")
+        async with self.lock:
+            reply = await self.think(self.build(instruction), lite=True, strict=True)
+        if reply is None or not reply.say or reply.say.strip().lower().strip(".") in ("nada", "-", "pasa"):
+            return False
+        await self.deliver(reply)
+        return True
+
+    def hermes_alive(self) -> bool:
+        return self.clock() - self.hermes_seen < 75
+
+    async def on_hermes_done(self, text: str, seconds: float, focused: bool) -> None:
+        if not self.config.brain.hermes:
+            return
+        if focused and seconds < 25:
+            return
+        line = await self.hermes_line(text)
+        if not line:
+            return
+        if self.quiet_cause() == "call":
+            self.hermes_pending = (self.hermes_pending + [line])[-3:]
+            return
+        await self.say_hermes(line)
+
+    async def say_hermes(self, line: str) -> None:
+        self.remember(Reply(line, "happy"))
+        await self.send(say(line, "happy", urgent=True))
+
+    async def hermes_line(self, text: str) -> str:
+        short = gist(text)
+        prompt = self.persona.strings["hermes_summary"]
+        try:
+            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": prompt}, {"role": "user", "content": text[:6000]}], lite=True), 12)
+            out = " ".join(parse_reply(raw).say.split()).strip('"')
+            if out:
+                short = out
+        except Exception as e:
+            log.info("no pude resumir a Hermes: %r", e)
+        if not short:
+            return ""
+        return clip(self.persona.strings["hermes_done"].replace("{resumen}", short), MAX_SAY)
+
+    async def tell_hermes(self, body: str) -> Reply:
+        if not self.hermes_alive():
+            return Reply(self.persona.strings["hermes_offline"], "annoyed")
+        await self.send(hermes_write(body))
+        return Reply(self.persona.strings["hermes_sent"], "happy", "jump")
 
     def hush(self) -> bool:
         task = self.streaming
@@ -152,8 +262,25 @@ class Brain:
             return "fullscreen"
         return None
 
+    def heard_notes(self, query: str) -> list[str]:
+        if not self.listening_all():
+            return []
+        out: list[str] = []
+        recent = self.ambient.recent(3 * 3600, 8)
+        if recent:
+            out.append(self.persona.strings["heard_recent"].replace("{frases}", " | ".join(f"«{t}»" for t in recent)))
+        if query:
+            old = self.memory.search_heard(query, 4, skip_after=time.time() - 3 * 3600)
+            if old:
+                out.append(self.persona.strings["heard_old"].replace("{frases}", " | ".join(f"{stamp(datetime.fromtimestamp(ts))} «{t}»" for ts, t in old)))
+        return out
+
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
+        if cause != "call" and self.hermes_pending:
+            pending, self.hermes_pending = self.hermes_pending, []
+            for line in pending:
+                await self.say_hermes(line)
         if cause == self.quiet_reason:
             return
         if cause is None:
@@ -191,7 +318,7 @@ class Brain:
     def build(self, instruction: str | None = None) -> list[dict[str, Any]]:
         personality = self.config.brain.personality
         style = self.style() if personality == "como_yo" and self.style is not None else ""
-        system = self.persona.system_prompt(self.memory.facts(20), datetime.now(), personality, self.activity(), style)
+        system = self.persona.system_prompt(self.memory.facts(20) + self.heard_notes(instruction or ""), datetime.now(), personality, self.activity(), style)
         messages = [{"role": "system", "content": system}]
         for role, text in self.memory.recent_messages(self.history):
             if role == "user":
@@ -219,6 +346,7 @@ class Brain:
         names = self.spotify_names()
         if names:
             facts.append(f"En su Spotify tiene (dilo completo si te pregunta): {names[:2500]}")
+        facts.extend(self.heard_notes(instruction))
         system = self.persona.chat_prompt(facts, datetime.now(), personality, self.activity(), style, self.avoid())
         past: list[dict[str, Any]] = []
         used = 0
@@ -651,6 +779,18 @@ class Brain:
             self.answer(bool(answer))
             if answer is not None:
                 return
+        self.last_heard_chat = self.clock()
+        body = for_hermes(text)
+        if body is not None:
+            self.memory.add_message("user", text)
+            await self.deliver(await self.tell_hermes(body))
+            return
+        flip = toggle(text)
+        if flip is not None:
+            self.set_ambient(flip)
+            self.memory.add_message("user", text)
+            await self.deliver(Reply(self.persona.strings["ambient_on" if flip else "ambient_off"], "happy" if flip else "sleepy"))
+            return
         sp = getattr(self.tools, "spotify", None) if self.tools is not None else None
         if sp is not None and library_question(text) and getattr(sp, "items", None):
             from .spotify import summary

@@ -26,3 +26,20 @@ async def test_local_client_without_origin_is_accepted():
         async with connect(f"ws://127.0.0.1:{port}") as ws:
             await ws.send("hola")
             assert await ws.recv() == "hola"
+
+@pytest.mark.parametrize("origin", ["null", "http://localhost:5173", "file://evil"])
+async def test_other_local_origins_are_rejected(origin):
+    async with serve(echo, "127.0.0.1", 0, origins=LOCAL_ORIGINS) as server:
+        port = server.sockets[0].getsockname()[1]
+        with pytest.raises(InvalidStatus) as e:
+            async with connect(f"ws://127.0.0.1:{port}", origin=origin):
+                pass
+        assert e.value.response.status_code == 403
+
+
+async def test_hermes_desktop_origin_is_accepted():
+    async with serve(echo, "127.0.0.1", 0, origins=LOCAL_ORIGINS) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(f"ws://127.0.0.1:{port}", origin="file://") as ws:
+            await ws.send("hola")
+            assert await ws.recv() == "hola"
