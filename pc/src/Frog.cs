@@ -148,6 +148,8 @@ public partial class Frog : Node2D
         SetupWin();
         SetupCore();
         SetupTray();
+        SetupPet();
+        SetupNotch();
     }
 
     void SetupWindow(Rect2I w)
@@ -249,7 +251,7 @@ public partial class Frog : Node2D
             if (!game) Croak("sueno");
         }
         if (!asleep && _state == State.Sleep) _state = State.Idle;
-        if (!asleep && _state != State.Held) _boredom = Mathf.Min(1f, _boredom + dt / 300f);
+        if (!asleep && _state != State.Held) _boredom = Mathf.Min(1f, _boredom + dt / 300f * PetBoredRate);
         if (_boredom > 0.5f && !_ignored1) { _ignored1 = true; SendEvent("ignored"); }
         if (_boredom > 0.85f && !_ignored2) { _ignored2 = true; SendEvent("ignored"); }
         _happy = Mathf.Max(0f, _happy - dt);
@@ -261,6 +263,8 @@ public partial class Frog : Node2D
         _jelly.Step(dt, accel, Grounded && _platform is { } p ? p.Y - 6f - _pos.Y : float.PositiveInfinity);
         Animate(dt);
         PollBrain(dt);
+        UpdatePet();
+        UpdateNotch(dt);
         TickTray(dt);
         UpdateRegion();
         QueueRedraw();
