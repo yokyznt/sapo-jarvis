@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -32,6 +33,24 @@ def unfinished(text: str) -> bool:
     words = normalize(text).split()
     return bool(words) and words[-1] in DANGLING
 REPLY_WINDOW = 60.0
+ENGLISH = {"the", "that", "that's", "it's", "is", "are", "was", "what", "what's", "you", "your", "i", "i'm", "and", "to", "of", "on", "in", "this", "it", "okay", "yeah", "yes", "oh", "my", "we", "they", "he", "she", "do", "don't", "can", "with", "for", "be", "have", "so", "just", "right", "now", "go", "get", "but", "all", "out", "up", "how", "why", "who", "where", "when", "please", "thanks", "thank", "hello", "hi", "hey"}
+SPANISH_END = set("aeiouáéíóúnslrdzyjx")
+
+
+def foreign_word(word: str) -> bool:
+    if word in ENGLISH or "'" in word:
+        return True
+    if re.search(r"th|sh|w|k|ee|oo|ph", word):
+        return True
+    return word[-1] not in SPANISH_END
+
+
+def foreign(text: str) -> bool:
+    words = re.findall(r"[a-záéíóúüñ']+", text.lower())
+    if not words or re.search(r"[áéíóúñ¿¡]", text.lower()):
+        return False
+    bad = sum(foreign_word(w) for w in words)
+    return bad * 2 > len(words)
 
 
 def chat(text: str) -> dict[str, Any]:
@@ -241,6 +260,9 @@ class Listener:
         if not text:
             return quick
         log.info("stt preciso %.0f ms: %r", (time.perf_counter() - start) * 1000, text)
+        if foreign(text) and quick.strip():
+            log.info("stt preciso en otro idioma, uso el rápido: %r", quick)
+            return quick
         hit = self.wake.match(text)
         if hit.found:
             return hit.rest
