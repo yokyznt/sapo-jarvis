@@ -10,6 +10,7 @@ public static class SysStats
     public static volatile bool Charging;
     static long _wanted;
     static Thread _thread;
+    static readonly AutoResetEvent _wake = new(false);
 
     [StructLayout(LayoutKind.Sequential)]
     struct MEMORYSTATUSEX { public uint dwLength, dwMemoryLoad; public ulong a, b, c, d, e, f, g; }
@@ -29,7 +30,7 @@ public static class SysStats
 
     public static void Want()
     {
-        Interlocked.Exchange(ref _wanted, Environment.TickCount64);
+        if (Environment.TickCount64 - Interlocked.Exchange(ref _wanted, Environment.TickCount64) > 15000) _wake.Set();
         if (_thread != null) return;
         _thread = new Thread(Loop) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "sapo-stats" };
         _thread.Start();
@@ -48,7 +49,11 @@ public static class SysStats
         while (true)
         {
             Thread.Sleep(1500);
-            if (Environment.TickCount64 - Interlocked.Read(ref _wanted) > 15000) continue;
+            if (Environment.TickCount64 - Interlocked.Read(ref _wanted) > 15000)
+            {
+                _wake.WaitOne();
+                continue;
+            }
             if (GetSystemTimes(out long i1, out long k1, out long u1))
             {
                 long total = k1 - k0 + (u1 - u0), idle = i1 - i0;

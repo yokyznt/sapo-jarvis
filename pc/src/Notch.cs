@@ -59,7 +59,20 @@ public sealed class Notch
     public bool Visible => _shown;
     public bool Peek;
     public bool Enabled => _enabled;
-    public bool Busy => _shown && (_open > 0.001f && _open < 0.999f || _open > 0.5f || _size.DistanceTo(_target) > 0.5f);
+    public int Fps
+    {
+        get
+        {
+            if (!_shown) return 0;
+            if (_open != _openTarget || _size != _target || _alpha < 1f || _in.Dragging) return 60;
+            if (_open <= 0f) return 0;
+            if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
+            return 30;
+        }
+    }
+    int _paintKey;
+    readonly StyleBoxFlat _mini = new() { AntiAliasing = true };
+    ImageTexture _dots;
 
     public Notch(Node parent)
     {
@@ -76,7 +89,10 @@ public sealed class Notch
             Size = new Vector2I(W, H),
             Visible = false,
         };
-        _c = new Control { Size = new Vector2(W, H), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _c = new Control { Size = new Vector2(W, H), MouseFilter = Control.MouseFilterEnum.Ignore, TextureRepeat = CanvasItem.TextureRepeatEnum.Enabled };
+        var img = Image.CreateEmpty(6, 6, false, Image.Format.Rgba8);
+        foreach (var (x, y) in new[] { (2, 2), (3, 2), (2, 3), (3, 3) }) img.SetPixel(x, y, new Color(1f, 1f, 1f, 0.5f));
+        _dots = ImageTexture.CreateFromImage(img);
         _c.Draw += Paint;
         _w.AddChild(_c);
         parent.AddChild(_w);
@@ -187,7 +203,12 @@ public sealed class Notch
         UpdateRects();
         PollClick(cur, local, lmb);
         FitRegion();
-        _c.QueueRedraw();
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Dragging, _open > 0f ? (int)_time : -1, _kind);
+        if (Fps > 0 || key != _paintKey)
+        {
+            _paintKey = key;
+            _c.QueueRedraw();
+        }
     }
 
     void UpdateHover(float dt, Vector2 local, bool lmb, bool dragging)
@@ -337,11 +358,11 @@ public sealed class Notch
         _box.CornerRadiusBottomLeft = _box.CornerRadiusBottomRight = Mathf.RoundToInt(botR);
         _c.DrawStyleBox(_box, r);
         if (e < 0.6f) return;
-        var dot = new Color(1f, 1f, 1f, 0.06f * e);
+        var dot = new Color(1f, 1f, 1f, 0.12f * e);
         var inner = r.Grow(-5f);
-        for (float y = 5f; y < inner.End.Y; y += 6f)
-            for (float x = inner.Position.X + 3f; x < inner.End.X - 2f; x += 6f)
-                if (y < inner.End.Y - 6f || Mathf.Min(x - inner.Position.X, inner.End.X - x) > 8f) _c.DrawCircle(new Vector2(x, y), 0.8f, dot, true, -1f, true);
+        float body = Mathf.Max(0f, inner.End.Y - 8f);
+        _c.DrawTextureRect(_dots, new Rect2(inner.Position.X, 2f, inner.Size.X, body), true, dot);
+        _c.DrawTextureRect(_dots, new Rect2(inner.Position.X + 6f, 2f + body, Mathf.Max(0f, inner.Size.X - 12f), Mathf.Max(0f, inner.End.Y - 2f - body)), true, dot);
         float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 50f, 0f, 1f);
         if (a <= 0.01f) return;
         var o = Open(_size);
@@ -560,7 +581,8 @@ public sealed class Notch
         var b = new Rect2(c + new Vector2(-12f, -5f), new Vector2(24f, 14f));
         var hl = c + new Vector2(-6f, -6f);
         var hr = c + new Vector2(6f, -6f);
-        var sb = new StyleBoxFlat { BgColor = ink, AntiAliasing = true };
+        var sb = _mini;
+        sb.BgColor = ink;
         sb.SetCornerRadiusAll(7);
         _c.DrawStyleBox(sb, b.Grow(1.3f));
         _c.DrawCircle(hl, 6.3f, ink, true, -1f, true);

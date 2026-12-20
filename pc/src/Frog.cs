@@ -60,7 +60,8 @@ public partial class Frog : Node2D
     Vector2I _platformWinPos;
     float _boredom, _actionTimer = 2f, _crouchTimer, _refreshTimer, _time, _happy, _napTimer, _danceTimer, _danceT, _noteTimer;
     bool _calm, _hidden, _prevS, _prevLmb, _pressedOnFrog, _hushPress, _wasGame, _ignored1, _ignored2;
-    Vector2 _cursor, _cursorVel, _grabOffset, _pressPos;
+    Vector2 _cursor, _cursorVel, _grabOffset, _pressPos, _fpsCur;
+    float _nearT;
     float _pressTime, _lastCursorMove = -10f;
     int _tonguePhase = -1;
     float _tongueT;
@@ -229,7 +230,7 @@ public partial class Frog : Node2D
         _refreshTimer -= dt;
         if (_refreshTimer <= 0f)
         {
-            _refreshTimer = 0.1f;
+            _refreshTimer = _quietT > 2f ? 0.3f : 0.1f;
             bool monitors = _desk.SyncMonitors();
             _desk.Refresh(MinTopGap);
             UpdateVisibility(monitors);
@@ -280,10 +281,16 @@ public partial class Frog : Node2D
         QueueRedraw();
         if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         bool sleeping = _state == State.Sleep && !_speaking;
-        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 && !(_notch?.Busy ?? false))
+        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
             && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;
         _quietT = quiet ? _quietT + dt : 0f;
-        int fps = _quietT <= 0.5f ? 60 : sleeping ? 20 : 30;
+        int fps = _quietT <= 0.5f ? 60 : sleeping ? 10 : _quietT > 8f ? 15 : 24;
+        if (_cursor.DistanceSquaredTo(_fpsCur) > 4f && _cursor.DistanceTo(_pos) < R * 6f) _nearT = 0.4f;
+        _fpsCur = _cursor;
+        _nearT -= dt;
+        if (_nearT > 0f) fps = Math.Max(fps, 30);
+        if (_docked || _userHidden) fps = 8;
+        if (_notch != null) fps = Math.Max(fps, _notch.Fps);
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
     }
