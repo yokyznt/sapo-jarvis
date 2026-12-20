@@ -37,7 +37,7 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "quiet_hours": "23:00-07:00",
     "stt": "preciso | rapido",
     "engine": "gemini | local",
-    "voice": "ef_dora",
+    "voice": "Zephyr",
     "pitch": 2.5,
     "speed": 1.08,
     "mic": "",
@@ -60,6 +60,16 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
 ```
 
 `size`: 0 chico, 1 mediano, 2 grande. Valores faltantes o inválidos = default.
+
+## Migración de configs viejas
+
+Preferencias aplica `store.migrate` al cargar (y reescribe el archivo al abrir si cambió algo). Es idempotente y conserva las claves que no conoce:
+
+- Claves sueltas en la raíz (`skin`, `volume`, `provider`, `engine`, `mic`, `autostart`...) pasan a su sección si esa sección no las tiene ya.
+- Sin `voice.listen`, se deduce de `brain.ambient` (`siempre` / `palabra`); `brain.ambient` se conserva.
+- `brain.persona: "como_yo"` pasa a `brain.personality`.
+- Voces Kokoro (`ef_dora`, `em_alex`...) con motor `gemini` pasan a `voice.gemini_voice` si es válida, o a `Zephyr`; los nombres de Gemini se normalizan a su mayúscula (`zephyr` -> `Zephyr`).
+- `voice.voice` por defecto es `Zephyr` (motor `gemini`); con motor `local` es `ef_dora`.
 
 ## Escucha, charla y notch
 

@@ -1,5 +1,7 @@
+import copy
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -28,12 +30,84 @@ def config_path() -> Path:
     return home() / "config.json"
 
 
+ROOT_KEYS = {
+    "pc": ("skin", "energy", "size", "monitor", "notch", "pin", "sounds", "volume"),
+    "brain": ("provider", "personality", "persona", "chatty", "router", "comment_minutes", "ambient", "attention", "vision", "blacklist"),
+    "voice": ("listen", "wake", "wake_engine", "wake_threshold", "quiet_hours", "stt", "engine", "pitch", "speed", "mic", "speaker"),
+    "startup": ("autostart",),
+}
+KOKORO = re.compile(r"^[a-z]{2}_[a-z]+$")
+LISTEN_MODES = ("siempre", "palabra", "apagado")
+
+
+def _section(data: dict, name: str) -> dict:
+    sec = data.get(name)
+    if not isinstance(sec, dict):
+        sec = {}
+        data[name] = sec
+    return sec
+
+
+def migrate(data: dict) -> dict:
+    out = copy.deepcopy(data) if isinstance(data, dict) else {}
+    if isinstance(out.get("voice"), str):
+        out["voice"] = {"voice": out["voice"]}
+    if isinstance(out.get("brain"), str):
+        provider = out.pop("brain")
+        out["brain"] = {"provider": provider} if provider in ("gemini", "ollama") else {}
+    for name, keys in ROOT_KEYS.items():
+        for key in keys:
+            if key not in out:
+                continue
+            sec = out.get(name)
+            if isinstance(sec, dict) and key in sec:
+                continue
+            _section(out, name)[key] = out.pop(key)
+    voice = out.get("voice") if isinstance(out.get("voice"), dict) else None
+    brain = out.get("brain") if isinstance(out.get("brain"), dict) else None
+    if brain is not None:
+        persona = brain.get("persona")
+        if persona == "como_yo" and brain.get("personality") != "como_yo":
+            brain["personality"] = "como_yo"
+        if "persona" in brain and persona == "como_yo":
+            del brain["persona"]
+    if voice is not None:
+        if voice.get("listen") not in LISTEN_MODES and isinstance(brain, dict) and isinstance(brain.get("ambient"), bool):
+            voice["listen"] = "siempre" if brain["ambient"] else "palabra"
+        name = voice.get("voice")
+        if isinstance(name, str):
+            names = {n.lower(): n for n in system.GEMINI_VOICES}
+            if voice.get("engine") == "local":
+                if name.strip().lower() in names:
+                    voice["voice"] = "ef_dora"
+            elif name in system.LOCAL_VOICES or KOKORO.match(name.strip()):
+                pick = voice.get("gemini_voice")
+                voice["voice"] = names.get(str(pick).strip().lower(), "Zephyr")
+            elif name.strip().lower() in names:
+                voice["voice"] = names[name.strip().lower()]
+    return out
+
+
 def read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text("utf-8-sig"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def load() -> dict:
+    return migrate(read_json(config_path()))
+
+
+def migrate_file() -> bool:
+    path = config_path()
+    raw = read_json(path)
+    data = migrate(raw)
+    if data == raw:
+        return False
+    write_json(path, data)
+    return True
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -232,7 +306,7 @@ def fit_voice(engine: str, voice: str) -> str:
 
 
 def effective(data: dict | None = None) -> dict:
-    data = read_json(config_path()) if data is None else data
+    data = load() if data is None else data
     out = {}
     for section, defaults in DEFAULTS.items():
         raw = data.get(section) if isinstance(data.get(section), dict) else {}
@@ -260,7 +334,7 @@ def update(section: str, key: str, value):
 def update_many(changes) -> list:
     clean = [(section, key, validate(section, key, value)) for section, key, value in changes]
     path = config_path()
-    data = read_json(path)
+    data = load()
     for section, key, value in clean:
         sec = data.get(section) if isinstance(data.get(section), dict) else {}
         sec[key] = value
@@ -271,7 +345,7 @@ def update_many(changes) -> list:
 
 def remove(section: str, key: str) -> None:
     path = config_path()
-    data = read_json(path)
+    data = load()
     sec = data.get(section)
     if isinstance(sec, dict) and key in sec:
         del sec[key]

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import webview
 
+from . import store
 from .api import Api
 from .chrome import Frame
 
@@ -37,6 +38,10 @@ def page() -> str:
 
 
 def main() -> None:
+    try:
+        store.migrate_file()
+    except OSError:
+        pass
     api = Api()
     extra = {}
     pos = os.environ.get("SAPO_PREFS_POS")
