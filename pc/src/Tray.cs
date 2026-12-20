@@ -98,8 +98,13 @@ public partial class Frog
         {
             case "prefs":
                 var prefs = Path.Combine(ExeDir, "SapoPreferencias.exe");
-                if (!File.Exists(prefs)) { GD.Print("bandeja: no encuentro " + prefs); break; }
-                try { Process.Start(new ProcessStartInfo(prefs) { UseShellExecute = true, WorkingDirectory = ExeDir }); }
+                var src = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "settings"));
+                var py = Path.Combine(src, ".venv", "Scripts", "pythonw.exe");
+                ProcessStartInfo info = null;
+                if (File.Exists(prefs)) info = new ProcessStartInfo(prefs) { UseShellExecute = true, WorkingDirectory = ExeDir };
+                else if (File.Exists(py) && File.Exists(Path.Combine(src, "run.py"))) info = new ProcessStartInfo(py, "run.py") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = src };
+                if (info == null) { GD.Print("bandeja: no encuentro " + prefs); break; }
+                try { Process.Start(info); }
                 catch (Exception e) { GD.Print("bandeja: no pude abrir Preferencias: " + e.Message); }
                 break;
             case "energy":
