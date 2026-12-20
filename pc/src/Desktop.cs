@@ -34,6 +34,8 @@ public sealed class Desktop
     public readonly List<Platform> Platforms = new();
     public readonly List<Platform> Bars = new();
     public bool GameRunning { get; private set; }
+    public static (int Mon, float From, float To)? FakeGame;
+    static readonly long Born = System.Environment.TickCount64;
     public Rect2I? GameMonitor { get; private set; }
     readonly uint _selfPid;
 
@@ -289,6 +291,16 @@ public sealed class Desktop
     {
         GameRunning = false;
         GameMonitor = null;
+        if (FakeGame is { } fk)
+        {
+            float t = (System.Environment.TickCount64 - Born) / 1000f;
+            if (t >= fk.From && t < fk.To && fk.Mon < Areas.Count)
+            {
+                GameRunning = true;
+                GameMonitor = Areas[fk.Mon].Monitor;
+            }
+            return;
+        }
         var fg = Win32.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == Self) return;
         if (ShellClasses.Contains(ClassOf(fg))) return;

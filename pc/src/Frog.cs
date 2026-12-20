@@ -82,7 +82,7 @@ public partial class Frog : Node2D
     float _cfgTimer = 1f;
     float _argMenu;
 
-    bool CanTouch => !_calm && !_hidden && !_desk.GameRunning && _napTimer <= 0f;
+    bool CanTouch => !_calm && !_hidden && _napTimer <= 0f;
     bool Grounded => _state is State.Idle or State.Crouch or State.Tongue or State.Sleep or State.Dance;
     Rect2I _win;
     bool _lowered, _dormant;
@@ -122,6 +122,12 @@ public partial class Frog : Node2D
             if (a.StartsWith("--skin=")) _argSkin = a[7..];
             ParseAnimArg(a);
             if (a == "--menu") _argMenu = 2.5f;
+            if (a.StartsWith("--fake-game="))
+            {
+                var g = a[12..].Split('@', '-');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (g.Length == 3 && int.TryParse(g[0], out var gm) && float.TryParse(g[1], System.Globalization.NumberStyles.Float, inv, out var ga) && float.TryParse(g[2], System.Globalization.NumberStyles.Float, inv, out var gb)) Desktop.FakeGame = (gm, ga, gb);
+            }
             if (a.StartsWith("--point="))
             {
                 var xy = a[8..].Split(',');
@@ -203,7 +209,7 @@ public partial class Frog : Node2D
         _desk.SyncMonitors();
         _desk.Refresh(MinTopGap);
         PollBrain(1f);
-        if (!_desk.GameRunning) UpdateVisibility(false);
+        UpdateVisibility(false);
     }
 
     public override void _Process(double delta)
@@ -244,7 +250,7 @@ public partial class Frog : Node2D
             _napTimer -= dt;
             if (_napTimer <= 0f) SendEvent("woke");
         }
-        bool asleep = _calm || game || _napTimer > 0f;
+        bool asleep = _calm || _napTimer > 0f;
         if (asleep && Grounded && _state != State.Sleep)
         {
             EndTongue();
@@ -271,7 +277,9 @@ public partial class Frog : Node2D
         UpdateRegion();
         QueueRedraw();
         int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
+        if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
+        if (Engine.GetProcessFrames() % 10 == 0) GD.Print($"FPS {Engine.GetFramesPerSecond()} max {Engine.MaxFps} st {_state} g {_desk.GameRunning} y {_pos.Y:0} t {Time.GetTicksMsec()}");
     }
 
     void PollHotkeys()
@@ -285,8 +293,8 @@ public partial class Frog : Node2D
 
     void UpdateVisibility(bool monitors)
     {
-        var bounds = Desktop.Union(_desk.Areas, null);
-        bool hide = bounds.Size.X <= 0 || _userHidden || _desk.GameRunning;
+        var bounds = Desktop.Union(_desk.Areas, _desk.GameRunning ? _desk.GameMonitor : null);
+        bool hide = bounds.Size.X <= 0 || _userHidden;
         if (!hide && (bounds != _desk.Bounds || monitors))
         {
             _desk.Bounds = bounds;

@@ -91,7 +91,7 @@ public sealed class Notch
         _time += dt;
         var mode = Config.GetString("notch", "principal").Trim().ToLowerInvariant();
         var mon = PickMonitor(desk.Areas, mode);
-        bool off = mode is "apagado" or "off" or "no" || hide || desk.FullscreenOn(mon);
+        bool off = mode is "apagado" or "off" or "no" || hide || desk.FullscreenOn(mon) || desk.GameRunning && desk.GameMonitor == mon;
         if (off)
         {
             if (_shown) Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
