@@ -263,6 +263,7 @@ class Toolbox:
         self.sleep = sleep
         self.notify: Notify | None = None
         self.timers: set[asyncio.Task] = set()
+        self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
         self.tools = {t.name: t for t in self.build()}
 
     def build(self) -> list[Tool]:
@@ -275,6 +276,7 @@ class Toolbox:
                 ("text",),
                 self.set_timer,
             ),
+            Tool("list_timers", "Lista los recordatorios y temporizadores pendientes.", {}, (), self.list_timers),
             Tool(
                 "volume",
                 "Volumen de la PC: subir, bajar, fijar %, silenciar o consultar.",
@@ -440,8 +442,19 @@ class Toolbox:
             raise ToolError("el tiempo debe ser entre 1 segundo y 7 días")
         task = asyncio.create_task(self.fire(seconds, what))
         self.timers.add(task)
+        self.pending[task] = (due, what)
         task.add_done_callback(self.timers.discard)
+        task.add_done_callback(lambda t: self.pending.pop(t, None))
         return f"listo: aviso a las {due:%H:%M} ({round(seconds / 60, 1)} min): {what}"
+
+    async def list_timers(self, a, ask) -> str:
+        now = self.now()
+        items = sorted((d, w) for t, (d, w) in self.pending.items() if not t.done())
+        if not items:
+            return "no tienes recordatorios pendientes"
+        def when(d: datetime) -> str:
+            return f"{d:%H:%M}" + ("" if d.date() == now.date() else " de mañana" if (d.date() - now.date()).days == 1 else f" del {d:%d/%m}")
+        return f"tienes {len(items)}: " + "; ".join(f"{when(d)}: {w}" for d, w in items)
 
     async def fire(self, seconds: float, what: str) -> None:
         await self.sleep(seconds)

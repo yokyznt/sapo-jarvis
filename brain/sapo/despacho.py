@@ -88,6 +88,8 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if h == "recordatorios.crear" and a.get("texto") and a.get("cuando"):
         c = cuando(a["cuando"])
         return ("set_timer", {"text": a["texto"], **c}) if c else None
+    if h == "recordatorios.listar":
+        return "list_timers", {}
     if h == "sistema.silencio":
         return "volume", {"action": "mute" if a.get("on", True) else "unmute"}
     if h == "sistema.brillo":

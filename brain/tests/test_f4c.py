@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 
 from sapo.brillo import BrilloError
@@ -210,3 +211,24 @@ def test_archivos_se_despachan():
     assert despachar("copia fotos a documentos", n)[0]["function"] == {"name": "file_copy", "arguments": {"source": "fotos", "dest": "documentos"}}
     assert despachar("mueve el reporte al escritorio", n)[0]["function"]["name"] == "file_move"
     assert despachar("renombra examen a examen final", n)[0]["function"] == {"name": "file_rename", "arguments": {"path": "examen", "new_name": "examen final"}}
+
+
+async def test_listar_recordatorios(pc):
+    gate = asyncio.Event()
+
+    async def lento(_s):
+        await gate.wait()
+
+    box = Toolbox(pc, now=lambda: NOW, sleep=lento, brightness=FakeBrillo())
+    assert (await box.run("list_timers", {})).text == "no tienes recordatorios pendientes"
+    await box.run("set_timer", {"minutes": 5, "text": "sacar la pizza"})
+    await box.run("set_timer", {"at": "07:30", "text": "junta"})
+    r = await box.run("list_timers", {})
+    assert r.text == "tienes 2: 08:05: sacar la pizza; 07:30 de mañana: junta"
+    gate.set()
+    await asyncio.sleep(0.05)
+    assert (await box.run("list_timers", {})).text == "no tienes recordatorios pendientes"
+
+
+def test_listar_recordatorios_se_despacha():
+    assert despachar("qué recordatorios tengo", {"list_timers"})[0]["function"] == {"name": "list_timers", "arguments": {}}

@@ -94,7 +94,6 @@ def test_mensajes_con_confirmacion_no_se_ejecutan(frase):
 @pytest.mark.parametrize(
     "frase",
     [
-        "qué recordatorios tengo",
         "dile a hermes que revise el correo",
         "acuérdate que mi clave de la bici es azul",
         "olvida lo de la bici",
@@ -126,7 +125,7 @@ def banco():
 
 
 def test_cobertura_del_banco_no_baja():
-    assert sum(despachar(t, NOMBRES) is not None for t in banco()) >= 114
+    assert sum(despachar(t, NOMBRES) is not None for t in banco()) >= 137
 
 
 def test_p95_por_orden_bajo_500_ms():
