@@ -633,10 +633,10 @@ function drawSkin(cv, s) {
   const eyeY = cy - ry * 0.52, dx = rx * 0.5;
   g.fillStyle = s.cheek;
   g.globalAlpha = 0.85;
-  [-1, 1].forEach(k => { g.beginPath(); g.ellipse(cx + k * rx * 0.74, cy + ry * 0.12, rx * 0.17, ry * 0.15, 0, 0, Math.PI * 2); g.fill(); });
+  [-1, 1].forEach(k => { g.beginPath(); g.ellipse(cx + k * rx * 0.74, cy + ry * 0.18, rx * 0.17, ry * 0.15, 0, 0, Math.PI * 2); g.fill(); });
   g.globalAlpha = 1;
   [-1, 1].forEach(k => {
-    const ex = cx + k * dx, ew = rx * 0.15, eh = ry * 0.34;
+    const ex = cx + k * dx, ew = rx * 0.19, eh = ry * 0.42;
     g.fillStyle = "#0a0a0a";
     g.beginPath();
     g.roundRect(ex - ew, eyeY - eh, ew * 2, eh * 2, ew);
@@ -646,12 +646,6 @@ function drawSkin(cv, s) {
     g.arc(ex - ew * 0.25, eyeY - eh * 0.42, ew * 0.38, 0, Math.PI * 2);
     g.fill();
   });
-  g.strokeStyle = s.mouth || "#6a1f33";
-  g.lineWidth = 2.5;
-  g.lineCap = "round";
-  g.beginPath();
-  g.arc(cx, cy + ry * 0.06, rx * 0.2, Math.PI * 0.15, Math.PI * 0.85);
-  g.stroke();
   g.fillStyle = s.accent || "#fff";
   if (s.accessory === "moon") {
     g.beginPath(); g.arc(cx + rx * 0.7, cy - ry * 0.95, 9, 0, Math.PI * 2); g.fill();
