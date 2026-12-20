@@ -280,7 +280,7 @@ public partial class Frog : Node2D
         QueueRedraw();
         if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         bool sleeping = _state == State.Sleep && !_speaking;
-        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
+        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 && !(_notch?.Busy ?? false))
             && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;
         _quietT = quiet ? _quietT + dt : 0f;
         int fps = _quietT <= 0.5f ? 60 : sleeping ? 20 : 30;
@@ -300,7 +300,7 @@ public partial class Frog : Node2D
     void UpdateVisibility(bool monitors)
     {
         var bounds = Desktop.Union(_desk.Areas, _desk.GameRunning ? _desk.GameMonitor : null);
-        bool hide = bounds.Size.X <= 0 || _userHidden;
+        bool hide = bounds.Size.X <= 0 || _userHidden || _docked;
         if (!hide && (bounds != _desk.Bounds || monitors))
         {
             _desk.Bounds = bounds;
@@ -388,6 +388,12 @@ public partial class Frog : Node2D
         {
             _pressedOnFrog = false;
             bool click = _time - _pressTime < 0.25f && c.DistanceTo(_pressPos) < 8f;
+            if (!click && TryDock(c))
+            {
+                if (_pinned) Unpin();
+                _prevLmb = lmb;
+                return;
+            }
             if (click && RegisterClick(c))
             {
                 _state = _pinned ? State.Idle : State.Air;
