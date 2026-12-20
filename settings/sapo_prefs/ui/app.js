@@ -631,10 +631,6 @@ function drawSkin(cv, s) {
   g.fill();
   g.stroke();
   const eyeY = cy - ry * 0.52, dx = rx * 0.5;
-  g.fillStyle = s.cheek;
-  g.globalAlpha = 0.85;
-  [-1, 1].forEach(k => { g.beginPath(); g.ellipse(cx + k * rx * 0.74, cy + ry * 0.18, rx * 0.17, ry * 0.15, 0, 0, Math.PI * 2); g.fill(); });
-  g.globalAlpha = 1;
   [-1, 1].forEach(k => {
     const ex = cx + k * dx, ew = rx * 0.19, eh = ry * 0.42;
     g.fillStyle = "#0a0a0a";

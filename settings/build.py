@@ -39,11 +39,6 @@ def frog(size: int = 1024) -> Image.Image:
         d.rounded_rectangle([(cx - 19.5) * s, 62.5 * s, (cx + 19.5) * s, 119.5 * s], radius=19.5 * s, fill=(26, 20, 18, 255))
         d.ellipse([(cx - 2) * s, 70.5 * s, (cx + 13) * s, 85.5 * s], fill=(255, 255, 255, 255))
         d.ellipse([(cx - 5.5) * s, 85.5 * s, (cx + 0.5) * s, 91.5 * s], fill=(255, 255, 255, 205))
-    cheeks = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(cheeks)
-    cd.ellipse([40 * s, 130 * s, 80 * s, 152 * s], fill=(247, 163, 160, 220))
-    cd.ellipse([176 * s, 130 * s, 216 * s, 152 * s], fill=(247, 163, 160, 220))
-    img.alpha_composite(cheeks.filter(ImageFilter.GaussianBlur(2 * s)))
     return img
 
 
