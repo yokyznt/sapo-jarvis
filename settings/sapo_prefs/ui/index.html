@@ -147,6 +147,14 @@
         <div class="keyline"><button class="btn primary" id="macro-save">Guardar comando</button><button class="btn" id="macro-cancel" hidden>Cancelar</button></div>
       </div>
     </div>
+    <div class="group">
+      <h2>Reglas por app</h2>
+      <p class="hint">Qué hace el sapo mientras una app está en primer plano. Callado: no habla salvo para contestarte. Sin comentarios: no opina de lo que ve. Ocultar: se esconde.</p>
+      <ul class="devices" id="apps"></ul>
+      <div class="editor">
+        <div class="keyline"><input type="text" class="field" id="app-proc" maxlength="80" placeholder="obs64.exe" spellcheck="false" aria-label="Proceso de la app"><select id="app-act" aria-label="Acción"><option value="callado">Callado</option><option value="sin_comentarios">Sin comentarios</option><option value="ocultar">Ocultar</option></select><button class="btn primary" id="app-add">Agregar</button></div>
+      </div>
+    </div>
   </section>
 
   <section id="tab-clips" class="tab" role="tabpanel" hidden>

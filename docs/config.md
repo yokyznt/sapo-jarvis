@@ -56,7 +56,13 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "audio": true
   },
   "startup": { "autostart": false, "command": "" },
-  "phone": { "enabled": false, "name": "" }
+  "phone": { "enabled": false, "name": "" },
+  "macros": [
+    { "frase": "modo trabajo", "pasos": ["abre spotify", "pon el volumen al 30"] }
+  ],
+  "apps": [
+    { "proceso": "obs64.exe", "accion": "callado" }
+  ]
 }
 ```
 
@@ -83,6 +89,18 @@ Preferencias aplica `store.migrate` al cargar (y reescribe el archivo al abrir s
 - `pc.notch` (default `"principal"`): dónde va la isla del sapo: `principal` = monitor principal, `arriba` = monitor de arriba, `apagado` = sin isla.
 
 `brain.personality: "como_yo"` (también se acepta `brain.persona: "como_yo"`): el sapo habla como escribe el usuario usando el `describe` que mandó el celular (`phone_style.json`). Sin estilo guardado habla neutral.
+
+## Comandos propios (`macros`) y reglas por app (`apps`)
+
+Las dos son listas en la raíz del archivo (no secciones con claves). Las escribe Preferencias (pestaña Comandos) y el cerebro las relee en caliente junto con el resto del archivo. Entradas inválidas se ignoran sin tirar el resto.
+
+- `macros`: lista de `{"frase": "...", "pasos": ["orden", ...]}`. Máx. 20 macros; frase de 3 a 60 caracteres; de 1 a 8 pasos (texto de orden, máx. 200 caracteres, los pasos vacíos se descartan). No puede haber frases repetidas: se comparan normalizadas (minúsculas, sin acentos ni signos, espacios colapsados). Preferencias rechaza la lista completa si algo falla; el cerebro se queda con las entradas válidas.
+- Ejecución: cuando una orden directa (`chat`, es decir, tecleada, de voz con palabra clave o de `ptt`) coincide normalizada con la frase de una macro, el cerebro corre cada paso en orden por el mismo camino que una orden normal (`on_chat`: confirmaciones, herramientas, respuesta). También acepta la frase precedida por «sapo» u «oye sapo». Los pasos no vuelven a expandir macros (sin recursión). Lo que se oye en ambiente (`heard`) nunca dispara macros.
+- `apps`: lista de `{"proceso": "obs64.exe", "accion": "callado | sin_comentarios | ocultar"}`. `proceso` es el nombre del ejecutable (sin ruta, minúsculas; se acepta sin `.exe`); una sola regla por proceso, máx. 50.
+  - `callado`: con esa app en primer plano el sapo no habla por su cuenta (comentarios, eventos, charla ambiente, avisos de Hermes —que se guardan y se dicen al salir de la app—); sigue contestando a las órdenes que le das.
+  - `sin_comentarios`: no comenta lo que ve de esa app (atención/visión); lo demás sigue igual.
+  - `ocultar`: lo lee el sapo (Godot) en una versión posterior: se esconde mientras esa app está en primer plano. El cerebro no hace nada con esta acción.
+  - Las reglas usan el primer plano que observa la atención, así que con `brain.attention: false` no se aplican.
 
 ## Enlace con el celular (etapa 9)
 

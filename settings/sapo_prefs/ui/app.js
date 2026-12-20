@@ -111,6 +111,7 @@ function render() {
   renderStartup();
   renderPhone();
   renderMacros();
+  renderApps();
 }
 
 let voiceBusy = false;
@@ -241,6 +242,45 @@ async function saveMacro() {
   const next = S.config.macros.slice();
   if (macroEdit >= 0) next[macroEdit] = entry; else next.push(entry);
   if (await putList("macros", next)) { macroForm(-1); renderMacros(); }
+}
+
+const APP_LABEL = { callado: "Callado", sin_comentarios: "Sin comentarios", ocultar: "Ocultar" };
+
+function renderApps() {
+  const list = $("#apps");
+  const items = S.config.apps;
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Sin reglas por app.";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...items.map((a, i) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = a.proceso;
+    const what = document.createElement("span");
+    what.className = "steps";
+    what.textContent = APP_LABEL[a.accion] || a.accion;
+    info.append(name, what);
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "Quitar";
+    del.setAttribute("aria-label", "Quitar " + a.proceso);
+    del.onclick = async () => { if (await putList("apps", items.filter((_, j) => j !== i))) renderApps(); };
+    li.append(info, del);
+    return li;
+  }));
+}
+
+async function addApp() {
+  const proceso = $("#app-proc").value.trim();
+  if (!proceso) return;
+  const next = S.config.apps.filter(a => a.proceso !== proceso.toLowerCase());
+  next.push({ proceso, accion: $("#app-act").value });
+  if (await putList("apps", next)) { $("#app-proc").value = ""; renderApps(); }
 }
 
 function renderPhone() {
@@ -529,6 +569,8 @@ function bind() {
 
   $("#macro-save").onclick = saveMacro;
   $("#macro-cancel").onclick = () => macroForm(-1);
+  $("#app-add").onclick = addApp;
+  $("#app-proc").onkeydown = e => { if (e.key === "Enter") addApp(); };
 
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
   $("#pair-new").onclick = async () => {

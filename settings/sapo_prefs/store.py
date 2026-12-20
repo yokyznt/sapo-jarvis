@@ -346,7 +346,33 @@ def _macros(v):
     return out
 
 
-LISTS = {"macros": _macros}
+MAX_APPS = 50
+APP_ACTIONS = ("callado", "sin_comentarios", "ocultar")
+
+
+def _apps(v):
+    if not isinstance(v, list):
+        raise ValueError("debe ser lista")
+    if len(v) > MAX_APPS:
+        raise ValueError(f"máximo {MAX_APPS} apps")
+    out, seen = [], set()
+    for item in v:
+        if not isinstance(item, dict):
+            raise ValueError("regla inválida")
+        process = _text(80)(item.get("proceso", "")).lower()
+        if not process or any(c in process for c in '\\/:*?"<>|'):
+            raise ValueError("el proceso va como obs64.exe, sin rutas")
+        if process in seen:
+            raise ValueError(f"{process} está repetido")
+        seen.add(process)
+        action = item.get("accion")
+        if action not in APP_ACTIONS:
+            raise ValueError(f"la acción debe ser: {', '.join(APP_ACTIONS)}")
+        out.append({"proceso": process, "accion": action})
+    return out
+
+
+LISTS = {"macros": _macros, "apps": _apps}
 
 
 def lenient_list(name: str, raw):

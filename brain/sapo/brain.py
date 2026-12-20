@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from .attention import Attention, Foreground
+from .attention import Attention, Foreground, stem
 from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
 from .facts import arithmetic, asks_fact, verified
@@ -251,7 +251,7 @@ class Brain:
         key = "hermes_done_pending" if any(f for _, f in batch) else "hermes_done"
         line = self.persona.strings[key].replace("{proyecto}", names)
         line = " ".join(line.replace(" ,", ",").replace(" .", ".").split())
-        if self.quiet_cause() == "call":
+        if self.quiet_cause() == "call" or self.callado():
             self.hermes_pending = (self.hermes_pending + [line])[-3:]
             return
         await self.say_hermes(line)
@@ -299,8 +299,22 @@ class Brain:
         task.cancel()
         return True
 
+    def app_action(self) -> str | None:
+        rules = getattr(self.config, "apps", ())
+        att = self.attention
+        if not rules or att is None or att.current is None or not self.config.brain.attention:
+            return None
+        process = att.current.process.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for rule in rules:
+            if rule.process in (process, stem(process)):
+                return rule.action
+        return None
+
+    def callado(self) -> bool:
+        return self.app_action() == "callado"
+
     def quiet(self) -> bool:
-        return self.game or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
+        return self.game or self.callado() or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
 
     def quiet_cause(self) -> str | None:
         if self.game:
@@ -328,7 +342,7 @@ class Brain:
 
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
-        if cause != "call" and self.hermes_pending:
+        if cause != "call" and not self.callado() and self.hermes_pending:
             pending, self.hermes_pending = self.hermes_pending, []
             for line in pending:
                 await self.say_hermes(line)
@@ -957,7 +971,7 @@ class Brain:
     async def attend(self) -> bool:
         att = self.attention
         conf = self.config.brain
-        if att is None or not conf.attention or self.lock.locked():
+        if att is None or not conf.attention or self.lock.locked() or self.app_action() == "sin_comentarios":
             return False
         fg = att.pending()
         if fg is None or not self.spontaneous_ok():
