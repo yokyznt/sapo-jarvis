@@ -16,6 +16,8 @@ from .llm import LLM
 from .memory import Memory
 from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
+from .agent import Agent, es_alto
+from .contexto import Ctx
 from .despacho import despachar
 from .intents import control, library_question, music, platform
 from .listen import listen_state
@@ -52,7 +54,7 @@ class Spoken:
 SILENT_TOOLS = {"play_music", "media"}
 ACTION_TOOLS = {
     "play_music", "media", "open_app", "open_url", "web_search", "open_folder", "create_note", "clipboard_write",
-    "window", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "control_pc",
+    "window", "move_window", "undo", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "control_pc",
 }
 
 class Brain:
@@ -71,7 +73,7 @@ class Brain:
         max_delay: float = 360.0,
         tools: Toolbox | None = None,
         confirm_timeout: float = 30.0,
-        max_calls: int = 4,
+        max_calls: int = 12,
         config: LiveConfig | None = None,
         attention: Attention | None = None,
         capture: Capture | None = None,
@@ -113,6 +115,8 @@ class Brain:
         self.tools = tools
         self.confirm_timeout = confirm_timeout
         self.max_calls = max_calls
+        self.ctx = Ctx()
+        self.agent = Agent(self.run_call, self.announce, lambda: self.clock(), max_pasos=max_calls)
         self.pending: dict[str, asyncio.Future] = {}
         self.config = config or static_config()
         self.attention = attention
@@ -477,7 +481,7 @@ class Brain:
         names = getattr(self.tools, "tools", None)
         if not self.config.brain.router or names is None:
             return None
-        return despachar(text, names)
+        return despachar(text, names, self.ctx)
 
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
@@ -506,6 +510,7 @@ class Brain:
 
     async def act(self, text: str) -> Done:
         assert self.tools is not None
+        self.agent.motivo = None
         song = music(text)
         knob = control(text)
         fast = None if song is not None or knob is not None else self.fast(text)
@@ -530,16 +535,19 @@ class Brain:
                         args = {}
                 args["where"] = said
                 fn["arguments"] = args
-        done: Done = []
-        for call in calls[: self.max_calls]:
-            fn = call["function"]
-            log.info("herramienta %s(%s)", fn["name"], fn.get("arguments"))
-            result = await self.tools.run(fn["name"], fn.get("arguments") or {}, game=self.game, ask=self.ask)
-            log.info("resultado %s: %s", fn["name"], result.text)
-            done.append((call, result))
-            if result.blocked:
-                break
-        return done
+        return await self.agent.correr(calls)
+
+    async def run_call(self, call: dict[str, Any]) -> Result:
+        assert self.tools is not None
+        fn = call["function"]
+        log.info("herramienta %s(%s)", fn["name"], fn.get("arguments"))
+        result = await self.tools.run(fn["name"], fn.get("arguments") or {}, game=self.game, ask=self.ask)
+        log.info("resultado %s: %s", fn["name"], result.text)
+        self.ctx.tras(fn["name"], fn.get("arguments"), result.ok)
+        return result
+
+    async def announce(self, line: str) -> None:
+        await self.send(say(line, "happy"))
 
     async def attempt(self, text: str) -> Done:
         try:
@@ -549,6 +557,9 @@ class Brain:
             return []
 
     def verdict(self, done: Done) -> Reply | None:
+        stop = {"cancelado": "Va, me detengo.", "pasos": "Hasta aquí llegué, ya fueron demasiados pasos.", "tiempo": "Ya me tardé demasiado, lo dejo ahí."}.get(self.agent.motivo or "")
+        if stop is not None:
+            return Reply(stop, "happy" if self.agent.motivo == "cancelado" else "annoyed")
         if any(r.blocked for _, r in done):
             return self.canned("game_block")
         if done and not any(r.ok for _, r in done):
@@ -874,6 +885,9 @@ class Brain:
             self.answer(bool(answer))
             if answer is not None:
                 return
+        if self.agent.corriendo and es_alto(text):
+            self.agent.cancelar()
+            return
         self.last_heard_chat = self.clock()
         macro = self.macro_for(text) if macros else None
         if macro is not None:
@@ -1003,6 +1017,8 @@ class Brain:
                 continue
             try:
                 fg = await asyncio.to_thread(read)
+                if fg is not None:
+                    self.ctx.foco(fg.title, fg.process)
                 self.attention.observe(fg, self.config.brain.blacklist, idle())
                 self.changed()
                 await self.sync_quiet()
