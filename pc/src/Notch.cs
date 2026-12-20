@@ -64,13 +64,36 @@ public sealed class Notch
         get
         {
             if (!_shown) return 0;
-            if (_open != _openTarget || _size != _target || _alpha < 1f || _in.Dragging) return 60;
+            if (Moving || _alpha < 1f || _in.Dragging) return _hz;
             if (_open <= 0f) return 0;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
-            return 30;
+            return _kind is NotchKind.Say or NotchKind.Hermes ? 30 : _hz;
         }
     }
     int _paintKey;
+    float _openV, _pre, _preV, _preGoal;
+    Vector2 _sizeV;
+    int _hz = 60;
+
+    bool Moving => _open != _openTarget || _openV != 0f || _size != _target || _sizeV != Vector2.Zero || _pre != _preGoal || _preV != 0f;
+
+    static void Spring(ref float x, ref float v, float goal, float hz, float zeta, float dt)
+    {
+        float w = Mathf.Tau * hz;
+        int n = Mathf.Clamp(Mathf.CeilToInt(dt / 0.004f), 1, 12);
+        float h = dt / n;
+        for (int i = 0; i < n; i++)
+        {
+            v += (-w * w * (x - goal) - 2f * zeta * w * v) * h;
+            x += v * h;
+        }
+        float s = Mathf.Max(1f, Mathf.Abs(goal));
+        if (Mathf.Abs(x - goal) < 0.002f * s && Mathf.Abs(v) < 0.02f * s)
+        {
+            x = goal;
+            v = 0f;
+        }
+    }
     readonly StyleBoxFlat _mini = new() { AntiAliasing = true };
     ImageTexture _dots;
 
@@ -136,6 +159,7 @@ public sealed class Notch
 
     public void Update(float dt, NotchInput input, Desktop desk, bool hide, bool lowered)
     {
+        dt = Mathf.Min(dt, 0.1f);
         _time += dt;
         var mode = Config.GetString("notch", "principal").Trim().ToLowerInvariant();
         _enabled = mode is not ("apagado" or "off" or "no");
@@ -146,7 +170,8 @@ public sealed class Notch
             if (_shown) Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
             _shown = false;
             _low = -1;
-            _open = 0f;
+            _open = _openV = _pre = _preV = 0f;
+            _sizeV = Vector2.Zero;
             _prevLmb = Win32.KeyDown(0x01);
             return;
         }
@@ -171,6 +196,7 @@ public sealed class Notch
         {
             _topT = 0.5f;
             KeepOnTop(low != 0);
+            _hz = Mathf.Clamp(Mathf.RoundToInt(DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen(_w.GetWindowId()))), 60, 120);
         }
         Win32.GetCursorPos(out var cp);
         var cur = new Vector2(cp.X, cp.Y);
@@ -181,25 +207,27 @@ public sealed class Notch
         _in = input;
         if (input.Kind != _kind)
         {
-            _alpha = Mathf.Max(0f, _alpha - dt * 10f);
+            _alpha = Mathf.Max(0f, _alpha - dt * 14f);
             if (_alpha <= 0f)
             {
                 _kind = input.Kind;
                 _since = 0f;
             }
         }
-        else _alpha = Mathf.Min(1f, _alpha + dt * 6f);
+        else _alpha = Mathf.Min(1f, _alpha + dt * 5f);
         _since += dt;
         var txt = (input.Text ?? "").Replace('\n', ' ').Trim();
         if (txt != _text) _text = txt;
         _openTarget = _kind != NotchKind.Idle || _hover || Peek ? 1f : 0f;
         if (_openTarget > 0f) SysStats.Want();
         _target = Layout();
-        float k = 1f - Mathf.Exp(-dt * 14f);
-        _open = Mathf.MoveToward(Mathf.Lerp(_open, _openTarget, k), _openTarget, dt * 0.6f);
-        if (Mathf.Abs(_open - _openTarget) < 0.004f) _open = _openTarget;
-        _size = _size.Lerp(_target, k);
-        if (_size.DistanceTo(_target) < 0.4f) _size = _target;
+        bool opening = _openTarget > _open;
+        Spring(ref _open, ref _openV, _openTarget, opening ? 3.4f : 4.2f, opening ? 0.68f : 1f, dt);
+        _open = Mathf.Clamp(_open, 0f, 1.06f);
+        Spring(ref _size.X, ref _sizeV.X, _target.X, 3.8f, 0.7f, dt);
+        Spring(ref _size.Y, ref _sizeV.Y, _target.Y, 3.2f, 0.78f, dt);
+        _size = _size.Clamp(BarSize, new Vector2(W - 4f, H - 4f));
+        Spring(ref _pre, ref _preV, _preGoal, 5f, 0.55f, dt);
         UpdateRects();
         PollClick(cur, local, lmb);
         FitRegion();
@@ -218,6 +246,7 @@ public sealed class Notch
         else zone = local.Y >= 0f && Shape(1f).Grow(14f).HasPoint(local);
         if (dragging) zone = false;
         if (zone && lmb && !_hover && !_pressFrog) zone = false;
+        _preGoal = zone && _openTarget <= 0f ? 1f : 0f;
         if (zone)
         {
             _leaveT = 0f;
@@ -270,7 +299,11 @@ public sealed class Notch
         if (line.Length > 0) _lines.Add(line);
     }
 
-    static Rect2 BarRect() => new(new Vector2((W - BarSize.X) * 0.5f, BarY), BarSize);
+    Rect2 BarRect()
+    {
+        var s = BarSize + new Vector2(30f, 2f) * _pre;
+        return new Rect2(new Vector2((W - s.X) * 0.5f, BarY - _pre * 1.5f), s);
+    }
 
     Rect2 Open(Vector2 size) => new(new Vector2((W - size.X) * 0.5f, 0f), size);
 
@@ -335,7 +368,7 @@ public sealed class Notch
     void KeepOnTop(bool lowered)
     {
         if (lowered) return;
-        var p = Shape(Ease(_open)).GetCenter();
+        var p = Shape(Mathf.Clamp(_open, 0f, 1f)).GetCenter();
         var hit = Win32.WindowFromPoint(new Win32.POINT { X = _origin.X + (int)p.X, Y = _origin.Y + (int)p.Y });
         if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
@@ -344,9 +377,10 @@ public sealed class Notch
     void Paint()
     {
         if (!_shown) return;
-        float e = Ease(_open);
+        float e = _open;
         var r = Shape(e);
-        float topR = Mathf.Lerp(3f, 0f, e), botR = Mathf.Lerp(3f, 14f, e);
+        float ec = Mathf.Clamp(e, 0f, 1f);
+        float topR = Mathf.Lerp(3f, 0f, ec), botR = Mathf.Lerp(3f, 14f, ec);
         var bar = _in.Docked ? new Color(_in.Body, 0.97f) : BarFill;
         if (_in.Dragging && _open < 0.5f) bar = bar.Lerp(Red, 0.5f + 0.5f * Mathf.Sin(_time * 6f));
         _box.BgColor = bar.Lerp(new Color(0f, 0f, 0f, 0.97f), Mathf.Clamp(e * 1.6f, 0f, 1f));
@@ -363,10 +397,11 @@ public sealed class Notch
         float body = Mathf.Max(0f, inner.End.Y - 8f);
         _c.DrawTextureRect(_dots, new Rect2(inner.Position.X, 2f, inner.Size.X, body), true, dot);
         _c.DrawTextureRect(_dots, new Rect2(inner.Position.X + 6f, 2f + body, Mathf.Max(0f, inner.Size.X - 12f), Mathf.Max(0f, inner.End.Y - 2f - body)), true, dot);
-        float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 50f, 0f, 1f);
+        float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 90f, 0f, 1f);
         if (a <= 0.01f) return;
         var o = Open(_size);
         var c = new Vector2(_slot.GetCenter().X, Row * 0.5f);
+        _c.DrawSetTransform(new Vector2(0f, (1f - Ease(_alpha)) * 6f));
         switch (_kind)
         {
             case NotchKind.Idle: PaintInfo(o, a); break;
@@ -376,6 +411,7 @@ public sealed class Notch
             case NotchKind.Dock: PaintDock(o, c, a); break;
             default: PaintText(o, c, a); break;
         }
+        _c.DrawSetTransform(Vector2.Zero);
     }
 
     void Label(Vector2 at, string s, Color c, int size = 9) => _c.DrawString(_label, at, s, HorizontalAlignment.Left, -1, size, c);
