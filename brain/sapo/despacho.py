@@ -49,6 +49,15 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "open_folder", {"name": a["ruta"]}
     if h == "archivos.borrar" and a.get("ruta"):
         return "delete_file", {"path": a["ruta"]}
+    if h == "archivos.buscar" and a.get("consulta"):
+        out = {"query": a["consulta"]}
+        if a.get("carpeta"):
+            out["folder"] = a["carpeta"]
+        return "file_search", out
+    if h in ("archivos.copiar", "archivos.mover") and a.get("origen") and a.get("destino"):
+        return ("file_copy" if h == "archivos.copiar" else "file_move"), {"source": a["origen"], "dest": a["destino"]}
+    if h == "archivos.renombrar" and a.get("ruta") and a.get("nuevo"):
+        return "file_rename", {"path": a["ruta"], "new_name": a["nuevo"]}
     if h == "calcular" and a.get("expresion"):
         return "calcular", {"expresion": a["expresion"]}
     if h == "clima.consultar":

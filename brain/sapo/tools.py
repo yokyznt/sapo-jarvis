@@ -14,6 +14,7 @@ import httpx
 from .clips import ClipResult, Clipper
 from .facts import calculate
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
+from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
 
@@ -242,7 +243,9 @@ class Toolbox:
         spotify: Any = None,
         brightness: Any = None,
         obs: Callable[[], Any] | None = None,
+        extra_roots: list[Path] | None = None,
     ):
+        self.archivos = Archivos(pc.folder, FOLDERS, extra_roots)
         self.obs = obs or connect_obs
         self.brightness = brightness if brightness is not None else Brillo()
         self.look = look
@@ -347,6 +350,37 @@ class Toolbox:
                 (),
                 self.clip,
             ),
+            Tool(
+                "file_search",
+                "Busca archivos o carpetas por nombre en Escritorio, Documentos, Descargas, Imágenes, Videos y D:.",
+                {"query": text("qué buscar"), "folder": text("carpeta donde buscar, si la dijo (descargas, documentos...)")},
+                ("query",),
+                self.file_search,
+            ),
+            Tool(
+                "file_copy",
+                "Copia un archivo o carpeta a otra carpeta. source: nombre o ruta; dest: carpeta.",
+                {"source": text("archivo o carpeta a copiar"), "dest": text("carpeta destino")},
+                ("source", "dest"),
+                self.file_copy,
+            ),
+            Tool(
+                "file_move",
+                "Mueve un archivo o carpeta a otra carpeta (pide confirmación).",
+                {"source": text("archivo o carpeta a mover"), "dest": text("carpeta destino")},
+                ("source", "dest"),
+                self.file_move,
+                confirms=True,
+            ),
+            Tool(
+                "file_rename",
+                "Cambia el nombre de un archivo o carpeta (pide confirmación).",
+                {"path": text("archivo o carpeta"), "new_name": text("nombre nuevo")},
+                ("path", "new_name"),
+                self.file_rename,
+                confirms=True,
+            ),
+            Tool("file_undo", "Deshace lo último que se movió o renombró.", {}, (), self.file_undo),
             Tool("delete_file", "Manda un archivo o carpeta a la papelera (pide confirmación).", {"path": text("ruta o nombre del archivo")}, ("path",), self.delete_file, confirms=True),
         ]
 
@@ -831,6 +865,54 @@ class Toolbox:
             return "cancelado: el usuario no confirmó"
         await self.call(self.pc.trash, path)
         return f"ok: {path} está en la papelera"
+
+    def short(self, p: Path) -> str:
+        return f"{p.parent.name}/{p.name}" if p.parent.name else str(p)
+
+    async def file_search(self, a, ask) -> str:
+        q = str(a.get("query") or "").strip()
+        if not q:
+            raise ToolError("falta query")
+        try:
+            hits = await self.call(self.archivos.buscar, q, str(a.get("folder") or ""))
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        if not hits:
+            return f"no encontré nada que se llame «{q}»"
+        return f"encontré {len(hits)}: " + "; ".join(str(p) for p in hits)
+
+    async def file_copy(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.copiar, str(a.get("source") or ""), str(a.get("dest") or ""))
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: copié {src.name} a {dst.parent}"
+
+    async def file_move(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.plan_mover, str(a.get("source") or ""), str(a.get("dest") or ""))
+            if not await self.confirmed(ask, f"¿Muevo «{src.name[:50]}» a {dst.parent.name}?"):
+                return "cancelado: el usuario no confirmó"
+            await self.call(self.archivos.mover, src, dst)
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: moví {src.name} a {dst.parent}"
+
+    async def file_rename(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.plan_renombrar, str(a.get("path") or ""), str(a.get("new_name") or ""))
+            if not await self.confirmed(ask, f"¿Le cambio el nombre a «{src.name[:40]}» por «{dst.name[:40]}»?"):
+                return "cancelado: el usuario no confirmó"
+            await self.call(self.archivos.renombrar, src, dst)
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: ahora se llama {dst.name}"
+
+    async def file_undo(self, a, ask) -> str:
+        try:
+            return "ok: " + await self.call(self.archivos.deshacer)
+        except ArchivoError as e:
+            raise ToolError(str(e))
 
     async def take_clip(self, seconds: float | None = None) -> ClipResult:
         if self.clipper is None:
