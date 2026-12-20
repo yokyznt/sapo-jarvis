@@ -306,6 +306,17 @@ async def test_brain_runs_tool_and_answers(make_brain, outbox, box, memory):
     assert memory.recent_messages(2) == [("user", "qué hora es"), ("sapo", "Son las 8, madrugador.")]
 
 
+async def test_brain_router_skips_tool_pick(make_brain, outbox, box, pc):
+    llm = ToolLLM([answer("Son las 8, madrugador.")])
+    brain = make_brain(llm, tools=box, router=True)
+    await brain.handle({"type": "chat", "text": "qué hora es"})
+    assert llm.tool_calls == []
+    assert llm.calls[0][-2] == {"role": "tool", "tool_name": "get_time", "content": "domingo 25 de octubre de 2026, 08:00"}
+    await brain.handle({"type": "chat", "text": "bloquea la compu"})
+    assert llm.tool_calls == []
+    assert brain.route("cómo estás") == "chat"
+
+
 async def test_brain_plain_chat_without_tools(make_brain, outbox, box):
     llm = ToolLLM([answer("Nomás aquí, croando.")])
     brain = make_brain(llm, tools=box)

@@ -7,7 +7,7 @@ BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander"
 
 DEFAULTS = {
     "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "pin": None, "sounds": True, "volume": 0.6},
-    "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
+    "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
@@ -171,6 +171,7 @@ SCHEMA = {
         "provider": _choice("gemini", "ollama"),
         "personality": _choice("sarcastico", "tierno", "tranquilo", "como_yo"),
         "chatty": _bool,
+        "router": _bool,
         "ambient": _bool,
         "comment_minutes": _number(1, 240, integer=True),
         "attention": _bool,

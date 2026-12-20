@@ -16,6 +16,7 @@ from .llm import LLM
 from .memory import Memory
 from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
+from .despacho import despachar
 from .intents import control, library_question, music, platform
 from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
@@ -454,6 +455,12 @@ class Brain:
                 return self.persona.strings["saved"].replace("{dato}", fact)
         return ""
 
+    def fast(self, text: str) -> list[dict[str, Any]] | None:
+        names = getattr(self.tools, "tools", None)
+        if not self.config.brain.router or names is None:
+            return None
+        return despachar(text, names)
+
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
             return "chat"
@@ -461,6 +468,8 @@ class Brain:
             return "clip"
         if arithmetic(text) is not None:
             return "calc"
+        if self.tools is not None and self.fast(text) is not None:
+            return "tools"
         if self.tools is not None and wants_tools(text, self.persona.strings["tool_words"]):
             return "tools"
         return "chat"
@@ -481,7 +490,10 @@ class Brain:
         assert self.tools is not None
         song = music(text)
         knob = control(text)
-        if song is not None:
+        fast = None if song is not None or knob is not None else self.fast(text)
+        if fast is not None:
+            calls = fast
+        elif song is not None:
             calls = [{"function": {"name": "play_music", "arguments": song}}]
         elif knob is not None:
             calls = [{"function": {"name": "media", "arguments": {"action": knob}}}]

@@ -82,7 +82,7 @@ def outbox():
 
 @pytest.fixture
 def make_brain(memory, persona, outbox, clock):
-    def factory(llm, chatty=True, **kw):
+    def factory(llm, chatty=True, router=False, **kw):
         async def send(msg):
             outbox.append(msg)
 
@@ -90,7 +90,7 @@ def make_brain(memory, persona, outbox, clock):
         kw.setdefault("auto_limiter", RateLimiter(per_key=60, max_hits=12, window=3600, clock=clock))
         kw.setdefault("clock", clock)
         brain = Brain(llm, memory, persona, send, rng=random.Random(1), **kw)
-        brain.config.brain = dataclasses.replace(brain.config.brain, chatty=chatty)
+        brain.config.brain = dataclasses.replace(brain.config.brain, chatty=chatty, router=router)
         return brain
 
     return factory
