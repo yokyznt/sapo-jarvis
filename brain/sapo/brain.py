@@ -18,6 +18,7 @@ from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
 from .despacho import despachar
 from .intents import control, library_question, music, platform
+from .listen import listen_state
 from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
@@ -176,8 +177,11 @@ class Brain:
         except OSError as e:
             log.info("no pude guardar el oído: %r", e)
 
+    def hears_ambient(self) -> bool:
+        return listen_state(self.config, datetime.now()) == "siempre"
+
     async def on_heard(self, text: str) -> None:
-        if not self.listening_all():
+        if not self.listening_all() or not self.hears_ambient():
             return
         text = " ".join(text.split())
         laugh = laughing(text)

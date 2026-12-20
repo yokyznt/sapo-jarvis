@@ -7,6 +7,8 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from .listen import DEFAULT_PTT, MODES, norm_quiet, valid_ptt
+
 PROMPTS = Path(__file__).parent / "prompts"
 PERSONALITIES = ("sarcastico", "tierno", "tranquilo", "como_yo")
 DEFAULT_BLACKLIST = (
@@ -189,6 +191,9 @@ class VoiceConfig:
     wake_engine: str = "texto"
     wake_model: str = "tools/wake/salida/oye_sapo.onnx"
     wake_threshold: float = 0.9
+    listen: str = "siempre"
+    quiet_hours: str = ""
+    ptt_key: str = "F9"
 
     @classmethod
     def parse(cls, raw: Any) -> "VoiceConfig":
@@ -212,6 +217,11 @@ class VoiceConfig:
         wake_engine = raw.get("wake_engine")
         if isinstance(wake_engine, str) and wake_engine.strip().lower() in ("texto", "oww"):
             values["wake_engine"] = wake_engine.strip().lower()
+        listen = raw.get("listen")
+        if isinstance(listen, str) and listen.strip().lower() in MODES:
+            values["listen"] = listen.strip().lower()
+        values["quiet_hours"] = norm_quiet(raw.get("quiet_hours"))
+        values["ptt_key"] = valid_ptt(raw.get("ptt_key", DEFAULT_PTT))
         names = {n.lower(): n for n in GEMINI_VOICES}
         for key in ("gemini_voice", "voice"):
             v = raw.get(key)

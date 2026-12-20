@@ -62,7 +62,8 @@
     <h1>Oído</h1>
     <div class="group">
       <h2>Escucha</h2>
-      <div class="row"><div class="lbl"><h3>Modo</h3><p id="listen-hint" class="hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="apagado">Apagado</button></div></div>
+      <div class="row"><div class="lbl"><h3>Modo</h3><p id="listen-hint" class="hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="ptt">Mantener tecla</button><button data-v="apagado">Apagado</button></div></div>
+      <div class="row" id="ptt-row" hidden><div class="lbl"><h3>Tecla para hablar</h3><p class="hint">Mantén una tecla para hablar. Una sola: F9, una letra o Alt derecho.</p></div><input type="text" data-bind="voice.ptt_key" maxlength="30" class="field" placeholder="F9" spellcheck="false" aria-label="Tecla para hablar"></div>
       <p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
       <div class="row"><div class="lbl"><h3>Palabra clave</h3><p class="hint">Varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="field" placeholder="oye sapo" spellcheck="false" aria-label="Palabra clave"></div>
       <div class="row"><div class="lbl"><h3>Detector</h3><p id="engine-hint" class="hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>

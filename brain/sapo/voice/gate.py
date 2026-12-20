@@ -1,0 +1,98 @@
+import logging
+import time
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any
+
+import numpy as np
+
+from ..listen import listen_state
+
+log = logging.getLogger("sapo.gate")
+
+
+def listening(on: bool) -> dict[str, Any]:
+    return {"type": "listening", "on": on}
+
+
+class Gate:
+    def __init__(
+        self,
+        conf: Any,
+        listener: Any,
+        ptt_down: Callable[[], bool] = lambda: False,
+        now: Callable[[], datetime] = datetime.now,
+        clock: Callable[[], float] = time.monotonic,
+        every: float = 1.0,
+    ) -> None:
+        self.conf = conf
+        self.listener = listener
+        self.ptt_down = ptt_down
+        self.now = now
+        self.clock = clock
+        self.every = every
+        self.mode = "siempre"
+        self.held = False
+        self.checked = float("-inf")
+
+    def refresh(self) -> None:
+        stamp = self.clock()
+        if stamp - self.checked < self.every:
+            return
+        self.checked = stamp
+        try:
+            self.conf.poll()
+        except Exception as e:
+            log.warning("no pude releer la config: %r", e)
+
+    def state(self) -> str:
+        self.refresh()
+        return listen_state(self.conf, self.now())
+
+    def press(self) -> list[dict[str, Any]]:
+        self.listener.reset()
+        self.listener.direct = True
+        self.held = True
+        return self.listener.notify(listening(True))
+
+    def release(self) -> list[dict[str, Any]]:
+        out = self.listener.flush()
+        self.listener.direct = False
+        self.held = False
+        self.listener.reset()
+        return out + self.listener.notify(listening(False))
+
+    def change(self, old: str, new: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        if self.held:
+            out += self.release()
+        if new == "apagado":
+            was = self.listener.armed or self.listener.prefix
+            self.listener.armed_until = None
+            self.listener.prefix = ""
+            self.listener.reset()
+            if was:
+                out += self.listener.notify(listening(False))
+        self.listener.report = new == "siempre"
+        log.info("modo de escucha: %s -> %s", old, new)
+        return out
+
+    def step(self, chunk: np.ndarray | None) -> list[dict[str, Any]]:
+        mode = self.state()
+        out: list[dict[str, Any]] = []
+        if mode != self.mode:
+            old, self.mode = self.mode, mode
+            out += self.change(old, mode)
+        if mode == "apagado":
+            return out
+        if mode == "ptt":
+            down = bool(self.ptt_down())
+            if down and not self.held:
+                out += self.press()
+            elif not down and self.held:
+                out += self.release()
+            if not self.held:
+                return out
+        if chunk is None:
+            return out + self.listener.tick()
+        return out + self.listener.feed(chunk)

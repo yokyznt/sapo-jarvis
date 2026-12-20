@@ -10,6 +10,7 @@ const LISTEN = {
   siempre: "Oye todo y decide cuándo meterse a la plática.",
   palabra: "Solo despierta cuando dices la palabra clave.",
   apagado: "No usa el micrófono para nada.",
+  ptt: "Solo te oye mientras mantienes la tecla; lo que digas es una orden.",
 };
 const ENGINE = { texto: "Busca la frase en lo que transcribe. No necesita modelo.", oww: "Modelo de palabra clave. Más rápido y ligero." };
 const SIZES = ["Chico", "Mediano", "Grande"];
@@ -116,6 +117,7 @@ function renderListen() {
   $$("#listen button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
   $("#listen-hint").textContent = LISTEN[mode] || "";
   $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
+  $("#ptt-row").hidden = mode !== "ptt";
   $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
   const off = mode === "apagado";
   $$("#tab-oido .group:first-of-type .row").slice(1).forEach(r => r.classList.toggle("dim", off));
