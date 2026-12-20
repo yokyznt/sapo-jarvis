@@ -32,7 +32,7 @@ def skins() -> list[dict]:
             art = svg.read_text("utf-8")
         except OSError:
             art = ""
-        out.append({"id": s["id"], "name": s.get("name", s["id"]), "body": "#" + s.get("body", "b6dc9b"), "cheek": "#" + s.get("cheek", "f7a3a0"), "svg": art})
+        out.append({"id": s["id"], "name": s.get("name", s["id"]), "body": "#" + s.get("body", "b6dc9b"), "cheek": "#" + s.get("cheek", "f7a3a0"), "outline": "#" + s.get("outline", "15110f"), "mouth": "#" + s.get("mouth", "6a1f33"), "accessory": s.get("accessory", "none"), "accent": "#" + s.get("accent", "ffffff"), "svg": art})
     return out
 
 

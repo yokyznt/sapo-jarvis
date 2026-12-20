@@ -509,6 +509,57 @@ async function applyStartup(enabled) {
   renderStartup();
 }
 
+function drawSkin(cv, s) {
+  const g = cv.getContext("2d");
+  const w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.58, rx = w * 0.34, ry = h * 0.36;
+  g.fillStyle = s.body;
+  g.strokeStyle = s.outline || "#15110f";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  const eyeY = cy - ry * 0.52, dx = rx * 0.5;
+  g.fillStyle = s.cheek;
+  g.globalAlpha = 0.85;
+  [-1, 1].forEach(k => { g.beginPath(); g.ellipse(cx + k * rx * 0.74, cy + ry * 0.12, rx * 0.17, ry * 0.15, 0, 0, Math.PI * 2); g.fill(); });
+  g.globalAlpha = 1;
+  [-1, 1].forEach(k => {
+    const ex = cx + k * dx, ew = rx * 0.15, eh = ry * 0.34;
+    g.fillStyle = "#0a0a0a";
+    g.beginPath();
+    g.roundRect(ex - ew, eyeY - eh, ew * 2, eh * 2, ew);
+    g.fill();
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.arc(ex - ew * 0.25, eyeY - eh * 0.42, ew * 0.38, 0, Math.PI * 2);
+    g.fill();
+  });
+  g.strokeStyle = s.mouth || "#6a1f33";
+  g.lineWidth = 2.5;
+  g.lineCap = "round";
+  g.beginPath();
+  g.arc(cx, cy + ry * 0.06, rx * 0.2, Math.PI * 0.15, Math.PI * 0.85);
+  g.stroke();
+  g.fillStyle = s.accent || "#fff";
+  if (s.accessory === "moon") {
+    g.beginPath(); g.arc(cx + rx * 0.7, cy - ry * 0.95, 9, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = "destination-out";
+    g.beginPath(); g.arc(cx + rx * 0.7 + 5, cy - ry * 0.95 - 3, 8, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = "source-over";
+  } else if (s.accessory === "sparkle") {
+    const x = cx + rx * 0.7, y = cy - ry * 0.95;
+    g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 3, y - 3); g.lineTo(x + 10, y); g.lineTo(x + 3, y + 3); g.lineTo(x, y + 10); g.lineTo(x - 3, y + 3); g.lineTo(x - 10, y); g.lineTo(x - 3, y - 3); g.closePath(); g.fill();
+  } else if (s.accessory === "leaf") {
+    g.beginPath(); g.ellipse(cx, cy - ry - 4, 6, 12, Math.PI / 5, 0, Math.PI * 2); g.fill();
+  } else if (s.accessory === "drop") {
+    const x = cx, y = cy - ry - 8;
+    g.beginPath(); g.moveTo(x, y - 12); g.quadraticCurveTo(x + 11, y + 2, x, y + 8); g.quadraticCurveTo(x - 11, y + 2, x, y - 12); g.fill();
+  }
+}
+
 function gallery() {
   $("#skins").replaceChildren(...S.skins.map(s => {
     const b = document.createElement("button");
@@ -516,12 +567,14 @@ function gallery() {
     b.dataset.id = s.id;
     b.setAttribute("role", "radio");
     b.setAttribute("aria-label", s.name);
-    const img = document.createElement("img");
-    img.alt = "";
-    if (s.svg) img.src = svgUrl(s.svg);
+    const cv = document.createElement("canvas");
+    cv.width = 160;
+    cv.height = 120;
+    cv.setAttribute("aria-hidden", "true");
+    drawSkin(cv, s);
     const name = document.createElement("span");
     name.textContent = s.name;
-    b.append(img, name);
+    b.append(cv, name);
     b.onclick = async () => { if (await put("pc.skin", s.id)) render(); };
     return b;
   }));
