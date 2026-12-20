@@ -13,6 +13,7 @@ import httpx
 
 from .clips import ClipResult, Clipper
 from .facts import calculate
+from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
 from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
 
@@ -140,6 +141,11 @@ class ToolError(Exception):
     pass
 
 
+def connect_obs() -> Any:
+    _, port, password = ws_settings(read_ws_config(ws_config_path()))
+    return ObsClient(port=port, password=password).connect()
+
+
 @dataclass
 class Result:
     text: str
@@ -235,7 +241,9 @@ class Toolbox:
         look: See | None = None,
         spotify: Any = None,
         brightness: Any = None,
+        obs: Callable[[], Any] | None = None,
     ):
+        self.obs = obs or connect_obs
         self.brightness = brightness if brightness is not None else Brillo()
         self.look = look
         self.spotify = spotify
@@ -278,6 +286,14 @@ class Toolbox:
                 ("action",),
                 self.set_brightness,
             ),
+            Tool(
+                "obs_record",
+                "Empieza o detiene la grabación de OBS (graba, deja de grabar).",
+                {"action": enum("start", "stop")},
+                ("action",),
+                self.obs_record,
+            ),
+            Tool("obs_scene", "Cambia la escena activa de OBS por nombre.", {"name": text("nombre de la escena")}, ("name",), self.obs_scene),
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
             Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web")}, ("url",), self.open_url, desktop=True),
@@ -433,6 +449,55 @@ class Toolbox:
             return f"brillo: {await self.call(self.brightness.get)}%"
         except BrilloError as e:
             return f"no pude cambiar el brillo: {e}"
+
+    def obs_do(self, work: Callable[[Any], str]) -> str:
+        try:
+            client = self.obs()
+        except ObsError:
+            raise ToolError("no pude hablar con OBS, ¿está abierto?")
+        try:
+            return work(client)
+        except ObsError as e:
+            raise ToolError(f"OBS dice: {e}")
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+
+    async def obs_record(self, a, ask) -> str:
+        action = a.get("action")
+        if action not in ("start", "stop"):
+            raise ToolError("acción inválida")
+
+        def work(c) -> str:
+            active = bool(c.request("GetRecordStatus").get("outputActive"))
+            if action == "start":
+                if active:
+                    return "ya estoy grabando"
+                c.request("StartRecord")
+                return "ok: empecé a grabar en OBS"
+            if not active:
+                return "no estoy grabando nada"
+            out = c.request("StopRecord").get("outputPath")
+            return "ok: dejé de grabar" + (f", quedó en {out}" if out else "")
+
+        return await self.call(self.obs_do, work)
+
+    async def obs_scene(self, a, ask) -> str:
+        want = str(a.get("name") or "").strip()
+        if not want:
+            raise ToolError("falta name")
+
+        def work(c) -> str:
+            names = [s.get("sceneName", "") for s in c.request("GetSceneList").get("scenes") or []]
+            hit = best_match(want, names)
+            if hit is None:
+                raise ToolError(f"no hay una escena «{want}» en OBS" + (": " + ", ".join(names[:8]) if names else ""))
+            c.request("SetCurrentProgramScene", {"sceneName": hit})
+            return f"ok: escena {hit}"
+
+        return await self.call(self.obs_do, work)
 
     async def media(self, a, ask) -> str:
         action = a.get("action")

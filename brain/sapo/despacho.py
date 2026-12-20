@@ -67,6 +67,10 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "create_note", {"text": a["texto"]}
     if h == "obs.clip":
         return "clip", {"seconds": int(a["segundos"])} if a.get("segundos") else {}
+    if h == "obs.grabar":
+        return "obs_record", {"action": "start" if a.get("on", True) else "stop"}
+    if h == "obs.escena" and a.get("nombre"):
+        return "obs_scene", {"name": a["nombre"]}
     if h == "pantalla.tarea" and a.get("tarea"):
         out = {"goal": a["tarea"]}
         if a.get("app"):

@@ -94,8 +94,6 @@ def test_mensajes_con_confirmacion_no_se_ejecutan(frase):
 @pytest.mark.parametrize(
     "frase",
     [
-        "empieza a grabar",
-        "cambia a la escena de charla",
         "busca mi tarea de historia",
         "copia fotos a documentos",
         "mueve el reporte al escritorio",
