@@ -13,6 +13,7 @@ import httpx
 
 from .clips import ClipResult, Clipper
 from .facts import calculate
+from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
 
 log = logging.getLogger("sapo.tools")
@@ -233,7 +234,9 @@ class Toolbox:
         agent: Callable[..., Any] | None = None,
         look: See | None = None,
         spotify: Any = None,
+        brightness: Any = None,
     ):
+        self.brightness = brightness if brightness is not None else Brillo()
         self.look = look
         self.spotify = spotify
         self.in_game = False
@@ -267,6 +270,13 @@ class Toolbox:
                 {"action": enum("up", "down", "set", "mute", "unmute", "get"), "percent": {"type": "integer", "description": "0-100; para set o cuánto subir/bajar"}},
                 ("action",),
                 self.volume,
+            ),
+            Tool(
+                "brightness",
+                "Brillo de la pantalla: subir, bajar, fijar % o consultar.",
+                {"action": enum("up", "down", "set", "get"), "percent": {"type": "integer", "description": "0-100; para set o cuánto subir/bajar"}},
+                ("action",),
+                self.set_brightness,
             ),
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
@@ -405,6 +415,24 @@ class Toolbox:
             raise ToolError("acción inválida")
         level, muted = await self.call(self.pc.volume)
         return f"volumen: {level}%" + (" (silenciado)" if muted else "")
+
+    async def set_brightness(self, a, ask) -> str:
+        action = a.get("action")
+        pct = a.get("percent")
+        if action not in ("up", "down", "set", "get"):
+            raise ToolError("acción inválida")
+        try:
+            if action in ("up", "down"):
+                current = await self.call(self.brightness.get)
+                step = int(pct) if isinstance(pct, (int, float)) and pct else 10
+                await self.call(self.brightness.set, max(0, min(100, current + (step if action == "up" else -step))))
+            elif action == "set":
+                if not isinstance(pct, (int, float)):
+                    raise ToolError("falta percent")
+                await self.call(self.brightness.set, max(0, min(100, int(pct))))
+            return f"brillo: {await self.call(self.brightness.get)}%"
+        except BrilloError as e:
+            return f"no pude cambiar el brillo: {e}"
 
     async def media(self, a, ask) -> str:
         action = a.get("action")

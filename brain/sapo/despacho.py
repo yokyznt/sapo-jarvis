@@ -77,6 +77,12 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return ("set_timer", {"text": a["texto"], **c}) if c else None
     if h == "sistema.silencio":
         return "volume", {"action": "mute" if a.get("on", True) else "unmute"}
+    if h == "sistema.brillo":
+        if isinstance(a.get("nivel"), (int, float)):
+            return "brightness", {"action": "set", "percent": int(a["nivel"])}
+        if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
+            return "brightness", {"action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
+        return None
     if h == "sistema.volumen":
         if isinstance(a.get("nivel"), (int, float)):
             return "volume", {"action": "set", "percent": int(a["nivel"])}
