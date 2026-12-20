@@ -470,7 +470,9 @@ class Recorder:
         picker: EncoderPicker | None = None,
         audio_factory: Callable[[float], Any] | None = AudioRing,
         settle: float = 2.5,
+        wall: Callable[[], float] = time.time,
     ):
+        self.wall = wall
         self.ffmpeg = ffmpeg
         self.folder = folder or buffer_dir()
         self.popen = popen
@@ -562,7 +564,7 @@ class Recorder:
         return wrap_for(self.conf.buffer if self.conf else 120)
 
     def clip(self, seconds: float, out: Path) -> tuple[Path, float]:
-        now = time.time()
+        now = self.wall()
         segments = timeline(self.folder, now, live=self.running)
         chosen = select(segments, seconds)
         if not chosen:

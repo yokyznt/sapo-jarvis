@@ -109,7 +109,7 @@ def test_recorder_clip_takes_last_seconds(tmp_path):
     now = time.time()
     folder = tmp_path / "clipbuf"
     make_segments(folder, 20, now - 20)
-    rec = Recorder(FFMPEG, folder, audio_factory=None)
+    rec = Recorder(FFMPEG, folder, audio_factory=None, wall=lambda: now)
     rec.proc = AliveProc()
     rec.conf = ClipsConfig(enabled=True, buffer=120)
     ring = AudioRing(30)

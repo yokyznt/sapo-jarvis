@@ -8,8 +8,8 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from .attention import Attention, Foreground
-from .config import PROMPTS, LiveConfig, static_config
+from .attention import Attention, Foreground, stem
+from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
 from .facts import arithmetic, asks_fact, verified
 from .llm import LLM
@@ -18,6 +18,7 @@ from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
 from .despacho import despachar
 from .intents import control, library_question, music, platform
+from .listen import listen_state
 from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
@@ -176,8 +177,11 @@ class Brain:
         except OSError as e:
             log.info("no pude guardar el oído: %r", e)
 
+    def hears_ambient(self) -> bool:
+        return listen_state(self.config, datetime.now()) == "siempre"
+
     async def on_heard(self, text: str) -> None:
-        if not self.listening_all():
+        if not self.listening_all() or not self.hears_ambient():
             return
         text = " ".join(text.split())
         laugh = laughing(text)
@@ -247,7 +251,7 @@ class Brain:
         key = "hermes_done_pending" if any(f for _, f in batch) else "hermes_done"
         line = self.persona.strings[key].replace("{proyecto}", names)
         line = " ".join(line.replace(" ,", ",").replace(" .", ".").split())
-        if self.quiet_cause() == "call":
+        if self.quiet_cause() == "call" or self.callado():
             self.hermes_pending = (self.hermes_pending + [line])[-3:]
             return
         await self.say_hermes(line)
@@ -295,8 +299,22 @@ class Brain:
         task.cancel()
         return True
 
+    def app_action(self) -> str | None:
+        rules = getattr(self.config, "apps", ())
+        att = self.attention
+        if not rules or att is None or att.current is None or not self.config.brain.attention:
+            return None
+        process = att.current.process.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for rule in rules:
+            if rule.process in (process, stem(process)):
+                return rule.action
+        return None
+
+    def callado(self) -> bool:
+        return self.app_action() == "callado"
+
     def quiet(self) -> bool:
-        return self.game or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
+        return self.game or self.callado() or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
 
     def quiet_cause(self) -> str | None:
         if self.game:
@@ -324,7 +342,7 @@ class Brain:
 
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
-        if cause != "call" and self.hermes_pending:
+        if cause != "call" and not self.callado() and self.hermes_pending:
             pending, self.hermes_pending = self.hermes_pending, []
             for line in pending:
                 await self.say_hermes(line)
@@ -830,7 +848,26 @@ class Brain:
             reply.fact = ""
         return reply or self.canned("error")
 
-    async def on_chat(self, text: str) -> None:
+    def macro_for(self, text: str) -> Macro | None:
+        macros = getattr(self.config, "macros", ())
+        if not macros:
+            return None
+        key = norm_phrase(text)
+        for prefix in ("", "oye sapo ", "sapo "):
+            if prefix and not key.startswith(prefix):
+                continue
+            rest = key[len(prefix):]
+            for macro in macros:
+                if macro.key == rest:
+                    return macro
+        return None
+
+    async def run_macro(self, macro: Macro) -> None:
+        log.info("macro «%s»: %d pasos", macro.phrase, len(macro.steps))
+        for step in macro.steps:
+            await self.on_chat(step, macros=False)
+
+    async def on_chat(self, text: str, macros: bool = True) -> None:
         self.interacted()
         if self.pending:
             answer = parse_yes_no(text)
@@ -838,6 +875,10 @@ class Brain:
             if answer is not None:
                 return
         self.last_heard_chat = self.clock()
+        macro = self.macro_for(text) if macros else None
+        if macro is not None:
+            await self.run_macro(macro)
+            return
         if asks_hermes_detail(text):
             self.memory.add_message("user", text)
             await self.deliver(await self.hermes_detail())
@@ -930,7 +971,7 @@ class Brain:
     async def attend(self) -> bool:
         att = self.attention
         conf = self.config.brain
-        if att is None or not conf.attention or self.lock.locked():
+        if att is None or not conf.attention or self.lock.locked() or self.app_action() == "sin_comentarios":
             return False
         fg = att.pending()
         if fg is None or not self.spontaneous_ok():

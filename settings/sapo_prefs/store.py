@@ -1,14 +1,19 @@
+import copy
 import json
 import os
+import re
 import time
+import unicodedata
 from pathlib import Path
+
+from . import system
 
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
     "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
-    "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
+    "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
@@ -26,12 +31,84 @@ def config_path() -> Path:
     return home() / "config.json"
 
 
+ROOT_KEYS = {
+    "pc": ("skin", "energy", "size", "monitor", "notch", "pin", "sounds", "volume"),
+    "brain": ("provider", "personality", "persona", "chatty", "router", "comment_minutes", "ambient", "attention", "vision", "blacklist"),
+    "voice": ("listen", "wake", "wake_engine", "wake_threshold", "quiet_hours", "stt", "engine", "pitch", "speed", "mic", "speaker"),
+    "startup": ("autostart",),
+}
+KOKORO = re.compile(r"^[a-z]{2}_[a-z]+$")
+LISTEN_MODES = ("siempre", "palabra", "apagado", "ptt")
+
+
+def _section(data: dict, name: str) -> dict:
+    sec = data.get(name)
+    if not isinstance(sec, dict):
+        sec = {}
+        data[name] = sec
+    return sec
+
+
+def migrate(data: dict) -> dict:
+    out = copy.deepcopy(data) if isinstance(data, dict) else {}
+    if isinstance(out.get("voice"), str):
+        out["voice"] = {"voice": out["voice"]}
+    if isinstance(out.get("brain"), str):
+        provider = out.pop("brain")
+        out["brain"] = {"provider": provider} if provider in ("gemini", "ollama") else {}
+    for name, keys in ROOT_KEYS.items():
+        for key in keys:
+            if key not in out:
+                continue
+            sec = out.get(name)
+            if isinstance(sec, dict) and key in sec:
+                continue
+            _section(out, name)[key] = out.pop(key)
+    voice = out.get("voice") if isinstance(out.get("voice"), dict) else None
+    brain = out.get("brain") if isinstance(out.get("brain"), dict) else None
+    if brain is not None:
+        persona = brain.get("persona")
+        if persona == "como_yo" and brain.get("personality") != "como_yo":
+            brain["personality"] = "como_yo"
+        if "persona" in brain and persona == "como_yo":
+            del brain["persona"]
+    if voice is not None:
+        if voice.get("listen") not in LISTEN_MODES and isinstance(brain, dict) and isinstance(brain.get("ambient"), bool):
+            voice["listen"] = "siempre" if brain["ambient"] else "palabra"
+        name = voice.get("voice")
+        if isinstance(name, str):
+            names = {n.lower(): n for n in system.GEMINI_VOICES}
+            if voice.get("engine") == "local":
+                if name.strip().lower() in names:
+                    voice["voice"] = "ef_dora"
+            elif name in system.LOCAL_VOICES or KOKORO.match(name.strip()):
+                pick = voice.get("gemini_voice")
+                voice["voice"] = names.get(str(pick).strip().lower(), "Zephyr")
+            elif name.strip().lower() in names:
+                voice["voice"] = names[name.strip().lower()]
+    return out
+
+
 def read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text("utf-8-sig"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def load() -> dict:
+    return migrate(read_json(config_path()))
+
+
+def migrate_file() -> bool:
+    path = config_path()
+    raw = read_json(path)
+    data = migrate(raw)
+    if data == raw:
+        return False
+    write_json(path, data)
+    return True
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -137,6 +214,26 @@ def _wake(v):
     return v.lower()
 
 
+PTT_NAMED = {"alt derecho", "altgr", "ralt", "xbutton1", "xbutton2", "mouse4", "mouse5", "pausa", "pause", "insert", "home", "inicio", "end", "fin"}
+
+
+def _ptt_key(v):
+    v = " ".join(_text(30)(v).split())
+    low = v.lower()
+    if not low:
+        raise ValueError("elige una tecla")
+    parts = {p for p in low.replace("+", " ").split()}
+    if "+" in low or parts & {"ctrl", "control", "shift", "space", "espacio"}:
+        raise ValueError("usa una sola tecla; Ctrl+Shift+Espacio ya lo usa el sapo")
+    if low in PTT_NAMED:
+        return v
+    if low.startswith("f") and low[1:].isdigit() and 1 <= int(low[1:]) <= 24:
+        return "F" + low[1:]
+    if len(low) == 1 and low.isascii() and low.isalnum():
+        return low.upper()
+    raise ValueError("tecla no válida; prueba F9, una letra o Alt derecho")
+
+
 def _clock(v: str) -> str:
     h, sep, m = v.partition(":")
     if not sep or not h.isdigit() or not m.isdigit() or len(h) > 2 or len(m) != 2 or int(h) > 23 or int(m) > 59:
@@ -180,7 +277,8 @@ SCHEMA = {
     },
     "voice": {
         "enabled": _bool,
-        "listen": _choice("siempre", "palabra", "apagado"),
+        "listen": _choice("siempre", "palabra", "apagado", "ptt"),
+        "ptt_key": _ptt_key,
         "wake": _wake,
         "wake_engine": _choice("texto", "oww"),
         "wake_threshold": _number(0.5, 0.99),
@@ -209,6 +307,106 @@ SCHEMA = {
 }
 
 
+MAX_MACROS = 20
+MAX_STEPS = 8
+
+
+def phrase_key(text: str) -> str:
+    t = unicodedata.normalize("NFKD", text.lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", t).split())
+
+
+def _macros(v):
+    if not isinstance(v, list):
+        raise ValueError("debe ser lista")
+    if len(v) > MAX_MACROS:
+        raise ValueError(f"máximo {MAX_MACROS} comandos")
+    out, seen = [], set()
+    for item in v:
+        if not isinstance(item, dict):
+            raise ValueError("comando inválido")
+        phrase = " ".join(_text(80)(item.get("frase", "")).split())
+        if not 3 <= len(phrase) <= 60:
+            raise ValueError("la frase va de 3 a 60 caracteres")
+        key = phrase_key(phrase)
+        if not key:
+            raise ValueError("la frase necesita letras o números")
+        if key in seen:
+            raise ValueError(f"«{phrase}» está repetida")
+        seen.add(key)
+        steps = item.get("pasos")
+        if not isinstance(steps, list):
+            raise ValueError("los pasos deben ser una lista")
+        clean = [" ".join(_text(200)(s).split()) for s in steps]
+        clean = [s for s in clean if s]
+        if not 1 <= len(clean) <= MAX_STEPS:
+            raise ValueError(f"«{phrase}» necesita de 1 a {MAX_STEPS} pasos")
+        out.append({"frase": phrase, "pasos": clean})
+    return out
+
+
+MAX_APPS = 50
+APP_ACTIONS = ("callado", "sin_comentarios", "ocultar")
+
+
+def _apps(v):
+    if not isinstance(v, list):
+        raise ValueError("debe ser lista")
+    if len(v) > MAX_APPS:
+        raise ValueError(f"máximo {MAX_APPS} apps")
+    out, seen = [], set()
+    for item in v:
+        if not isinstance(item, dict):
+            raise ValueError("regla inválida")
+        process = _text(80)(item.get("proceso", "")).lower()
+        if not process or any(c in process for c in '\\/:*?"<>|'):
+            raise ValueError("el proceso va como obs64.exe, sin rutas")
+        if process in seen:
+            raise ValueError(f"{process} está repetido")
+        seen.add(process)
+        action = item.get("accion")
+        if action not in APP_ACTIONS:
+            raise ValueError(f"la acción debe ser: {', '.join(APP_ACTIONS)}")
+        out.append({"proceso": process, "accion": action})
+    return out
+
+
+LISTS = {"macros": _macros, "apps": _apps}
+
+
+def lenient_list(name: str, raw):
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        try:
+            out = validate_list(name, out + [item])
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def lists(data: dict | None = None) -> dict:
+    data = load() if data is None else data
+    return {name: lenient_list(name, data.get(name)) for name in LISTS}
+
+
+def validate_list(name: str, value):
+    check = LISTS.get(name)
+    if check is None:
+        raise KeyError(f"{name} no existe")
+    return check(value)
+
+
+def update_list(name: str, value):
+    clean = validate_list(name, value)
+    data = load()
+    data[name] = clean
+    write_json(config_path(), data)
+    return clean
+
+
 def validate(section: str, key: str, value):
     check = SCHEMA.get(section, {}).get(key)
     if check is None:
@@ -222,8 +420,15 @@ def _pin(v):
     return None
 
 
+def fit_voice(engine: str, voice: str) -> str:
+    if engine == "local":
+        return voice if voice in system.LOCAL_VOICES else "ef_dora"
+    names = {n.lower(): n for n in system.GEMINI_VOICES}
+    return names.get(str(voice).strip().lower(), "Zephyr")
+
+
 def effective(data: dict | None = None) -> dict:
-    data = read_json(config_path()) if data is None else data
+    data = load() if data is None else data
     out = {}
     for section, defaults in DEFAULTS.items():
         raw = data.get(section) if isinstance(data.get(section), dict) else {}
@@ -237,8 +442,9 @@ def effective(data: dict | None = None) -> dict:
             except (KeyError, ValueError):
                 sec[key] = list(default) if isinstance(default, list) else default
         out[section] = sec
+    out["voice"]["voice"] = fit_voice(out["voice"]["engine"], out["voice"]["voice"])
     voice = data.get("voice") if isinstance(data.get("voice"), dict) else {}
-    if voice.get("listen") not in ("siempre", "palabra", "apagado"):
+    if voice.get("listen") not in ("siempre", "palabra", "apagado", "ptt"):
         out["voice"]["listen"] = "siempre" if out["brain"]["ambient"] else "palabra"
     return out
 
@@ -250,7 +456,7 @@ def update(section: str, key: str, value):
 def update_many(changes) -> list:
     clean = [(section, key, validate(section, key, value)) for section, key, value in changes]
     path = config_path()
-    data = read_json(path)
+    data = load()
     for section, key, value in clean:
         sec = data.get(section) if isinstance(data.get(section), dict) else {}
         sec[key] = value
@@ -261,7 +467,7 @@ def update_many(changes) -> list:
 
 def remove(section: str, key: str) -> None:
     path = config_path()
-    data = read_json(path)
+    data = load()
     sec = data.get(section)
     if isinstance(sec, dict) and key in sec:
         del sec[key]

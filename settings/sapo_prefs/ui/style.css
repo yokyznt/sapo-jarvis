@@ -190,9 +190,14 @@ select {
 }
 select option { background: #0d0d0d; color: var(--ink); }
 .field { width: 300px; }
+.field.area { width: 100%; max-width: 480px; height: auto; padding: 10px 14px; resize: vertical; font: 12px/1.5 var(--mono); }
+.editor { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 14px 0 10px; border-top: 1px solid var(--line); }
+.devices .steps { color: var(--mute); font: 11px/1.4 var(--mono); }
+.devices .acts { display: flex; gap: 8px; }
 .field::placeholder { color: var(--faint); }
 .field.wide { width: 340px; }
 .mono-in { width: 100%; font: 12.5px var(--mono); }
+.meter { flex: none; width: 346px; height: 22px; background: linear-gradient(var(--red), var(--red)) 0 50% / var(--p, 0%) 4px no-repeat, radial-gradient(circle, #3b3b3b 1.2px, transparent 1.6px) 0 50% / 6px 4px repeat-x; }
 .pick { display: flex; gap: 8px; width: 346px; }
 .pick select { flex: 1; width: 0; min-width: 0; }
 .quiet { display: flex; align-items: center; gap: 10px; }
@@ -261,7 +266,7 @@ select option { background: #0d0d0d; color: var(--ink); }
   transition: border-color 0.2s, transform 0.2s var(--ease);
 }
 .skin:hover { border-color: #3a3a3a; transform: translateY(-2px); }
-.skin img { width: 70%; max-height: 58px; object-fit: contain; }
+.skin canvas { width: 80px; height: 60px; }
 .skin span { font: 10px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
 .skin::before { content: ""; position: absolute; top: 9px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); transform: scale(0); transition: transform 0.3s var(--ease); }
 .skin[aria-checked="true"] { border-color: var(--ink); }
@@ -323,7 +328,7 @@ select option { background: #0d0d0d; color: var(--ink); }
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; }
-  .range, select, .field, .pick { width: 240px; }
+  .range, select, .field, .pick, .meter { width: 240px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

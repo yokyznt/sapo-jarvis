@@ -20,6 +20,8 @@ from ..config import LiveConfig, Settings
 from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
 from . import models
+from .gate import Gate
+from .ptt import Ptt
 from .engine import END_SILENCE, RATE, WAKE, PreciseStt, Stt, Tts, Vad, WakeMatcher, normalize
 from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels
 
@@ -96,6 +98,8 @@ class Listener:
         self.last_stt = 0.0
         self.last_reused = False
         self.reused = 0
+        self.direct = False
+        self.report = True
         self.lock = threading.Lock()
         self.decoding = threading.Lock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stt-especulativo")
@@ -125,7 +129,7 @@ class Listener:
             log.warning("kws falló, lo desactivo: %r", e)
             self.kws = None
             return []
-        if not hit or self.armed or self.prefix:
+        if not hit or self.armed or self.prefix or self.direct:
             return []
         log.info("palabra clave oída por kws (%.2f)", getattr(self.kws, "score", 0.0))
         self.armed_until = self.clock() + self.timeout
@@ -208,7 +212,7 @@ class Listener:
         return []
 
     def peek(self) -> list[dict[str, Any]]:
-        if self.armed or self.prefix:
+        if self.armed or self.prefix or self.direct:
             return []
         part = getattr(self.vad, "partial", None)
         found = part() if part is not None else None
@@ -271,7 +275,7 @@ class Listener:
     def finish(self, command: str, out: list[dict[str, Any]]) -> list[dict[str, Any]]:
         command = " ".join(f"{self.prefix} {command}".split())
         self.prefix = ""
-        if unfinished(command):
+        if unfinished(command) and not self.direct:
             self.prefix = command
             self.armed_until = self.clock() + 3.5
             log.info("frase a medias, espero el resto: %r", command)
@@ -297,6 +301,11 @@ class Listener:
         return result
 
     def handle(self, segment: np.ndarray) -> list[dict[str, Any]]:
+        if self.direct:
+            text = self.transcribe(segment)
+            hit = self.wake.match(text)
+            command = self.better(segment, hit.rest if hit.found else text, True)
+            return self.finish(command, [])
         if self.armed:
             self.armed_until = None
             out = self.notify(listening(False))
@@ -308,7 +317,7 @@ class Listener:
         hit = self.wake.match(text)
         if not hit.found:
             clean = " ".join(text.split())
-            return [heard(clean)] if len(clean) >= 3 else []
+            return [heard(clean)] if self.report and len(clean) >= 3 else []
         if len(hit.rest) >= MIN_COMMAND:
             out = self.notify(listening(True))
             command = self.better(segment, hit.rest, False)
@@ -706,20 +715,22 @@ async def run(args: argparse.Namespace) -> None:
     speaker = Speaker(build_voice(args, conf), args.salida, live=live)
     print(f"Modelos listos en {time.perf_counter() - start:.1f} s. Di '{phrase()}'.", flush=True)
     mic_choice = args.mic if args.mic is not None else pick_mic(conf.voice.mic)
+    ptt = Ptt(lambda: conf.voice.ptt_key)
+    ptt.start()
     with Mic(mic_choice) as mic:
         while True:
             try:
                 async with connect(args.url) as ws:
                     await ws.send(encode({"type": "hello", "version": VERSION}))
                     print(f"Conectado a {args.url}", flush=True)
-                    await session(ws, loop, mic, listener, speaker, conf)
+                    await session(ws, loop, mic, listener, speaker, conf, ptt)
             except (OSError, ConnectionClosed) as e:
                 log.info("sin conexión (%r)", e)
                 print(f"Esperando al cerebro en {args.url}...", flush=True)
                 await asyncio.sleep(3)
 
 
-async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None) -> None:
+async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, ptt: Ptt | None = None) -> None:
     sayings: asyncio.Queue[tuple[int, str | Utterance]] = asyncio.Queue()
     talks: dict[str, Utterance] = {}
     state = {"quiet": False, "asked": 0.0}
@@ -729,6 +740,7 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
 
     speaker.on_mouth = emit
     listener.on_event = emit
+    gate = Gate(conf, listener, ptt.pressed if ptt is not None else lambda: False) if conf is not None else None
     def next_chunk() -> np.ndarray | None:
         try:
             return mic.queue.get(timeout=0.5)
@@ -740,7 +752,10 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             chunk = await loop.run_in_executor(None, next_chunk)
             if mic.muted.is_set():
                 continue
-            msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
+            if gate is not None:
+                msgs = await loop.run_in_executor(None, gate.step, chunk)
+            else:
+                msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
             for msg in msgs:
                 if msg["type"] == "chat":
                     state["asked"] = time.monotonic()

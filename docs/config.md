@@ -30,14 +30,15 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
   },
   "voice": {
     "enabled": true,
-    "listen": "siempre | palabra | apagado",
+    "listen": "siempre | palabra | apagado | ptt",
+    "ptt_key": "F9",
     "wake": "oye sapo",
     "wake_engine": "texto | oww",
     "wake_threshold": 0.9,
     "quiet_hours": "23:00-07:00",
     "stt": "preciso | rapido",
     "engine": "gemini | local",
-    "voice": "ef_dora",
+    "voice": "Zephyr",
     "pitch": 2.5,
     "speed": 1.08,
     "mic": "",
@@ -55,22 +56,51 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "audio": true
   },
   "startup": { "autostart": false, "command": "" },
-  "phone": { "enabled": false, "name": "" }
+  "phone": { "enabled": false, "name": "" },
+  "macros": [
+    { "frase": "modo trabajo", "pasos": ["abre spotify", "pon el volumen al 30"] }
+  ],
+  "apps": [
+    { "proceso": "obs64.exe", "accion": "callado" }
+  ]
 }
 ```
 
 `size`: 0 chico, 1 mediano, 2 grande. Valores faltantes o inválidos = default.
 
+## Migración de configs viejas
+
+Preferencias aplica `store.migrate` al cargar (y reescribe el archivo al abrir si cambió algo). Es idempotente y conserva las claves que no conoce:
+
+- Claves sueltas en la raíz (`skin`, `volume`, `provider`, `engine`, `mic`, `autostart`...) pasan a su sección si esa sección no las tiene ya.
+- Sin `voice.listen`, se deduce de `brain.ambient` (`siempre` / `palabra`); `brain.ambient` se conserva.
+- `brain.persona: "como_yo"` pasa a `brain.personality`.
+- Voces Kokoro (`ef_dora`, `em_alex`...) con motor `gemini` pasan a `voice.gemini_voice` si es válida, o a `Zephyr`; los nombres de Gemini se normalizan a su mayúscula (`zephyr` -> `Zephyr`).
+- `voice.voice` por defecto es `Zephyr` (motor `gemini`); con motor `local` es `ef_dora`.
+
 ## Escucha, charla y notch
 
-- `voice.listen` (default `"siempre"`): modo de escucha que elige Preferencias. `siempre` = oye todo y decide cuándo meterse (`brain.ambient: true`); `palabra` = solo despierta con la palabra clave (`brain.ambient: false`); `apagado` = no usa el micrófono (`brain.ambient: false`). Preferencias escribe `voice.listen` y `brain.ambient` juntos en una sola escritura atómica. Si falta `voice.listen` se deduce de `brain.ambient`. El archivo `oido_apagado` (lo que crea «deja de escucharme») sigue mandando sobre `ambient`.
+- `voice.listen` (default `"siempre"`): modo de escucha que elige Preferencias. `siempre` = oye todo y decide cuándo meterse (`brain.ambient: true`); `palabra` = solo despierta con la palabra clave (`brain.ambient: false`); `apagado` = no usa el micrófono (`brain.ambient: false`); `ptt` = «Mantén una tecla para hablar»: solo oye mientras `voice.ptt_key` está presionada y todo lo que dices con ella es una orden directa, sin palabra clave (`brain.ambient: false`). El proceso de voz y el cerebro releen el modo en caliente (sin reiniciar): `apagado` descarta el audio del micrófono, `palabra` no manda `heard`, y el cerebro ignora cualquier `heard` si el modo no es `siempre`. Lo que se oye en ambiente (`heard`) nunca ejecuta herramientas. Preferencias escribe `voice.listen` y `brain.ambient` juntos en una sola escritura atómica. Si falta `voice.listen` se deduce de `brain.ambient`. El archivo `oido_apagado` (lo que crea «deja de escucharme») sigue mandando sobre `ambient`.
 - `voice.wake_engine` (default `"texto"`): `texto` busca la frase en la transcripción; `oww` usa el modelo de palabra clave (openWakeWord).
 - `voice.wake_threshold` (default `0.9`, rango 0.5–0.99): umbral del modelo `oww`. Más bajo despierta más fácil; más alto da menos falsas alarmas. Con `texto` se ignora.
-- `voice.quiet_hours` (default `""` = sin horario): `"HH:MM-HH:MM"` en hora local, 24 h; puede cruzar medianoche (`23:00-07:00`). Dentro del horario el sapo no escucha. Inicio y fin no pueden ser iguales.
+- `voice.quiet_hours` (default `""` = sin horario): `"HH:MM-HH:MM"` en hora local, 24 h; puede cruzar medianoche (`23:00-07:00`). Dentro del horario el sapo se comporta como `apagado` (también con `ptt`). Inicio inclusivo, fin exclusivo: con `23:00-07:00` a las 06:59 no escucha y a las 07:00 sí. Inicio y fin no pueden ser iguales.
+- `voice.ptt_key` (default `"F9"`): una sola tecla para el modo `ptt`: `F1`–`F24`, una letra o dígito, `Alt derecho`, `XBUTTON1`/`XBUTTON2` (botones laterales del mouse), `Pausa`, `Insert`, `Home`, `End`. Se sondea con `GetAsyncKeyState` cada ~30 ms (sin hooks). No se acepta `Ctrl+Shift+Espacio` (lo usa el sapo), combinaciones ni la barra espaciadora; un valor inválido se trata como `F9`.
 - `brain.chatty` (default `false`): «hablar por su cuenta». En `true` comenta solo cada `comment_minutes`; en `false` solo habla cuando le hablan.
 - `pc.notch` (default `"principal"`): dónde va la isla del sapo: `principal` = monitor principal, `arriba` = monitor de arriba, `apagado` = sin isla.
 
 `brain.personality: "como_yo"` (también se acepta `brain.persona: "como_yo"`): el sapo habla como escribe el usuario usando el `describe` que mandó el celular (`phone_style.json`). Sin estilo guardado habla neutral.
+
+## Comandos propios (`macros`) y reglas por app (`apps`)
+
+Las dos son listas en la raíz del archivo (no secciones con claves). Las escribe Preferencias (pestaña Comandos) y el cerebro las relee en caliente junto con el resto del archivo. Entradas inválidas se ignoran sin tirar el resto.
+
+- `macros`: lista de `{"frase": "...", "pasos": ["orden", ...]}`. Máx. 20 macros; frase de 3 a 60 caracteres; de 1 a 8 pasos (texto de orden, máx. 200 caracteres, los pasos vacíos se descartan). No puede haber frases repetidas: se comparan normalizadas (minúsculas, sin acentos ni signos, espacios colapsados). Preferencias rechaza la lista completa si algo falla; el cerebro se queda con las entradas válidas.
+- Ejecución: cuando una orden directa (`chat`, es decir, tecleada, de voz con palabra clave o de `ptt`) coincide normalizada con la frase de una macro, el cerebro corre cada paso en orden por el mismo camino que una orden normal (`on_chat`: confirmaciones, herramientas, respuesta). También acepta la frase precedida por «sapo» u «oye sapo». Los pasos no vuelven a expandir macros (sin recursión). Lo que se oye en ambiente (`heard`) nunca dispara macros.
+- `apps`: lista de `{"proceso": "obs64.exe", "accion": "callado | sin_comentarios | ocultar"}`. `proceso` es el nombre del ejecutable (sin ruta, minúsculas; se acepta sin `.exe`); una sola regla por proceso, máx. 50.
+  - `callado`: con esa app en primer plano el sapo no habla por su cuenta (comentarios, eventos, charla ambiente, avisos de Hermes —que se guardan y se dicen al salir de la app—); sigue contestando a las órdenes que le das.
+  - `sin_comentarios`: no comenta lo que ve de esa app (atención/visión); lo demás sigue igual.
+  - `ocultar`: lo lee el sapo (Godot) en una versión posterior: se esconde mientras esa app está en primer plano. El cerebro no hace nada con esta acción.
+  - Las reglas usan el primer plano que observa la atención, así que con `brain.attention: false` no se aplican.
 
 ## Enlace con el celular (etapa 9)
 

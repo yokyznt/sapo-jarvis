@@ -10,6 +10,7 @@ const LISTEN = {
   siempre: "Oye todo y decide cuándo meterse a la plática.",
   palabra: "Solo despierta cuando dices la palabra clave.",
   apagado: "No usa el micrófono para nada.",
+  ptt: "Solo te oye mientras mantienes la tecla; lo que digas es una orden.",
 };
 const ENGINE = { texto: "Busca la frase en lo que transcribe. No necesita modelo.", oww: "Modelo de palabra clave. Más rápido y ligero." };
 const SIZES = ["Chico", "Mediano", "Grande"];
@@ -101,6 +102,7 @@ function render() {
   fillSelect($("#mic"), [["", "Predeterminado de Windows"], ...S.devices.inputs.map(d => [d, d.trim()])], c.voice.mic);
   fillSelect($("#speaker"), [["", "Predeterminado de Windows"], ...S.devices.outputs.map(d => [d, d.trim()])], c.voice.speaker);
 
+  renderVoiceTest();
   renderListen();
   $("#comment-row").classList.toggle("dim", !c.brain.chatty);
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
@@ -108,6 +110,34 @@ function render() {
   renderChips();
   renderStartup();
   renderPhone();
+  renderMacros();
+  renderApps();
+}
+
+let voiceBusy = false;
+
+function renderVoiceTest(message) {
+  const local = S.config.voice.engine === "local";
+  const noKey = !S.has_key && !S.env_key;
+  $("#voice-test").disabled = voiceBusy || local || noKey;
+  if (message !== undefined) $("#voice-hint").textContent = message;
+  else if (!voiceBusy) $("#voice-hint").textContent = local ? "La voz local no se prueba desde aquí." : noKey ? "Pega tu key en Cerebro para probarla." : "Suena una frase corta con la voz elegida.";
+}
+
+async function testVoice() {
+  if (voiceBusy) return;
+  voiceBusy = true;
+  renderVoiceTest("Generando…");
+  const r = await pywebview.api.test_voice($("#voice").value);
+  if (!r.ok) { voiceBusy = false; renderVoiceTest(r.error); return; }
+  let st;
+  do {
+    await new Promise(res => setTimeout(res, 300));
+    st = await pywebview.api.test_voice_state();
+    renderVoiceTest(st.message);
+  } while (st.state === "busy" || st.state === "playing");
+  voiceBusy = false;
+  renderVoiceTest(st.state === "done" ? undefined : st.message);
 }
 
 function renderListen() {
@@ -116,6 +146,7 @@ function renderListen() {
   $$("#listen button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
   $("#listen-hint").textContent = LISTEN[mode] || "";
   $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
+  $("#ptt-row").hidden = mode !== "ptt";
   $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
   const off = mode === "apagado";
   $$("#tab-oido .group:first-of-type .row").slice(1).forEach(r => r.classList.toggle("dim", off));
@@ -148,6 +179,108 @@ function renderStage() {
     void frog.offsetWidth;
     frog.classList.add("pop");
   }
+}
+
+let macroEdit = -1;
+
+function macroForm(i) {
+  macroEdit = i;
+  const m = i >= 0 ? S.config.macros[i] : null;
+  $("#macro-phrase").value = m ? m.frase : "";
+  $("#macro-steps").value = m ? m.pasos.join("\n") : "";
+  $("#macro-cancel").hidden = !m;
+  $("#macro-save").textContent = m ? "Guardar cambios" : "Guardar comando";
+}
+
+async function putList(name, list) {
+  const r = await pywebview.api.set_list(name, list);
+  if (r.ok) { S.config[name] = r.value; saved(); } else toast("No se guardó: " + r.error);
+  return r.ok;
+}
+
+function renderMacros() {
+  const list = $("#macros");
+  const items = S.config.macros;
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Todavía no tienes comandos.";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...items.map((m, i) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = m.frase;
+    const steps = document.createElement("span");
+    steps.className = "steps";
+    steps.textContent = m.pasos.join(" → ");
+    info.append(name, steps);
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    const edit = document.createElement("button");
+    edit.className = "btn";
+    edit.textContent = "Editar";
+    edit.setAttribute("aria-label", "Editar " + m.frase);
+    edit.onclick = () => macroForm(i);
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "Borrar";
+    del.setAttribute("aria-label", "Borrar " + m.frase);
+    del.onclick = async () => {
+      if (await putList("macros", items.filter((_, j) => j !== i))) { macroForm(-1); renderMacros(); }
+    };
+    acts.append(edit, del);
+    li.append(info, acts);
+    return li;
+  }));
+}
+
+async function saveMacro() {
+  const entry = { frase: $("#macro-phrase").value.trim(), pasos: $("#macro-steps").value.split("\n").map(s => s.trim()).filter(Boolean) };
+  const next = S.config.macros.slice();
+  if (macroEdit >= 0) next[macroEdit] = entry; else next.push(entry);
+  if (await putList("macros", next)) { macroForm(-1); renderMacros(); }
+}
+
+const APP_LABEL = { callado: "Callado", sin_comentarios: "Sin comentarios", ocultar: "Ocultar" };
+
+function renderApps() {
+  const list = $("#apps");
+  const items = S.config.apps;
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Sin reglas por app.";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...items.map((a, i) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = a.proceso;
+    const what = document.createElement("span");
+    what.className = "steps";
+    what.textContent = APP_LABEL[a.accion] || a.accion;
+    info.append(name, what);
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "Quitar";
+    del.setAttribute("aria-label", "Quitar " + a.proceso);
+    del.onclick = async () => { if (await putList("apps", items.filter((_, j) => j !== i))) renderApps(); };
+    li.append(info, del);
+    return li;
+  }));
+}
+
+async function addApp() {
+  const proceso = $("#app-proc").value.trim();
+  if (!proceso) return;
+  const next = S.config.apps.filter(a => a.proceso !== proceso.toLowerCase());
+  next.push({ proceso, accion: $("#app-act").value });
+  if (await putList("apps", next)) { $("#app-proc").value = ""; renderApps(); }
 }
 
 function renderPhone() {
@@ -253,12 +386,64 @@ function renderStartup() {
     : (st.found ? "La ruta del comando no existe." : "No encontré Sapo.exe. Escribe el comando abajo para habilitarlo.");
 }
 
+let meterTimer = 0;
+let meterBusy = false;
+let meterLevel = 0;
+
+function paintMeter(v) {
+  meterLevel = v;
+  const m = $("#meter");
+  m.style.setProperty("--p", Math.round(v * 100) + "%");
+  m.setAttribute("aria-valuenow", Math.round(v * 100));
+}
+
+async function meterTick() {
+  if (meterBusy || !meterTimer) return;
+  meterBusy = true;
+  try {
+    const r = await pywebview.api.mic_level(S.config.voice.mic);
+    if (!meterTimer) return;
+    if (r.ok) {
+      paintMeter(Math.max(r.level, meterLevel * 0.82));
+      $("#meter-hint").textContent = r.level > 0.02 ? "Te oigo." : "Habla y mira que se mueva.";
+    } else {
+      paintMeter(0);
+      $("#meter-hint").textContent = r.error;
+    }
+  } finally {
+    meterBusy = false;
+  }
+}
+
+function meterStart() {
+  if (!meterTimer) meterTimer = setInterval(meterTick, 66);
+}
+
+function meterStop() {
+  if (!meterTimer) return;
+  clearInterval(meterTimer);
+  meterTimer = 0;
+  paintMeter(0);
+  pywebview.api.mic_stop();
+}
+
+function onOido() {
+  return $("#tab-oido") && !$("#tab-oido").hidden;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) meterStop();
+  else if (onOido()) meterStart();
+});
+window.addEventListener("pagehide", meterStop);
+
 function showTab(b) {
   $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
   $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
   $(".nav-mark").style.setProperty("--y", b.offsetTop + "px");
   $("#bar-tab").textContent = b.lastChild.textContent;
   $("main").scrollTop = 0;
+  if (b.dataset.tab === "oido") meterStart(); else meterStop();
 }
 
 async function saveQuiet() {
@@ -312,7 +497,7 @@ function bind() {
     if (await put(path, v)) {
       if (path === "voice.engine") {
         const list = S.voices[v === "local" ? "local" : "gemini"];
-        if (!list.includes(S.config.voice.voice)) await put("voice.voice", list[0]);
+        if (!list.includes(S.config.voice.voice)) await put("voice.voice", v === "local" ? "ef_dora" : "Zephyr");
       }
       render();
     }
@@ -336,6 +521,7 @@ function bind() {
     put(s.dataset.bind, v);
   }));
 
+  $("#voice-test").onclick = testVoice;
   $("#q-on").onchange = saveQuiet;
   $("#q-from").onchange = saveQuiet;
   $("#q-to").onchange = saveQuiet;
@@ -380,6 +566,11 @@ function bind() {
     S.devices = await pywebview.api.devices();
     render();
   }));
+
+  $("#macro-save").onclick = saveMacro;
+  $("#macro-cancel").onclick = () => macroForm(-1);
+  $("#app-add").onclick = addApp;
+  $("#app-proc").onkeydown = e => { if (e.key === "Enter") addApp(); };
 
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
   $("#pair-new").onclick = async () => {
@@ -427,6 +618,47 @@ async function applyStartup(enabled) {
   renderStartup();
 }
 
+function drawSkin(cv, s) {
+  const g = cv.getContext("2d");
+  const w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.58, rx = w * 0.34, ry = h * 0.36;
+  g.fillStyle = s.body;
+  g.strokeStyle = s.outline || "#15110f";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  const eyeY = cy - ry * 0.52, dx = rx * 0.5;
+  [-1, 1].forEach(k => {
+    const ex = cx + k * dx, ew = rx * 0.19, eh = ry * 0.42;
+    g.fillStyle = "#0a0a0a";
+    g.beginPath();
+    g.roundRect(ex - ew, eyeY - eh, ew * 2, eh * 2, ew);
+    g.fill();
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.arc(ex - ew * 0.25, eyeY - eh * 0.42, ew * 0.38, 0, Math.PI * 2);
+    g.fill();
+  });
+  g.fillStyle = s.accent || "#fff";
+  if (s.accessory === "moon") {
+    g.beginPath(); g.arc(cx + rx * 0.7, cy - ry * 0.95, 9, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = "destination-out";
+    g.beginPath(); g.arc(cx + rx * 0.7 + 5, cy - ry * 0.95 - 3, 8, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = "source-over";
+  } else if (s.accessory === "sparkle") {
+    const x = cx + rx * 0.7, y = cy - ry * 0.95;
+    g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 3, y - 3); g.lineTo(x + 10, y); g.lineTo(x + 3, y + 3); g.lineTo(x, y + 10); g.lineTo(x - 3, y + 3); g.lineTo(x - 10, y); g.lineTo(x - 3, y - 3); g.closePath(); g.fill();
+  } else if (s.accessory === "leaf") {
+    g.beginPath(); g.ellipse(cx, cy - ry - 4, 6, 12, Math.PI / 5, 0, Math.PI * 2); g.fill();
+  } else if (s.accessory === "drop") {
+    const x = cx, y = cy - ry - 8;
+    g.beginPath(); g.moveTo(x, y - 12); g.quadraticCurveTo(x + 11, y + 2, x, y + 8); g.quadraticCurveTo(x - 11, y + 2, x, y - 12); g.fill();
+  }
+}
+
 function gallery() {
   $("#skins").replaceChildren(...S.skins.map(s => {
     const b = document.createElement("button");
@@ -434,12 +666,14 @@ function gallery() {
     b.dataset.id = s.id;
     b.setAttribute("role", "radio");
     b.setAttribute("aria-label", s.name);
-    const img = document.createElement("img");
-    img.alt = "";
-    if (s.svg) img.src = svgUrl(s.svg);
+    const cv = document.createElement("canvas");
+    cv.width = 160;
+    cv.height = 120;
+    cv.setAttribute("aria-hidden", "true");
+    drawSkin(cv, s);
     const name = document.createElement("span");
     name.textContent = s.name;
-    b.append(img, name);
+    b.append(cv, name);
     b.onclick = async () => { if (await put("pc.skin", s.id)) render(); };
     return b;
   }));

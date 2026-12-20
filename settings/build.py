@@ -36,9 +36,9 @@ def frog(size: int = 1024) -> Image.Image:
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(10 * s)))
     d = ImageDraw.Draw(img)
     for cx in (80, 176):
-        d.rounded_rectangle([(cx - 15) * s, 70 * s, (cx + 15) * s, 116 * s], radius=15 * s, fill=(26, 20, 18, 255))
-        d.ellipse([(cx - 2) * s, 76 * s, (cx + 10) * s, 88 * s], fill=(255, 255, 255, 255))
-    d.arc([110 * s, 112 * s, 146 * s, 140 * s], start=20, end=160, fill=(122, 34, 54, 255), width=int(7 * s))
+        d.rounded_rectangle([(cx - 19.5) * s, 62.5 * s, (cx + 19.5) * s, 119.5 * s], radius=19.5 * s, fill=(26, 20, 18, 255))
+        d.ellipse([(cx - 2) * s, 70.5 * s, (cx + 13) * s, 85.5 * s], fill=(255, 255, 255, 255))
+        d.ellipse([(cx - 5.5) * s, 85.5 * s, (cx + 0.5) * s, 91.5 * s], fill=(255, 255, 255, 205))
     return img
 
 
