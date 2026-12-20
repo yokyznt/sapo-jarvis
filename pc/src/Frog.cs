@@ -90,6 +90,7 @@ public partial class Frog : Node2D
     Timer _dormantTimer;
     const int WinMin = 256;
     float _quietT;
+    int _reveal;
     Vector2 Origin => _win.Position;
     Rect2I Area => _desk.AreaAt(_pos).Work;
     int MinTopGap => (int)(R * 2.6f);
@@ -169,8 +170,9 @@ public partial class Frog : Node2D
         ex = (ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE) & ~Win32.WS_EX_APPWINDOW;
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, w.Position.X, w.Position.Y, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
         _win = w;
+        _reveal = 4;
         Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
         _dormantTimer = new Timer { WaitTime = 1.0, OneShot = false, ProcessCallback = Timer.TimerProcessCallback.Idle };
         _dormantTimer.Timeout += DormantTick;
@@ -276,6 +278,7 @@ public partial class Frog : Node2D
         TickTray(dt);
         UpdateRegion();
         QueueRedraw();
+        if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         bool sleeping = _state == State.Sleep && !_speaking;
         bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
             && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;

@@ -7,6 +7,9 @@ run/main_scene="res://Main.tscn"
 config/icon="res://icon.png"
 config/features=PackedStringArray("4.7", "C#")
 run/max_fps=60
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 0)
+boot_splash/minimum_display_time=0
 run/flush_stdout_on_print=true
 
 [display]
