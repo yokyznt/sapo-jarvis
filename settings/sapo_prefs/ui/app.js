@@ -253,12 +253,64 @@ function renderStartup() {
     : (st.found ? "La ruta del comando no existe." : "No encontré Sapo.exe. Escribe el comando abajo para habilitarlo.");
 }
 
+let meterTimer = 0;
+let meterBusy = false;
+let meterLevel = 0;
+
+function paintMeter(v) {
+  meterLevel = v;
+  const m = $("#meter");
+  m.style.setProperty("--p", Math.round(v * 100) + "%");
+  m.setAttribute("aria-valuenow", Math.round(v * 100));
+}
+
+async function meterTick() {
+  if (meterBusy || !meterTimer) return;
+  meterBusy = true;
+  try {
+    const r = await pywebview.api.mic_level(S.config.voice.mic);
+    if (!meterTimer) return;
+    if (r.ok) {
+      paintMeter(Math.max(r.level, meterLevel * 0.82));
+      $("#meter-hint").textContent = r.level > 0.02 ? "Te oigo." : "Habla y mira que se mueva.";
+    } else {
+      paintMeter(0);
+      $("#meter-hint").textContent = r.error;
+    }
+  } finally {
+    meterBusy = false;
+  }
+}
+
+function meterStart() {
+  if (!meterTimer) meterTimer = setInterval(meterTick, 66);
+}
+
+function meterStop() {
+  if (!meterTimer) return;
+  clearInterval(meterTimer);
+  meterTimer = 0;
+  paintMeter(0);
+  pywebview.api.mic_stop();
+}
+
+function onOido() {
+  return $("#tab-oido") && !$("#tab-oido").hidden;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) meterStop();
+  else if (onOido()) meterStart();
+});
+window.addEventListener("pagehide", meterStop);
+
 function showTab(b) {
   $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
   $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
   $(".nav-mark").style.setProperty("--y", b.offsetTop + "px");
   $("#bar-tab").textContent = b.lastChild.textContent;
   $("main").scrollTop = 0;
+  if (b.dataset.tab === "oido") meterStart(); else meterStop();
 }
 
 async function saveQuiet() {

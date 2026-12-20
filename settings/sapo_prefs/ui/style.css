@@ -193,6 +193,7 @@ select option { background: #0d0d0d; color: var(--ink); }
 .field::placeholder { color: var(--faint); }
 .field.wide { width: 340px; }
 .mono-in { width: 100%; font: 12.5px var(--mono); }
+.meter { flex: none; width: 346px; height: 22px; background: linear-gradient(var(--red), var(--red)) 0 50% / var(--p, 0%) 4px no-repeat, radial-gradient(circle, #3b3b3b 1.2px, transparent 1.6px) 0 50% / 6px 4px repeat-x; }
 .pick { display: flex; gap: 8px; width: 346px; }
 .pick select { flex: 1; width: 0; min-width: 0; }
 .quiet { display: flex; align-items: center; gap: 10px; }
@@ -323,7 +324,7 @@ select option { background: #0d0d0d; color: var(--ink); }
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; }
-  .range, select, .field, .pick { width: 240px; }
+  .range, select, .field, .pick, .meter { width: 240px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

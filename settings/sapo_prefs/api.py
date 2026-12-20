@@ -1,14 +1,15 @@
 import os
 import threading
 
-from . import __version__, autostart, gemini, phone, secrets, store, system
+from . import __version__, autostart, gemini, mic, phone, secrets, store, system
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False}
 
 
 class Api:
-    def __init__(self, run_key: str = autostart.RUN_KEY, run_name: str = autostart.NAME):
+    def __init__(self, run_key: str = autostart.RUN_KEY, run_name: str = autostart.NAME, meter: mic.Meter | None = None):
+        self._meter = meter or mic.Meter()
         self._run_key = run_key
         self._run_name = run_name
         self._lock = threading.Lock()
@@ -150,6 +151,15 @@ class Api:
         if not found:
             return {"ok": False, "error": "Ese celular ya no estaba vinculado.", "phone": phone.state()}
         return {"ok": True, "phone": phone.state()}
+
+    def mic_level(self, name: str | None = None) -> dict:
+        if name is None:
+            name = store.effective()["voice"]["mic"]
+        return self._meter.level(name if isinstance(name, str) else "")
+
+    def mic_stop(self) -> dict:
+        self._meter.stop()
+        return {"ok": True}
 
     def devices(self) -> dict:
         return system.audio_devices()
