@@ -17,6 +17,7 @@ from .memory import Memory
 from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
 from .agent import Agent, es_alto
+from .contexto import Ctx
 from .despacho import despachar
 from .intents import control, library_question, music, platform
 from .recall import crutches, forget, learn, memo, relevant, stamp
@@ -113,6 +114,7 @@ class Brain:
         self.tools = tools
         self.confirm_timeout = confirm_timeout
         self.max_calls = max_calls
+        self.ctx = Ctx()
         self.agent = Agent(self.run_call, self.announce, lambda: self.clock(), max_pasos=max_calls)
         self.pending: dict[str, asyncio.Future] = {}
         self.config = config or static_config()
@@ -461,7 +463,7 @@ class Brain:
         names = getattr(self.tools, "tools", None)
         if not self.config.brain.router or names is None:
             return None
-        return despachar(text, names)
+        return despachar(text, names, self.ctx)
 
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
@@ -523,6 +525,7 @@ class Brain:
         log.info("herramienta %s(%s)", fn["name"], fn.get("arguments"))
         result = await self.tools.run(fn["name"], fn.get("arguments") or {}, game=self.game, ask=self.ask)
         log.info("resultado %s: %s", fn["name"], result.text)
+        self.ctx.tras(fn["name"], fn.get("arguments"), result.ok)
         return result
 
     async def announce(self, line: str) -> None:
@@ -973,6 +976,8 @@ class Brain:
                 continue
             try:
                 fg = await asyncio.to_thread(read)
+                if fg is not None:
+                    self.ctx.foco(fg.title, fg.process)
                 self.attention.observe(fg, self.config.brain.blacklist, idle())
                 self.changed()
                 await self.sync_quiet()

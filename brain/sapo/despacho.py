@@ -2,6 +2,8 @@ import re
 from functools import lru_cache
 from typing import Any
 
+from .agent import RELLENO, normalizar
+from .contexto import Ctx
 from .ordenes import route
 
 MEDIA = {"pausa": "play_pause", "sigue": "resume", "siguiente": "next", "anterior": "previous"}
@@ -91,10 +93,33 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
+REPITE = re.compile(r"(?:(?:abre|pon|reproduce|prende|lanza|inicia)(?:lo|la|melo|mela)?|vuelve a (?:abrir|poner|reproducir|prender)(?:lo|la|melo|mela)?) ?(?:otra vez|de nuevo|de vuelta)?")
+OTRA_VEZ = re.compile(r"(?:otra vez|de nuevo|de vuelta)|vuelve a .*")
+VOLUMEN_MAS = re.compile(r"(?P<v>subele|bajale|sube|baja)(?: el volumen)?(?: (?:un poco|tantito|otro poco|otro tanto))? (?:mas|otra vez|de nuevo)")
+
+
+def palabras(texto: str) -> str:
+    return " ".join(p for p in normalizar(texto).split() if p not in RELLENO)
+
+
+def resolver(texto: str, ctx: Ctx | None) -> list[tuple[str, dict[str, Any]]] | None:
+    if ctx is None:
+        return None
+    t = palabras(texto)
+    if REPITE.fullmatch(t) and OTRA_VEZ.search(t):
+        c = ctx.repetir()
+        return [c] if c else None
+    m = VOLUMEN_MAS.fullmatch(t)
+    if m and ctx.volumen:
+        subir = m.group("v").startswith("sub")
+        return [("volume", {"action": "up" if subir else "down", "percent": ctx.volumen[1]})]
+    return None
+
+
 @lru_cache(maxsize=64)
-def _plan(texto: str) -> tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] | None:
+def _plan(texto: str, clave: tuple = ()) -> tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] | None:
     try:
-        p = route(texto)
+        p = route(texto, dict(clave))
     except Exception:
         return None
     if p.capa != "reglas" or p.needs_llm or p.confianza < 0.9:
@@ -108,8 +133,12 @@ def _plan(texto: str) -> tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] | N
     return tuple(out) or None
 
 
-def despachar(texto: str, nombres: Any = None) -> list[dict[str, Any]] | None:
-    plan = _plan(" ".join((texto or "").split()))
+def despachar(texto: str, nombres: Any = None, ctx: Ctx | None = None) -> list[dict[str, Any]] | None:
+    directo = resolver(texto, ctx)
+    if directo:
+        plan = tuple((n, tuple(sorted(a.items()))) for n, a in directo)
+    else:
+        plan = _plan(" ".join((texto or "").split()), ctx.clave() if ctx is not None else ())
     if not plan:
         return None
     if nombres is not None and any(n not in nombres for n, _ in plan):
