@@ -32,7 +32,6 @@ public partial class Frog
 
     Color Skin => _skin.Body;
     Color Ink => _skin.Outline;
-    Color Cheek => _skin.Cheek;
     Color TongueColor => _skin.Tongue;
     Color MouthColor => _skin.Mouth;
 

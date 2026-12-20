@@ -8,7 +8,7 @@ public enum FrogState { Idle, Walk, Jump, Sleep, Listening, Thinking, Speaking, 
 
 public readonly record struct AnimSignals(bool Held, bool Air, bool Falling, bool Crouch, bool Sleep, bool Listening, bool Thinking, bool Speaking, bool Working, bool Music, bool Happy, bool Sad, bool Laugh, bool Eat, bool Hide, bool Petted, bool Bored, bool Startled, bool Walk);
 
-public readonly record struct AnimPose(float Stretch, float Tilt, float Hop, float Open, float Joy, float Sad, float Wide, float Frown, float Cheek, float? Mouth, float? Round);
+public readonly record struct AnimPose(float Stretch, float Tilt, float Hop, float Open, float Joy, float Sad, float Wide, float Frown, float? Mouth, float? Round);
 
 public static class FrogAnim
 {
@@ -48,7 +48,7 @@ public static class FrogAnim
 
     public static AnimPose Pose(FrogState st, float t, float time, float r)
     {
-        var p = new AnimPose(0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, null, null);
+        var p = new AnimPose(0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, null, null);
         switch (st)
         {
             case FrogState.Walk:
@@ -70,16 +70,16 @@ public static class FrogAnim
             case FrogState.Music:
             {
                 float b = Mathf.Abs(Mathf.Sin(time * Mathf.Pi * 1.4f));
-                return p with { Stretch = -0.06f + 0.12f * b, Hop = b * r * 0.22f, Tilt = Mathf.Sin(time * Mathf.Pi * 1.4f) * 0.1f, Joy = Mathf.SmoothStep(0.45f, 0.8f, b), Mouth = 0.3f + 0.35f * b, Cheek = 0.4f };
+                return p with { Stretch = -0.06f + 0.12f * b, Hop = b * r * 0.22f, Tilt = Mathf.Sin(time * Mathf.Pi * 1.4f) * 0.1f, Joy = Mathf.SmoothStep(0.45f, 0.8f, b), Mouth = 0.3f + 0.35f * b };
             }
             case FrogState.Happy:
-                return p with { Joy = 1f, Cheek = 0.6f, Mouth = 0.55f, Hop = Pulse(t, 0.5f) * r * 0.25f, Stretch = Pulse(t, 0.5f) * 0.05f };
+                return p with { Joy = 1f, Mouth = 0.55f, Hop = Pulse(t, 0.5f) * r * 0.25f, Stretch = Pulse(t, 0.5f) * 0.05f };
             case FrogState.Sad:
                 return p with { Sad = 1f, Frown = 1f, Stretch = -0.05f, Tilt = Mathf.Sin(time * 0.6f) * 0.015f };
             case FrogState.Laugh:
             {
                 float s = Mathf.Sin(time * Mathf.Tau * 4.5f);
-                return p with { Joy = 1f, Cheek = 0.7f, Mouth = 0.7f + 0.1f * s, Round = 0f, Tilt = s * 0.045f, Hop = Mathf.Abs(Mathf.Sin(time * Mathf.Tau * 2.25f)) * r * 0.06f, Stretch = s * 0.02f };
+                return p with { Joy = 1f, Mouth = 0.7f + 0.1f * s, Round = 0f, Tilt = s * 0.045f, Hop = Mathf.Abs(Mathf.Sin(time * Mathf.Tau * 2.25f)) * r * 0.06f, Stretch = s * 0.02f };
             }
             case FrogState.Dragged:
                 return p with { Tilt = Mathf.Sin(time * Mathf.Tau * 2.2f) * 0.07f, Wide = 0.4f };
@@ -88,9 +88,9 @@ public static class FrogAnim
             case FrogState.Fall:
                 return p with { Wide = 1f, Mouth = 0.7f, Round = 1f, Stretch = 0.1f, Hop = r * 0.45f };
             case FrogState.Hide:
-                return p with { Open = 0f, Stretch = -0.24f + Mathf.Sin(time * 9f) * 0.006f, Cheek = 0.3f };
+                return p with { Open = 0f, Stretch = -0.24f + Mathf.Sin(time * 9f) * 0.006f };
             case FrogState.Petted:
-                return p with { Joy = 1f, Cheek = 1f, Stretch = -0.05f + Mathf.Sin(time * 2f) * 0.01f };
+                return p with { Joy = 1f, Stretch = -0.05f + Mathf.Sin(time * 2f) * 0.01f };
             case FrogState.Bored:
             {
                 float e = Yawn(t);
@@ -122,13 +122,13 @@ public partial class Frog
 {
     FrogState _anim = FrogState.Idle;
     FrogState? _animForced;
-    AnimPose _pose = new(0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, null, null);
+    AnimPose _pose = new(0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, null, null);
     AnimPose _poseFrom;
     float _blendT = 1f;
     const float BlendTime = 0.28f;
     float _animT, _workT, _sadT, _laughT, _hideT, _petT, _hoverT, _petCd, _walkT, _walkDir, _walkSpeed, _yawnT = -1f, _wiggleT, _thinkA, _workA;
     int _wiggleSide = 1;
-    readonly Spring _eyeJoy = new(), _eyeSad = new(), _eyeWide = new(), _frown = new(), _cheek = new();
+    readonly Spring _eyeJoy = new(), _eyeSad = new(), _eyeWide = new(), _frown = new();
     StyleBoxFlat _lidStyle;
 
     bool Talking => _speaking || _animForced == FrogState.Speaking;
@@ -197,7 +197,6 @@ public partial class Frog
         _eyeSad.To(_pose.Sad, 120f, 20f, dt);
         _eyeWide.To(_pose.Wide, 200f, 22f, dt);
         _frown.To(_pose.Frown, 120f, 20f, dt);
-        _cheek.To(_pose.Cheek, 60f, 14f, dt);
         _thinkA = Mathf.MoveToward(_thinkA, ShowThink ? 1f : 0f, dt * 3f);
         _workA = Mathf.MoveToward(_workA, _anim == FrogState.Working ? 1f : 0f, dt * 3f);
     }

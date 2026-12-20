@@ -46,8 +46,6 @@ class PintorSapo {
         strokeWidth = 8f
         strokeCap = Paint.Cap.ROUND
     }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x50F7A3A0 }
-    private val cachete = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xD2F7A3A0.toInt() }
     private val r = RectF()
 
     fun pintar(c: Canvas, parpado: Float = 1f, dormido: Boolean = false) {
@@ -81,13 +79,6 @@ class PintorSapo {
                 c.drawCircle(cx - 2.5f, 88.5f, 3f, blanco)
                 c.restore()
             }
-        }
-
-        listOf(60f, 196f).forEach { cx ->
-            r.set(cx - 22f, 128f, cx + 22f, 154f)
-            c.drawOval(r, halo)
-            r.set(cx - 20f, 130f, cx + 20f, 152f)
-            c.drawOval(r, cachete)
         }
     }
 }

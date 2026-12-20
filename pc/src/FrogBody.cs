@@ -104,23 +104,6 @@ public partial class Frog
         DrawSetTransformMatrix(Transform2D.Identity);
     }
 
-    void DrawCheeks()
-    {
-        var look = Look;
-        for (int s = -1; s <= 1; s += 2)
-        {
-            var c = new Vector2(s * R * 0.66f, -R * 0.08f) + look * 0.9f;
-            float sq = Mathf.Clamp(1f - Mathf.Abs(Mathf.Sin(Yaw)) * (Mathf.Sign(Yaw) == s ? 0.5f : 0.1f), 0.4f, 1f);
-            DrawSetTransformMatrix(BaseXf() * new Transform2D(0f, new Vector2(sq * 0.19f / 0.106f, 1f), 0f, c));
-            float ry = R * 0.106f * (1f + 0.15f * _cheek.V);
-            var ck = Cheek.Lerp(new Color("ff5c8a"), 0.35f * _cheek.V);
-            DrawCircle(Vector2.Zero, ry * 1.3f, new Color(ck, 0.12f + 0.12f * _cheek.V), true, -1f, true);
-            DrawCircle(Vector2.Zero, ry * 1.12f, new Color(ck, 0.35f), true, -1f, true);
-            DrawCircle(Vector2.Zero, ry, new Color(ck, Mathf.Min(1f, 0.86f + 0.14f * _cheek.V)), true, -1f, true);
-        }
-        DrawSetTransformMatrix(BaseXf());
-    }
-
     void DrawCapsule(float w, float h, Color col)
     {
         float r = w * 0.5f, half = h * 0.5f - r;

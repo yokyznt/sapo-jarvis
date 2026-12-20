@@ -216,7 +216,6 @@ public partial class Frog
         DrawSetTransformMatrix(xf);
         DrawSoftBody(_jelly.Outline(Vector2.Zero, Vector2.One, 3));
         DrawAccessory();
-        DrawCheeks();
         DrawEye(xf, -1);
         DrawEye(xf, 1);
         DrawTear(xf);

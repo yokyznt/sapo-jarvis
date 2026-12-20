@@ -39,17 +39,12 @@ ACC = {
     "moon": '<path d="M78 -118 A16 16 0 1 0 96 -96 A13 13 0 1 1 78 -118Z" fill="{a}" stroke="{d}" stroke-width="2"/>',
     "sparkle": '<path d="M88 -104 L93 -90 L107 -85 L93 -80 L88 -66 L83 -80 L69 -85 L83 -90Z" fill="{a}" stroke="{d}" stroke-width="2"/>',
 }
-FRECKLES = ((-0.1, -0.03), (0.04, -0.07), (0.08, 0.05))
 
 path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in outline()) + "Z"
 for s in skins:
-    b, ink, cheek, acc = s["body"], "#" + s["outline"], "#" + s["cheek"], "#" + s["accent"]
-    top, bottom, edge, freckle = hsv(b, 0.82, 1.06), hsv(b, 1.12, 0.9), hsv(b, 1.2, 0.72), hsv(b, 1.35, 0.58)
+    b, ink, acc = s["body"], "#" + s["outline"], "#" + s["accent"]
+    top, bottom, edge = hsv(b, 0.82, 1.06), hsv(b, 1.12, 0.9), hsv(b, 1.2, 0.72)
     eyes = "".join(f'<ellipse cx="{side * R * 0.36:.1f}" cy="{-R * 0.18:.1f}" rx="{R * 0.135:.1f}" ry="{R * 0.2:.1f}" fill="{ink}"/>' for side in (-1, 1))
-    cheeks = ""
-    for side in (-1, 1):
-        cx, cy = side * R * 0.62, R * 0.14
-        cheeks += "".join(f'<circle cx="{cx + fx * side * R:.1f}" cy="{cy + fy * R:.1f}" r="{R * 0.045:.1f}" fill="{freckle}"/>' for fx, fy in FRECKLES)
     extra = ACC.get(s["accessory"], "").format(a=acc, d=hsv(s["accent"], 1.1, 0.7))
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="-120 -125 240 230" width="240" height="230">
   <defs>
@@ -60,7 +55,6 @@ for s in skins:
   <path d="{path}" fill="url(#g)" stroke="{edge}" stroke-width="3"/>
   <path d="{path}" fill="url(#h)"/>
   <g transform="translate(0 22)">{extra}</g>
-  {cheeks}
   {eyes}
 </svg>
 '''
