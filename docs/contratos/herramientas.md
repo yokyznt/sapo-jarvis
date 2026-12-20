@@ -63,3 +63,14 @@ En `brain/tests/frases/frases.jsonl` cada línea es:
 | `charla` | - | no |
 
 `instalar` (cualquier instalación) también confirma.
+
+## Despacho local: qué falta en el Toolbox
+
+`despachar` solo traduce a herramientas que ya existen en `brain/sapo/tools.py`. Estas siguen cayendo a la IA (o al flujo propio del cerebro) hasta que alguien cree la herramienta real:
+
+- `sistema.brillo`, `obs.grabar`, `obs.escena` (el Toolbox solo tiene `clip`), `web.leer`.
+- `archivos.buscar`, `archivos.mover`, `archivos.copiar`, `archivos.renombrar`.
+- `recordatorios.listar`; `recordatorios.crear` con "mañana a las N" (`set_timer` no entiende el día).
+- `whatsapp.enviar`, `discord.enviar` (confirman; no hay herramienta, así que nunca se ejecutan sin confirmar).
+- `memoria.*` y `hermes.*`: el cerebro ya los atiende fuera del Toolbox (`learn`, `forget`, `for_hermes`).
+- `cancelar`, `deshacer`, `musica.control` con `repetir`.
