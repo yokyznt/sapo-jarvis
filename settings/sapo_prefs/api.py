@@ -17,7 +17,7 @@ class Api:
         self._frame = None
 
     def state(self) -> dict:
-        cfg = store.effective()
+        cfg = {**store.effective(), **store.lists()}
         return {
             "config": cfg,
             "skins": system.skins(),
@@ -43,6 +43,15 @@ class Api:
         try:
             with self._lock:
                 return {"ok": True, "value": store.update(section, key, value)}
+        except (KeyError, ValueError) as e:
+            return {"ok": False, "error": str(e).strip("'")}
+        except OSError:
+            return {"ok": False, "error": "No pude guardar el archivo de configuración."}
+
+    def set_list(self, name: str, value) -> dict:
+        try:
+            with self._lock:
+                return {"ok": True, "value": store.update_list(name, value)}
         except (KeyError, ValueError) as e:
             return {"ok": False, "error": str(e).strip("'")}
         except OSError:

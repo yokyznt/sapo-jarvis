@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from .attention import Attention, Foreground
-from .config import PROMPTS, LiveConfig, static_config
+from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
 from .facts import arithmetic, asks_fact, verified
 from .llm import LLM
@@ -834,7 +834,26 @@ class Brain:
             reply.fact = ""
         return reply or self.canned("error")
 
-    async def on_chat(self, text: str) -> None:
+    def macro_for(self, text: str) -> Macro | None:
+        macros = getattr(self.config, "macros", ())
+        if not macros:
+            return None
+        key = norm_phrase(text)
+        for prefix in ("", "oye sapo ", "sapo "):
+            if prefix and not key.startswith(prefix):
+                continue
+            rest = key[len(prefix):]
+            for macro in macros:
+                if macro.key == rest:
+                    return macro
+        return None
+
+    async def run_macro(self, macro: Macro) -> None:
+        log.info("macro «%s»: %d pasos", macro.phrase, len(macro.steps))
+        for step in macro.steps:
+            await self.on_chat(step, macros=False)
+
+    async def on_chat(self, text: str, macros: bool = True) -> None:
         self.interacted()
         if self.pending:
             answer = parse_yes_no(text)
@@ -842,6 +861,10 @@ class Brain:
             if answer is not None:
                 return
         self.last_heard_chat = self.clock()
+        macro = self.macro_for(text) if macros else None
+        if macro is not None:
+            await self.run_macro(macro)
+            return
         if asks_hermes_detail(text):
             self.memory.add_message("user", text)
             await self.deliver(await self.hermes_detail())

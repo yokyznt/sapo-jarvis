@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 from . import system
@@ -304,6 +305,80 @@ SCHEMA = {
         "enabled": _bool,
     },
 }
+
+
+MAX_MACROS = 20
+MAX_STEPS = 8
+
+
+def phrase_key(text: str) -> str:
+    t = unicodedata.normalize("NFKD", text.lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", t).split())
+
+
+def _macros(v):
+    if not isinstance(v, list):
+        raise ValueError("debe ser lista")
+    if len(v) > MAX_MACROS:
+        raise ValueError(f"máximo {MAX_MACROS} comandos")
+    out, seen = [], set()
+    for item in v:
+        if not isinstance(item, dict):
+            raise ValueError("comando inválido")
+        phrase = " ".join(_text(80)(item.get("frase", "")).split())
+        if not 3 <= len(phrase) <= 60:
+            raise ValueError("la frase va de 3 a 60 caracteres")
+        key = phrase_key(phrase)
+        if not key:
+            raise ValueError("la frase necesita letras o números")
+        if key in seen:
+            raise ValueError(f"«{phrase}» está repetida")
+        seen.add(key)
+        steps = item.get("pasos")
+        if not isinstance(steps, list):
+            raise ValueError("los pasos deben ser una lista")
+        clean = [" ".join(_text(200)(s).split()) for s in steps]
+        clean = [s for s in clean if s]
+        if not 1 <= len(clean) <= MAX_STEPS:
+            raise ValueError(f"«{phrase}» necesita de 1 a {MAX_STEPS} pasos")
+        out.append({"frase": phrase, "pasos": clean})
+    return out
+
+
+LISTS = {"macros": _macros}
+
+
+def lenient_list(name: str, raw):
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        try:
+            out = validate_list(name, out + [item])
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def lists(data: dict | None = None) -> dict:
+    data = load() if data is None else data
+    return {name: lenient_list(name, data.get(name)) for name in LISTS}
+
+
+def validate_list(name: str, value):
+    check = LISTS.get(name)
+    if check is None:
+        raise KeyError(f"{name} no existe")
+    return check(value)
+
+
+def update_list(name: str, value):
+    clean = validate_list(name, value)
+    data = load()
+    data[name] = clean
+    write_json(config_path(), data)
+    return clean
 
 
 def validate(section: str, key: str, value):

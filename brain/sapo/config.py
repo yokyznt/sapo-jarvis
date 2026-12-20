@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -308,6 +310,75 @@ class PhoneConfig:
         return cls(enabled, name)
 
 
+MAX_MACROS = 20
+MAX_STEPS = 8
+APP_ACTIONS = ("callado", "sin_comentarios", "ocultar")
+
+
+def norm_phrase(text: str) -> str:
+    t = unicodedata.normalize("NFKD", str(text).lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", t).split())
+
+
+@dataclass(frozen=True)
+class Macro:
+    phrase: str
+    steps: tuple[str, ...]
+
+    @property
+    def key(self) -> str:
+        return norm_phrase(self.phrase)
+
+
+def parse_macros(raw: Any) -> tuple[Macro, ...]:
+    if not isinstance(raw, list):
+        return ()
+    out: list[Macro] = []
+    seen: set[str] = set()
+    for item in raw:
+        if len(out) >= MAX_MACROS:
+            break
+        if not isinstance(item, dict):
+            continue
+        phrase, steps = item.get("frase"), item.get("pasos")
+        if not isinstance(phrase, str) or not isinstance(steps, list):
+            continue
+        phrase = " ".join(phrase.split())
+        clean = tuple(" ".join(s.split()) for s in steps if isinstance(s, str) and s.strip())
+        if not 3 <= len(phrase) <= 60 or not 1 <= len(clean) <= MAX_STEPS:
+            continue
+        key = norm_phrase(phrase)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(Macro(phrase, clean))
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class AppRule:
+    process: str
+    action: str
+
+
+def parse_apps(raw: Any) -> tuple[AppRule, ...]:
+    if not isinstance(raw, list):
+        return ()
+    out: dict[str, AppRule] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        process, action = item.get("proceso"), item.get("accion")
+        if not isinstance(process, str) or action not in APP_ACTIONS:
+            continue
+        process = process.strip().lower()
+        if not process or len(process) > 80 or process in out:
+            continue
+        out[process] = AppRule(process, action)
+    return tuple(out.values())
+
+
 def config_path() -> Path:
     return home_dir() / "config.json"
 
@@ -320,6 +391,8 @@ class LiveConfig:
         self.voice = VoiceConfig()
         self.clips = ClipsConfig()
         self.phone = PhoneConfig()
+        self.macros: tuple[Macro, ...] = ()
+        self.apps: tuple[AppRule, ...] = ()
         self.listeners: list[Callable[[BrainConfig], None]] = []
         self.poll()
 
@@ -351,6 +424,8 @@ class LiveConfig:
         self.voice = voice
         self.clips = clips
         self.phone = phone
+        self.macros = parse_macros(section.get("macros"))
+        self.apps = parse_apps(section.get("apps"))
         if new == self.brain:
             return voice_changed
         self.brain = new

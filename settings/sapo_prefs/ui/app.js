@@ -110,6 +110,7 @@ function render() {
   renderChips();
   renderStartup();
   renderPhone();
+  renderMacros();
 }
 
 let voiceBusy = false;
@@ -177,6 +178,69 @@ function renderStage() {
     void frog.offsetWidth;
     frog.classList.add("pop");
   }
+}
+
+let macroEdit = -1;
+
+function macroForm(i) {
+  macroEdit = i;
+  const m = i >= 0 ? S.config.macros[i] : null;
+  $("#macro-phrase").value = m ? m.frase : "";
+  $("#macro-steps").value = m ? m.pasos.join("\n") : "";
+  $("#macro-cancel").hidden = !m;
+  $("#macro-save").textContent = m ? "Guardar cambios" : "Guardar comando";
+}
+
+async function putList(name, list) {
+  const r = await pywebview.api.set_list(name, list);
+  if (r.ok) { S.config[name] = r.value; saved(); } else toast("No se guardó: " + r.error);
+  return r.ok;
+}
+
+function renderMacros() {
+  const list = $("#macros");
+  const items = S.config.macros;
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Todavía no tienes comandos.";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...items.map((m, i) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = m.frase;
+    const steps = document.createElement("span");
+    steps.className = "steps";
+    steps.textContent = m.pasos.join(" → ");
+    info.append(name, steps);
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    const edit = document.createElement("button");
+    edit.className = "btn";
+    edit.textContent = "Editar";
+    edit.setAttribute("aria-label", "Editar " + m.frase);
+    edit.onclick = () => macroForm(i);
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "Borrar";
+    del.setAttribute("aria-label", "Borrar " + m.frase);
+    del.onclick = async () => {
+      if (await putList("macros", items.filter((_, j) => j !== i))) { macroForm(-1); renderMacros(); }
+    };
+    acts.append(edit, del);
+    li.append(info, acts);
+    return li;
+  }));
+}
+
+async function saveMacro() {
+  const entry = { frase: $("#macro-phrase").value.trim(), pasos: $("#macro-steps").value.split("\n").map(s => s.trim()).filter(Boolean) };
+  const next = S.config.macros.slice();
+  if (macroEdit >= 0) next[macroEdit] = entry; else next.push(entry);
+  if (await putList("macros", next)) { macroForm(-1); renderMacros(); }
 }
 
 function renderPhone() {
@@ -462,6 +526,9 @@ function bind() {
     S.devices = await pywebview.api.devices();
     render();
   }));
+
+  $("#macro-save").onclick = saveMacro;
+  $("#macro-cancel").onclick = () => macroForm(-1);
 
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
   $("#pair-new").onclick = async () => {

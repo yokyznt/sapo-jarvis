@@ -25,10 +25,11 @@
     <button role="tab" data-tab="oido"><i>02</i>Oído</button>
     <button role="tab" data-tab="voz"><i>03</i>Voz</button>
     <button role="tab" data-tab="cerebro"><i>04</i>Cerebro</button>
-    <button role="tab" data-tab="clips"><i>05</i>Clips</button>
-    <button role="tab" data-tab="celular"><i>06</i>Celular</button>
-    <button role="tab" data-tab="inicio"><i>07</i>Inicio</button>
-    <button role="tab" data-tab="acerca"><i>08</i>Acerca de</button>
+    <button role="tab" data-tab="comandos"><i>05</i>Comandos</button>
+    <button role="tab" data-tab="clips"><i>06</i>Clips</button>
+    <button role="tab" data-tab="celular"><i>07</i>Celular</button>
+    <button role="tab" data-tab="inicio"><i>08</i>Inicio</button>
+    <button role="tab" data-tab="acerca"><i>09</i>Acerca de</button>
   </nav>
   <p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
 </aside>
@@ -131,6 +132,20 @@
       <p class="hint">Si la ventana contiene alguna de estas palabras, el sapo no mira.</p>
       <div class="chips" id="chips"></div>
       <div class="keyline"><input type="text" id="chip-in" class="field" placeholder="Agregar palabra" maxlength="80" aria-label="Agregar palabra"><button class="btn" id="chip-add">Agregar</button></div>
+    </div>
+  </section>
+
+  <section id="tab-comandos" class="tab" role="tabpanel" hidden>
+    <h1>Comandos</h1>
+    <div class="group">
+      <h2>Comandos propios</h2>
+      <p class="hint">Una frase que dispara varias órdenes en fila. Hasta 20 comandos y 8 pasos cada uno.</p>
+      <ul class="devices" id="macros"></ul>
+      <div class="editor" id="macro-form">
+        <input type="text" class="field wide" id="macro-phrase" maxlength="60" placeholder="Frase, por ejemplo: modo trabajo" spellcheck="false" aria-label="Frase del comando">
+        <textarea class="field area" id="macro-steps" rows="4" placeholder="Un paso por línea, por ejemplo:&#10;abre spotify&#10;baja el volumen al 30" spellcheck="false" aria-label="Pasos del comando"></textarea>
+        <div class="keyline"><button class="btn primary" id="macro-save">Guardar comando</button><button class="btn" id="macro-cancel" hidden>Cancelar</button></div>
+      </div>
     </div>
   </section>
 
