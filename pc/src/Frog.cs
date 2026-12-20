@@ -89,6 +89,7 @@ public partial class Frog : Node2D
     float _lowHold;
     Timer _dormantTimer;
     const int WinMin = 256;
+    float _quietT;
     Vector2 Origin => _win.Position;
     Rect2I Area => _desk.AreaAt(_pos).Work;
     int MinTopGap => (int)(R * 2.6f);
@@ -273,7 +274,11 @@ public partial class Frog : Node2D
         TickTray(dt);
         UpdateRegion();
         QueueRedraw();
-        int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
+        bool sleeping = _state == State.Sleep && !_speaking;
+        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
+            && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;
+        _quietT = quiet ? _quietT + dt : 0f;
+        int fps = _quietT <= 0.5f ? 60 : sleeping ? 20 : 30;
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
     }
