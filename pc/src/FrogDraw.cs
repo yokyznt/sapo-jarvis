@@ -126,7 +126,7 @@ public partial class Frog
     {
         var (l, _) = EyeOnSphere(-1);
         var (r, _) = EyeOnSphere(1);
-        return (l, r, R * 0.24f);
+        return (l, r, R * 0.3f);
     }
 
     void UpdateRegion()
@@ -165,11 +165,9 @@ public partial class Frog
         AddAnimRegion(pts);
         if (_skin.Accessory != "none") AddCircle(pts, xf * new Vector2(R * 0.5f, -R * 1.35f), R * 0.75f);
         var o0 = Origin;
-        var need = new Rect2(pts[0] + o0, Vector2.Zero);
-        foreach (var p in pts) need = need.Expand(p + o0);
-        FitWindow(need);
+        FitWindow();
         var shift = o0 - Origin;
-        if (_state is State.Held or State.Air)
+        if (_state is State.Held)
         {
             if (_region.Length == 0) return;
             _region = System.Array.Empty<Vector2>();
@@ -218,12 +216,10 @@ public partial class Frog
         DrawSetTransformMatrix(xf);
         DrawSoftBody(_jelly.Outline(Vector2.Zero, Vector2.One, 3));
         DrawAccessory();
-        DrawCheeks();
         DrawEye(xf, -1);
         DrawEye(xf, 1);
         DrawTear(xf);
         DrawSetTransformMatrix(xf);
-        DrawMouth(xf);
         if (_tonguePhase >= 0)
         {
             var tip = xf.AffineInverse() * (_tip - Origin);

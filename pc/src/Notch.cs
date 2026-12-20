@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Hermes, Detail }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Hermes, Detail, Dock }
+
+public enum NotchEvent { None, Undock, Pet, Prefs }
 
 public struct NotchInput
 {
@@ -14,33 +17,62 @@ public struct NotchInput
     public float Level;
     public bool Connected;
     public float Energy, Mood, Hunger;
-    public bool Asleep;
+    public bool Asleep, Docked, Happy, Dragging;
+    public Color Body, Outline;
 }
 
 public sealed class Notch
 {
-    const int W = 400, H = 136, Top = 8;
+    const int W = 460, H = 112, Row = 30, SlotW = 40;
+    static readonly Vector2 BarSize = new(72, 6);
+    const float BarY = 5f;
     static readonly Color Red = new("d71921");
     static readonly Color Ear = new("38d9ff");
     static readonly Color Grey = new("8c8c8c");
     static readonly Color Dim = new("3a3a3a");
+    static readonly Color BarFill = new(0.80f, 0.80f, 0.82f, 0.96f);
+    static readonly string[] Days = { "dom.", "lun.", "mar.", "mié.", "jue.", "vie.", "sáb." };
+    static readonly string[] Months = { "ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept.", "oct.", "nov.", "dic." };
 
     readonly Window _w;
     readonly Control _c;
     readonly IntPtr _hwnd;
     readonly Font _font, _label;
-    Vector2 _size = new(220, 36);
-    Vector2 _target = new(220, 36);
+    readonly StyleBoxFlat _box = new() { AntiAliasing = true, AntiAliasingSize = 1f };
+    Vector2 _size = new(200, Row), _target = new(200, Row);
+    float _open, _openTarget;
     NotchKind _kind = NotchKind.Idle;
     NotchInput _in;
-    string _text = "", _fit = "";
-    float _fitW, _alpha = 1f, _time, _since, _topT, _detailT;
-    bool _shown, _prevLmb;
+    string _text = "", _wrapKey = "";
+    List<string> _lines = new();
+    float _alpha = 1f, _time, _since, _topT, _hoverT, _leaveT;
+    bool _shown, _prevLmb, _hover, _detail, _pressFrog, _enabled;
+    int _low = -1;
+    Vector2 _pressAt;
+    Vector2I _origin;
     Rect2I _mon;
-    Vector2 _regionSize = new(-1, -1);
+    Rect2 _regionRect = new(-1, -1, 0, 0);
+    Rect2 _slot, _gear, _chev;
     string _mode = "";
+    NotchEvent _event;
 
     public bool Visible => _shown;
+    public bool Peek;
+    public bool Enabled => _enabled;
+    public int Fps
+    {
+        get
+        {
+            if (!_shown) return 0;
+            if (_open != _openTarget || _size != _target || _alpha < 1f || _in.Dragging) return 60;
+            if (_open <= 0f) return 0;
+            if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
+            return 30;
+        }
+    }
+    int _paintKey;
+    readonly StyleBoxFlat _mini = new() { AntiAliasing = true };
+    ImageTexture _dots;
 
     public Notch(Node parent)
     {
@@ -57,7 +89,10 @@ public sealed class Notch
             Size = new Vector2I(W, H),
             Visible = false,
         };
-        _c = new Control { Size = new Vector2(W, H), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _c = new Control { Size = new Vector2(W, H), MouseFilter = Control.MouseFilterEnum.Ignore, TextureRepeat = CanvasItem.TextureRepeatEnum.Enabled };
+        var img = Image.CreateEmpty(6, 6, false, Image.Format.Rgba8);
+        foreach (var (x, y) in new[] { (2, 2), (3, 2), (2, 3), (3, 3) }) img.SetPixel(x, y, new Color(1f, 1f, 1f, 0.5f));
+        _dots = ImageTexture.CreateFromImage(img);
         _c.Draw += Paint;
         _w.AddChild(_c);
         parent.AddChild(_w);
@@ -67,11 +102,18 @@ public sealed class Notch
         ex = (ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE) & ~Win32.WS_EX_APPWINDOW;
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, W, H, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, W, H, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
         var sys = new SystemFont { FontNames = new[] { "Space Mono", "Doto", "Consolas", "Courier New" }, FontWeight = 400, Antialiasing = TextServer.FontAntialiasing.Gray };
         _font = sys;
-        _label = new FontVariation { BaseFont = sys, SpacingGlyph = 2 };
-        SetRegion(_size);
+        _label = new FontVariation { BaseFont = sys, SpacingGlyph = 1 };
+        SetRegion(BarRect().Grow(2f));
+    }
+
+    public NotchEvent TakeEvent()
+    {
+        var e = _event;
+        _event = NotchEvent.None;
+        return e;
     }
 
     static Rect2I PickMonitor(List<MonitorArea> areas, string mode)
@@ -85,337 +127,499 @@ public sealed class Notch
         return best.Monitor;
     }
 
-    public void Update(float dt, NotchInput input, List<MonitorArea> areas, bool hide, bool lowered)
+    public bool DockZone(Vector2 screen)
+    {
+        if (!_shown) return false;
+        var l = screen - (Vector2)_origin;
+        return l.Y >= 0f && l.Y < 84f && Mathf.Abs(l.X - W * 0.5f) < 210f;
+    }
+
+    public void Update(float dt, NotchInput input, Desktop desk, bool hide, bool lowered)
     {
         _time += dt;
         var mode = Config.GetString("notch", "principal").Trim().ToLowerInvariant();
-        bool off = mode is "apagado" or "off" or "no" || hide;
+        _enabled = mode is not ("apagado" or "off" or "no");
+        var mon = PickMonitor(desk.Areas, mode);
+        bool off = !_enabled || hide || mon.Size.X == 0 || desk.FullscreenOn(mon) || desk.GameRunning && desk.GameMonitor == mon;
         if (off)
         {
             if (_shown) Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
             _shown = false;
+            _low = -1;
+            _open = 0f;
             _prevLmb = Win32.KeyDown(0x01);
             return;
         }
-        var mon = PickMonitor(areas, mode);
         if (mon != _mon || mode != _mode || !_shown)
         {
             _mon = mon;
             _mode = mode;
-            int x = mon.Position.X + (mon.Size.X - W) / 2;
-            Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, x, mon.Position.Y, W, H, Win32.SWP_NOACTIVATE);
+            _origin = new Vector2I(mon.Position.X + (mon.Size.X - W) / 2, mon.Position.Y);
+            Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, _origin.X, _origin.Y, W, H, Win32.SWP_NOACTIVATE);
             if (!_shown) Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
             _shown = true;
+            _low = -1;
+        }
+        int low = lowered && _open < 0.5f ? 1 : 0;
+        if (low != _low)
+        {
+            _low = low;
+            Win32.SetWindowPos(_hwnd, low == 1 ? Win32.HWND_NOTOPMOST : Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
         }
         _topT -= dt;
         if (_topT <= 0f)
         {
-            _topT = 1f;
-            KeepOnTop(lowered);
+            _topT = 0.5f;
+            KeepOnTop(low != 0);
         }
-        PollClick();
-        if (_detailT > 0f)
-        {
-            _detailT -= dt;
-            input.Kind = NotchKind.Detail;
-        }
+        Win32.GetCursorPos(out var cp);
+        var cur = new Vector2(cp.X, cp.Y);
+        var local = cur - (Vector2)_origin;
+        bool lmb = Win32.KeyDown(0x01);
+        UpdateHover(dt, local, lmb, input.Dragging);
+        if (_hover && input.Kind == NotchKind.Idle && _detail) input.Kind = NotchKind.Detail;
         _in = input;
         if (input.Kind != _kind)
         {
-            _alpha = Mathf.Max(0f, _alpha - dt * 9f);
+            _alpha = Mathf.Max(0f, _alpha - dt * 10f);
             if (_alpha <= 0f)
             {
                 _kind = input.Kind;
                 _since = 0f;
             }
         }
-        else _alpha = Mathf.Min(1f, _alpha + dt * 5f);
+        else _alpha = Mathf.Min(1f, _alpha + dt * 6f);
         _since += dt;
         var txt = (input.Text ?? "").Replace('\n', ' ').Trim();
-        if (txt != _text) { _text = txt; _fitW = -1f; }
-        _target = _kind switch
-        {
-            NotchKind.Idle => new Vector2(220, 36),
-            NotchKind.Detail => new Vector2(360, 112),
-            _ => new Vector2(360, 72),
-        };
-        float k = 1f - Mathf.Exp(-dt * 10f);
+        if (txt != _text) _text = txt;
+        _openTarget = _kind != NotchKind.Idle || _hover || Peek ? 1f : 0f;
+        if (_openTarget > 0f) SysStats.Want();
+        _target = Layout();
+        float k = 1f - Mathf.Exp(-dt * 14f);
+        _open = Mathf.MoveToward(Mathf.Lerp(_open, _openTarget, k), _openTarget, dt * 0.6f);
+        if (Mathf.Abs(_open - _openTarget) < 0.004f) _open = _openTarget;
         _size = _size.Lerp(_target, k);
         if (_size.DistanceTo(_target) < 0.4f) _size = _target;
-        var need = _size == _target ? _target : new Vector2(Mathf.Max(_size.X, _target.X), Mathf.Max(_size.Y, _target.Y));
-        if (_size == _target) SetRegion(_target);
-        else if (need.X > _regionSize.X + 0.5f || need.Y > _regionSize.Y + 0.5f) SetRegion(need);
-        _c.QueueRedraw();
+        UpdateRects();
+        PollClick(cur, local, lmb);
+        FitRegion();
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Dragging, _open > 0f ? (int)_time : -1, _kind);
+        if (Fps > 0 || key != _paintKey)
+        {
+            _paintKey = key;
+            _c.QueueRedraw();
+        }
+    }
+
+    void UpdateHover(float dt, Vector2 local, bool lmb, bool dragging)
+    {
+        bool zone;
+        if (_open < 0.5f) zone = local.Y >= 0f && local.Y < 18f && Mathf.Abs(local.X - W * 0.5f) < 80f;
+        else zone = local.Y >= 0f && Shape(1f).Grow(14f).HasPoint(local);
+        if (dragging) zone = false;
+        if (zone && lmb && !_hover && !_pressFrog) zone = false;
+        if (zone)
+        {
+            _leaveT = 0f;
+            _hoverT += dt;
+            if (_hoverT > 0.12f) _hover = true;
+        }
+        else
+        {
+            _hoverT = 0f;
+            if (_pressFrog) return;
+            _leaveT += dt;
+            if (_leaveT > 0.45f) { _hover = false; _detail = false; }
+        }
+    }
+
+    Vector2 Layout()
+    {
+        switch (_kind)
+        {
+            case NotchKind.Idle: return new Vector2(440, Row);
+            case NotchKind.Detail: return new Vector2(440, Row + 66);
+            case NotchKind.Listening: return new Vector2(220, Row);
+            case NotchKind.Thinking: return new Vector2(200, Row);
+            case NotchKind.Dock: return new Vector2(260, Row);
+        }
+        if (_text.Length == 0) return new Vector2(200, Row);
+        float tw = _font.GetStringSize(_text, HorizontalAlignment.Left, -1, 12).X;
+        float w = Mathf.Clamp(tw + SlotW + 22f, 200f, 440f);
+        Wrap(w - SlotW - 18f);
+        return new Vector2(w, _lines.Count > 1 ? 48 : Row);
+    }
+
+    void Wrap(float width)
+    {
+        var key = width + "|" + _text;
+        if (key == _wrapKey) return;
+        _wrapKey = key;
+        _lines = new List<string>();
+        var line = "";
+        foreach (var word in _text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var t = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && _font.GetStringSize(t, HorizontalAlignment.Left, -1, 12).X > width)
+            {
+                _lines.Add(line);
+                line = word;
+            }
+            else line = t;
+        }
+        if (line.Length > 0) _lines.Add(line);
+    }
+
+    static Rect2 BarRect() => new(new Vector2((W - BarSize.X) * 0.5f, BarY), BarSize);
+
+    Rect2 Open(Vector2 size) => new(new Vector2((W - size.X) * 0.5f, 0f), size);
+
+    Rect2 Shape(float e)
+    {
+        var a = BarRect();
+        var b = Open(_size);
+        return new Rect2(a.Position.Lerp(b.Position, e), a.Size.Lerp(b.Size, e));
+    }
+
+    static float Ease(float t) => 1f - Mathf.Pow(1f - Mathf.Clamp(t, 0f, 1f), 3f);
+
+    void UpdateRects()
+    {
+        var r = Open(_size);
+        _slot = new Rect2(r.Position.X + 4f, 0f, SlotW, Row);
+        _chev = new Rect2(r.End.X - 30f, 0f, 26f, Row);
+        _gear = new Rect2(r.End.X - 56f, 0f, 26f, Row);
+    }
+
+    void PollClick(Vector2 cur, Vector2 local, bool lmb)
+    {
+        bool live = _open > 0.9f && _alpha > 0.5f;
+        if (lmb && !_prevLmb && live)
+        {
+            bool info = _kind is NotchKind.Idle or NotchKind.Detail;
+            if (_in.Docked && _slot.HasPoint(local)) { _pressFrog = true; _pressAt = cur; }
+            else if (info && _gear.HasPoint(local)) _event = NotchEvent.Prefs;
+            else if (info && _chev.HasPoint(local)) _detail = !_detail;
+        }
+        if (_pressFrog)
+        {
+            if (!lmb) { _pressFrog = false; _event = NotchEvent.Pet; }
+            else if (cur.DistanceTo(_pressAt) > 8f) { _pressFrog = false; _event = NotchEvent.Undock; }
+        }
+        _prevLmb = lmb;
+    }
+
+    void FitRegion()
+    {
+        Rect2 need;
+        if (_open <= 0f && _openTarget <= 0f) need = BarRect().Grow(2f);
+        else if (_open >= 1f && _openTarget >= 1f && _size == _target) need = Open(_target).Grow(2f);
+        else
+        {
+            var a = Open(new Vector2(Mathf.Max(_size.X, _target.X), Mathf.Max(_size.Y, _target.Y))).Grow(2f);
+            need = _regionRect.Size.X > 0 ? a.Merge(_regionRect) : a;
+        }
+        need = new Rect2(need.Position.Floor(), need.Size.Ceil());
+        if (need != _regionRect) SetRegion(need);
+    }
+
+    void SetRegion(Rect2 r)
+    {
+        _regionRect = r;
+        var p = r.Position;
+        var e = r.End;
+        e.Y = Mathf.Min(e.Y, H);
+        _w.MousePassthroughPolygon = new[] { p, new Vector2(e.X, p.Y), e, new Vector2(p.X, e.Y) };
     }
 
     void KeepOnTop(bool lowered)
     {
         if (lowered) return;
-        var p = Pill(_size).GetCenter();
-        Win32.GetWindowRect(_hwnd, out var r);
-        var hit = Win32.WindowFromPoint(new Win32.POINT { X = r.Left + (int)p.X, Y = r.Top + (int)p.Y });
+        var p = Shape(Ease(_open)).GetCenter();
+        var hit = Win32.WindowFromPoint(new Win32.POINT { X = _origin.X + (int)p.X, Y = _origin.Y + (int)p.Y });
         if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
-    }
-
-    void PollClick()
-    {
-        bool lmb = Win32.KeyDown(0x01);
-        if (lmb && !_prevLmb && Win32.GetCursorPos(out var c) && Win32.GetWindowRect(_hwnd, out var r))
-        {
-            var local = new Vector2(c.X - r.Left, c.Y - r.Top);
-            if (Pill(_size).Grow(2f).HasPoint(local)) _detailT = _detailT > 0f ? 0f : 6f;
-        }
-        _prevLmb = lmb;
-    }
-
-    static Rect2 Pill(Vector2 size) => new(new Vector2((W - size.X) * 0.5f, Top), size);
-
-    static float Radius(Vector2 size) => Mathf.Min(size.Y * 0.5f, 30f);
-
-    void SetRegion(Vector2 size)
-    {
-        if (size == _regionSize) return;
-        _regionSize = size;
-        _w.MousePassthroughPolygon = Capsule(Pill(size).Grow(1.5f), Radius(size) + 1.5f);
-    }
-
-    static Vector2[] Capsule(Rect2 r, float rad)
-    {
-        rad = Mathf.Min(rad, Mathf.Min(r.Size.X, r.Size.Y) * 0.5f);
-        var pts = new List<Vector2>();
-        var centers = new[]
-        {
-            new Vector2(r.End.X - rad, r.Position.Y + rad),
-            new Vector2(r.End.X - rad, r.End.Y - rad),
-            new Vector2(r.Position.X + rad, r.End.Y - rad),
-            new Vector2(r.Position.X + rad, r.Position.Y + rad),
-        };
-        for (int c = 0; c < 4; c++)
-        {
-            float a0 = -Mathf.Pi * 0.5f + c * Mathf.Pi * 0.5f;
-            for (int i = 0; i < 8; i++)
-            {
-                float a = a0 + i / 8f * Mathf.Pi * 0.5f;
-                pts.Add(centers[c] + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rad);
-            }
-        }
-        return pts.ToArray();
-    }
-
-    static bool Inside(Rect2 r, float rad, Vector2 p)
-    {
-        if (!r.HasPoint(p)) return false;
-        float cx = Mathf.Clamp(p.X, r.Position.X + rad, r.End.X - rad);
-        float cy = Mathf.Clamp(p.Y, r.Position.Y + rad, r.End.Y - rad);
-        return p.DistanceSquaredTo(new Vector2(cx, cy)) <= rad * rad;
     }
 
     void Paint()
     {
         if (!_shown) return;
-        var r = Pill(_size);
-        float rad = Radius(_size);
-        var box = new StyleBoxFlat { BgColor = new Color(0f, 0f, 0f, 0.97f), BorderColor = new Color(1f, 1f, 1f, 0.09f), AntiAliasing = true, AntiAliasingSize = 1f };
-        box.SetBorderWidthAll(1);
-        box.SetCornerRadiusAll((int)rad);
-        _c.DrawStyleBox(box, r);
-        var inner = r.Grow(-4f);
-        float irad = Mathf.Max(1f, rad - 4f);
-        var dot = new Color(1f, 1f, 1f, 0.07f);
-        for (float y = 7f; y < H; y += 6f)
-            for (float x = 5f; x < W; x += 6f)
-            {
-                var p = new Vector2(x, y);
-                if (Inside(inner, irad, p)) _c.DrawCircle(p, 0.85f, dot, true, -1f, true);
-            }
-        float a = _alpha * Mathf.Clamp(1f - (_size - _target).Length() / 60f, 0f, 1f);
+        float e = Ease(_open);
+        var r = Shape(e);
+        float topR = Mathf.Lerp(3f, 0f, e), botR = Mathf.Lerp(3f, 14f, e);
+        var bar = _in.Docked ? new Color(_in.Body, 0.97f) : BarFill;
+        if (_in.Dragging && _open < 0.5f) bar = bar.Lerp(Red, 0.5f + 0.5f * Mathf.Sin(_time * 6f));
+        _box.BgColor = bar.Lerp(new Color(0f, 0f, 0f, 0.97f), Mathf.Clamp(e * 1.6f, 0f, 1f));
+        bool dock = _kind == NotchKind.Dock && e > 0.5f;
+        _box.BorderColor = dock ? new Color(Red, 0.9f) : new Color(0f, 0f, 0f, 0.55f).Lerp(new Color(1f, 1f, 1f, 0.1f), e);
+        _box.SetBorderWidthAll(dock ? 2 : 1);
+        _box.BorderWidthTop = e > 0.6f ? 0 : 1;
+        _box.CornerRadiusTopLeft = _box.CornerRadiusTopRight = Mathf.RoundToInt(topR);
+        _box.CornerRadiusBottomLeft = _box.CornerRadiusBottomRight = Mathf.RoundToInt(botR);
+        _c.DrawStyleBox(_box, r);
+        if (e < 0.6f) return;
+        var dot = new Color(1f, 1f, 1f, 0.12f * e);
+        var inner = r.Grow(-5f);
+        float body = Mathf.Max(0f, inner.End.Y - 8f);
+        _c.DrawTextureRect(_dots, new Rect2(inner.Position.X, 2f, inner.Size.X, body), true, dot);
+        _c.DrawTextureRect(_dots, new Rect2(inner.Position.X + 6f, 2f + body, Mathf.Max(0f, inner.Size.X - 12f), Mathf.Max(0f, inner.End.Y - 2f - body)), true, dot);
+        float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 50f, 0f, 1f);
         if (a <= 0.01f) return;
+        var o = Open(_size);
+        var c = new Vector2(_slot.GetCenter().X, Row * 0.5f);
         switch (_kind)
         {
-            case NotchKind.Idle: PaintIdle(r, a); break;
-            case NotchKind.Listening: PaintListening(r, a); break;
-            case NotchKind.Thinking: PaintThinking(r, a); break;
-            case NotchKind.Speaking: PaintSpeaking(r, a); break;
-            case NotchKind.Say: PaintText(r, a, "SAPO DICE", Red); break;
-            case NotchKind.Hermes: PaintText(r, a, "HERMES", Red); break;
-            case NotchKind.Detail: PaintDetail(r, a); break;
+            case NotchKind.Idle: PaintInfo(o, a); break;
+            case NotchKind.Detail: PaintInfo(o, a); PaintDetail(o, a); break;
+            case NotchKind.Listening: PaintListening(o, c, a); break;
+            case NotchKind.Thinking: PaintThinking(o, c, a); break;
+            case NotchKind.Dock: PaintDock(o, c, a); break;
+            default: PaintText(o, c, a); break;
         }
     }
 
-    void Label(Vector2 at, string s, Color c, int size = 10) => _c.DrawString(_label, at, s, HorizontalAlignment.Left, -1, size, c);
+    void Label(Vector2 at, string s, Color c, int size = 9) => _c.DrawString(_label, at, s, HorizontalAlignment.Left, -1, size, c);
 
-    void Text(Vector2 at, string s, Color c, int size = 13) => _c.DrawString(_font, at, s, HorizontalAlignment.Left, -1, size, c);
+    void Text(Vector2 at, string s, Color c, int size = 12) => _c.DrawString(_font, at, s, HorizontalAlignment.Left, -1, size, c);
 
-    string Fit(string s, float width, int size)
+    float Width(string s, int size, bool label = false) => (label ? _label : _font).GetStringSize(s, HorizontalAlignment.Left, -1, size).X;
+
+    void SlotIcon(Vector2 c, float a)
     {
-        if (_fitW == width) return _fit;
-        _fitW = width;
-        _fit = s;
-        if (_font.GetStringSize(s, HorizontalAlignment.Left, -1, size).X <= width) return _fit;
-        int lo = 0, hi = s.Length;
-        while (lo < hi)
-        {
-            int mid = (lo + hi + 1) / 2;
-            if (_font.GetStringSize(s[..mid] + "…", HorizontalAlignment.Left, -1, size).X <= width) lo = mid;
-            else hi = mid - 1;
-        }
-        _fit = s[..lo].TrimEnd() + "…";
-        return _fit;
+        if (_in.Docked) MiniFrog(c, a);
+        else _c.DrawCircle(c, 3.5f, new Color(_in.Connected ? Red : Grey, a * (0.6f + 0.4f * Mathf.Sin(_time * 1.6f))), true, -1f, true);
     }
 
-    string FitTail(string s, float width, int size)
+    void PaintInfo(Rect2 r, float a)
     {
-        if (_font.GetStringSize(s, HorizontalAlignment.Left, -1, size).X <= width) return s;
-        int lo = 0, hi = s.Length;
-        while (lo < hi)
+        float y = Row * 0.5f + 4f;
+        SlotIcon(new Vector2(_slot.GetCenter().X, Row * 0.5f), a);
+        var now = DateTime.Now;
+        var date = Days[(int)now.DayOfWeek] + " " + now.Day + " " + Months[now.Month - 1];
+        int h12 = now.Hour % 12 == 0 ? 12 : now.Hour % 12;
+        var clock = h12.ToString("00") + ":" + now.Minute.ToString("00") + (now.Hour < 12 ? " a. m." : " p. m.");
+        float x = _slot.End.X;
+        Text(new Vector2(x, y), date, new Color(Grey, a), 11);
+        x += Width(date, 11) + 8f;
+        Text(new Vector2(x, y), clock, new Color(Colors.White, a), 12);
+        float rx = _gear.Position.X - 6f;
+        var stats = new List<(string, int, bool)>();
+        if (SysStats.Battery >= 0) stats.Add(("BAT", SysStats.Battery, SysStats.Battery < 20 && !SysStats.Charging));
+        stats.Add(("RAM", SysStats.Ram, SysStats.Ram > 85));
+        stats.Add(("GPU", SysStats.Gpu, SysStats.Gpu > 90));
+        stats.Add(("CPU", SysStats.Cpu, SysStats.Cpu > 90));
+        foreach (var (name, v, warn) in stats)
         {
-            int mid = (lo + hi) / 2;
-            if (_font.GetStringSize("…" + s[mid..], HorizontalAlignment.Left, -1, size).X <= width) hi = mid;
-            else lo = mid + 1;
+            var val = v < 0 ? "--" : v + "%";
+            float vw = Width(val, 11);
+            Text(new Vector2(rx - vw, y), val, new Color(warn ? Red : Colors.White, a), 11);
+            float lw = Width(name, 8, true);
+            Label(new Vector2(rx - vw - 4f - lw, y - 1f), name, new Color(Grey, a), 8);
+            rx -= vw + lw + 14f;
         }
-        return "…" + s[lo..].TrimStart();
+        Gear(_gear.GetCenter(), a);
+        var cc = _chev.GetCenter();
+        float d = _detail ? -1f : 1f;
+        var col = new Color(Colors.White, a * 0.85f);
+        _c.DrawLine(cc + new Vector2(-4f, -2f * d), cc + new Vector2(0f, 2f * d), col, 1.5f, true);
+        _c.DrawLine(cc + new Vector2(4f, -2f * d), cc + new Vector2(0f, 2f * d), col, 1.5f, true);
     }
 
-    void PaintIdle(Rect2 r, float a)
+    void Gear(Vector2 c, float a)
     {
-        float y = r.Position.Y + r.Size.Y * 0.5f;
-        float pulse = 0.55f + 0.45f * (0.5f + 0.5f * Mathf.Sin(_time * 1.6f));
-        var accent = _in.Connected ? Red : Grey;
-        _c.DrawCircle(new Vector2(r.Position.X + 20f, y), 4f, new Color(accent, a * pulse), true, -1f, true);
-        Label(new Vector2(r.Position.X + 32f, y + 4f), _in.Asleep ? "ZZZ" : "SAPO", new Color(Grey, a));
-        var clock = DateTime.Now.ToString("HH:mm");
-        var sz = _font.GetStringSize(clock, HorizontalAlignment.Left, -1, 13);
-        Text(new Vector2(r.End.X - 20f - sz.X, y + 5f), clock, new Color(Colors.White, a));
-    }
-
-    void Header(Rect2 r, string label, Color accent, float a)
-    {
-        _c.DrawCircle(new Vector2(r.Position.X + 74f, r.Position.Y + 22f), 2.5f, new Color(accent, a), true, -1f, true);
-        Label(new Vector2(r.Position.X + 82f, r.Position.Y + 26f), label, new Color(Grey, a));
-    }
-
-    void PaintListening(Rect2 r, float a)
-    {
-        var ic = new Vector2(r.Position.X + 38f, r.Position.Y + r.Size.Y * 0.5f);
-        float beat = 0.5f + 0.5f * Mathf.Sin(_time * 7f);
-        _c.DrawCircle(ic, 15f + beat, new Color(Ear, 0.16f * a), true, -1f, true);
-        _c.DrawArc(ic, 13f + beat, 0f, Mathf.Tau, 40, new Color(Ear, 0.95f * a), 3f, true);
-        for (int i = 0; i < 2; i++)
+        var col = new Color(Colors.White, a * 0.85f);
+        for (int i = 0; i < 8; i++)
         {
-            float t = Mathf.PosMod(_since * 1.1f + i * 0.5f, 1f);
-            _c.DrawArc(ic, 14f + t * 12f, 0f, Mathf.Tau, 40, new Color(Ear, (1f - t) * 0.7f * a), 2f, true);
+            float t = i * Mathf.Tau / 8f;
+            var d = new Vector2(Mathf.Cos(t), Mathf.Sin(t));
+            _c.DrawLine(c + d * 4.5f, c + d * 6.5f, col, 2f, true);
         }
-        Header(r, "ESCUCHANDO", Ear, a);
-        float x0 = r.Position.X + 82f, yc = r.Position.Y + 48f;
-        for (int col = 0; col < 34; col++)
-        {
-            float x = x0 + col * 7.5f;
-            if (x > r.End.X - 26f) break;
-            float h = 0.25f + 0.75f * Mathf.Abs(Mathf.Sin(_time * 5f + col * 0.55f) * Mathf.Sin(_time * 2.3f + col * 0.21f));
-            int n = 1 + (int)(h * 3f);
-            for (int j = -n; j <= n; j++) _c.DrawCircle(new Vector2(x, yc + j * 4.5f), 1.4f, new Color(Ear, a * (j == 0 ? 1f : 0.75f)), true, -1f, true);
-        }
-    }
-
-    void PaintThinking(Rect2 r, float a)
-    {
-        var ic = new Vector2(r.Position.X + 38f, r.Position.Y + r.Size.Y * 0.5f);
-        for (int i = 0; i < 3; i++)
-        {
-            float t = Mathf.Max(0f, Mathf.Sin(_since * 5f - i * 0.9f));
-            var p = ic + new Vector2((i - 1) * 10f, -t * 6f);
-            _c.DrawCircle(p, 3.6f, new Color(i == 1 ? Red : Colors.White, a * (0.55f + 0.45f * t)), true, -1f, true);
-        }
-        Header(r, "PENSANDO", Red, a);
-        int lit = (int)(_since * 6f) % 14;
-        for (int i = 0; i < 14; i++)
-        {
-            float d = Mathf.PosMod(lit - i, 14);
-            float k = Mathf.Clamp(1f - d / 5f, 0.12f, 1f);
-            _c.DrawCircle(new Vector2(r.Position.X + 86f + i * 12f, r.Position.Y + 48f), 2.2f, new Color(Colors.White, a * k), true, -1f, true);
-        }
-    }
-
-    void PaintSpeaking(Rect2 r, float a)
-    {
-        var ic = new Vector2(r.Position.X + 20f, r.Position.Y + r.Size.Y * 0.5f);
-        float lvl = Mathf.Clamp(_in.Level, 0f, 1f);
-        for (int col = 0; col < 7; col++)
-        {
-            float shape = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(col * 1.7f + _time * 9f));
-            int n = Mathf.Clamp(Mathf.RoundToInt((0.25f + lvl * 0.75f) * shape * 5f), 1, 5);
-            for (int row = 0; row < 5; row++)
-            {
-                bool on = row < n;
-                var p = new Vector2(ic.X + col * 5.5f, ic.Y + 9f - row * 4.5f);
-                _c.DrawCircle(p, 1.5f, on ? new Color(row == 4 ? Red : Colors.White, a) : new Color(Dim, a), true, -1f, true);
-            }
-        }
-        Header(r, "HABLANDO", Red, a);
-        float w = r.End.X - 26f - (r.Position.X + 74f);
-        if (_text.Length > 0) Text(new Vector2(r.Position.X + 74f, r.Position.Y + 52f), FitTail(_text, w, 13), new Color(Colors.White, a));
-    }
-
-    void PaintText(Rect2 r, float a, string label, Color accent)
-    {
-        var ic = new Vector2(r.Position.X + 38f, r.Position.Y + r.Size.Y * 0.5f);
-        if (_kind == NotchKind.Hermes)
-        {
-            _c.DrawArc(ic, 13f, 0f, Mathf.Tau, 40, new Color(Red, a), 2.5f, true);
-            float t = Mathf.PosMod(_since, 1.6f) / 1.6f;
-            _c.DrawArc(ic, 13f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + Mathf.Tau * t, 40, new Color(Colors.White, a), 2.5f, true);
-            var hs = _font.GetStringSize("H", HorizontalAlignment.Left, -1, 14);
-            Text(ic + new Vector2(-hs.X * 0.5f, 5f), "H", new Color(Colors.White, a), 14);
-        }
-        else
-        {
-            for (int i = 0; i < 9; i++)
-            {
-                var p = ic + new Vector2((i % 3 - 1) * 7f, (i / 3 - 1) * 7f);
-                bool on = i != 6 || Mathf.PosMod(_time, 1.2f) < 0.6f;
-                _c.DrawCircle(p, 2.2f, new Color(i == 4 ? Red : Colors.White, on ? a : a * 0.2f), true, -1f, true);
-            }
-        }
-        Header(r, label, accent, a);
-        float w = r.End.X - 26f - (r.Position.X + 74f);
-        if (_text.Length > 0) Text(new Vector2(r.Position.X + 74f, r.Position.Y + 52f), Fit(_text, w, 13), new Color(Colors.White, a));
+        _c.DrawArc(c, 4.2f, 0f, Mathf.Tau, 20, col, 1.6f, true);
+        _c.DrawCircle(c, 1.4f, col, true, -1f, true);
     }
 
     void PaintDetail(Rect2 r, float a)
     {
-        float x = r.Position.X + 26f, y = r.Position.Y + 24f;
-        _c.DrawCircle(new Vector2(x + 2f, y - 4f), 3f, new Color(_in.Connected ? Red : Grey, a), true, -1f, true);
-        Label(new Vector2(x + 12f, y), _in.Connected ? "SAPO · CONECTADO" : "SAPO · SIN CEREBRO", new Color(Grey, a));
-        var clock = DateTime.Now.ToString("HH:mm");
-        var sz = _font.GetStringSize(clock, HorizontalAlignment.Left, -1, 13);
-        Text(new Vector2(r.End.X - 26f - sz.X, y + 1f), clock, new Color(Colors.White, a));
-        Bar(new Vector2(x, y + 24f), "ÁNIMO", _in.Mood, false, a);
-        Bar(new Vector2(x, y + 44f), "ENERGÍA", _in.Energy, false, a);
-        Bar(new Vector2(x, y + 64f), "HAMBRE", _in.Hunger, true, a);
+        float x = r.Position.X + 16f, y = Row + 16f;
+        Bar(new Vector2(x, y), "ÁNIMO", _in.Mood, false, a);
+        Bar(new Vector2(x, y + 18f), "ENERGÍA", _in.Energy, false, a);
+        Bar(new Vector2(x, y + 36f), "HAMBRE", _in.Hunger, true, a);
+        float rx = r.End.X - 16f;
+        var up = SysStats.Uptime;
+        var lines = new List<(string, string, Color)>
+        {
+            ("CEREBRO", _in.Connected ? "conectado" : "sin conexión", _in.Connected ? Colors.White : Red),
+            ("ENCENDIDA", up.Days > 0 ? $"{up.Days}d {up.Hours}h" : $"{up.Hours}h {up.Minutes}m", Colors.White),
+        };
+        if (SysStats.Battery >= 0) lines.Add(("BATERÍA", SysStats.Battery + "%" + (SysStats.Charging ? " +" : ""), Colors.White));
+        else lines.Add(("SAPO", _in.Docked ? "en el notch" : "en el escritorio", Colors.White));
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var (name, val, col) = lines[i];
+            float vw = Width(val, 11);
+            Text(new Vector2(rx - vw, y + i * 18f), val, new Color(col, a), 11);
+            Label(new Vector2(rx - vw - 6f - Width(name, 8, true), y + i * 18f - 1f), name, new Color(Grey, a), 8);
+        }
     }
 
     void Bar(Vector2 at, string name, float v, bool warnHigh, float a)
     {
-        Label(at, name, new Color(Grey, a));
-        int n = 20, lit = Mathf.Clamp(Mathf.RoundToInt(v * n), 0, n);
+        Label(at, name, new Color(Grey, a), 8);
+        int n = 14, lit = Mathf.Clamp(Mathf.RoundToInt(v * n), 0, n);
         bool warn = warnHigh ? v > 0.7f : v < 0.25f;
         for (int i = 0; i < n; i++)
+            _c.DrawCircle(new Vector2(at.X + 62f + i * 7f, at.Y - 3f), 2f, new Color(i < lit ? (warn ? Red : Colors.White) : Dim, a), true, -1f, true);
+    }
+
+    void PaintListening(Rect2 r, Vector2 c, float a)
+    {
+        float beat = 0.5f + 0.5f * Mathf.Sin(_time * 7f);
+        if (_in.Docked) MiniFrog(c, a);
+        _c.DrawArc(c, 11f + beat, 0f, Mathf.Tau, 40, new Color(Ear, 0.9f * a), 2f, true);
+        float t = Mathf.PosMod(_since * 1.1f, 1f);
+        _c.DrawArc(c, 12f + t * 5f, 0f, Mathf.Tau, 40, new Color(Ear, (1f - t) * 0.6f * a), 1.5f, true);
+        float x0 = _slot.End.X;
+        Label(new Vector2(x0, Row * 0.5f + 4f), "ESCUCHANDO", new Color(Ear, a), 9);
+        float wx = x0 + Width("ESCUCHANDO", 9, true) + 10f;
+        for (int col = 0; col < 12; col++)
         {
-            var p = new Vector2(at.X + 90f + i * 10f, at.Y - 4f);
-            var c = i < lit ? (warn ? Red : Colors.White) : Dim;
-            _c.DrawCircle(p, 2.6f, new Color(c, a), true, -1f, true);
+            float x = wx + col * 6f;
+            if (x > r.End.X - 14f) break;
+            float h = 0.25f + 0.75f * Mathf.Abs(Mathf.Sin(_time * 5f + col * 0.55f) * Mathf.Sin(_time * 2.3f + col * 0.21f));
+            int n = (int)(h * 2.5f);
+            for (int j = -n; j <= n; j++) _c.DrawCircle(new Vector2(x, Row * 0.5f + j * 3.5f), 1.2f, new Color(Ear, a), true, -1f, true);
         }
-        var pct = Mathf.RoundToInt(v * 100f).ToString();
-        var sz = _font.GetStringSize(pct, HorizontalAlignment.Left, -1, 11);
-        _c.DrawString(_font, new Vector2(at.X + 308f - sz.X, at.Y), pct, HorizontalAlignment.Left, -1, 11, new Color(Grey, a));
+    }
+
+    void PaintThinking(Rect2 r, Vector2 c, float a)
+    {
+        if (_in.Docked) MiniFrog(c, a);
+        else
+            for (int i = 0; i < 3; i++)
+            {
+                float t = Mathf.Max(0f, Mathf.Sin(_since * 5f - i * 0.9f));
+                _c.DrawCircle(c + new Vector2((i - 1) * 7f, -t * 4f), 2.6f, new Color(i == 1 ? Red : Colors.White, a * (0.55f + 0.45f * t)), true, -1f, true);
+            }
+        float x0 = _slot.End.X;
+        Label(new Vector2(x0, Row * 0.5f + 4f), "PENSANDO", new Color(Grey, a), 9);
+        int lit = (int)(_since * 6f) % 8;
+        float dx = x0 + Width("PENSANDO", 9, true) + 10f;
+        for (int i = 0; i < 8; i++)
+        {
+            float d = Mathf.PosMod(lit - i, 8);
+            _c.DrawCircle(new Vector2(dx + i * 8f, Row * 0.5f), 1.8f, new Color(Colors.White, a * Mathf.Clamp(1f - d / 4f, 0.15f, 1f)), true, -1f, true);
+        }
+    }
+
+    void PaintDock(Rect2 r, Vector2 c, float a)
+    {
+        var s = new Rect2(c - new Vector2(13f, 9f), new Vector2(26f, 18f));
+        float t = 0.5f + 0.5f * Mathf.Sin(_time * 6f);
+        for (float x = s.Position.X; x < s.End.X; x += 4f)
+        {
+            _c.DrawLine(new Vector2(x, s.Position.Y), new Vector2(x + 2f, s.Position.Y), new Color(Red, a), 1.5f);
+            _c.DrawLine(new Vector2(x, s.End.Y), new Vector2(x + 2f, s.End.Y), new Color(Red, a), 1.5f);
+        }
+        for (float y = s.Position.Y; y < s.End.Y; y += 4f)
+        {
+            _c.DrawLine(new Vector2(s.Position.X, y), new Vector2(s.Position.X, y + 2f), new Color(Red, a), 1.5f);
+            _c.DrawLine(new Vector2(s.End.X, y), new Vector2(s.End.X, y + 2f), new Color(Red, a), 1.5f);
+        }
+        _c.DrawCircle(c, 2f + t, new Color(Red, a), true, -1f, true);
+        Label(new Vector2(_slot.End.X, Row * 0.5f + 4f), "SUELTA PARA GUARDARLO", new Color(Colors.White, a), 9);
+    }
+
+    void PaintText(Rect2 r, Vector2 c, float a)
+    {
+        if (_in.Docked) MiniFrog(c, a);
+        else if (_kind == NotchKind.Hermes)
+        {
+            _c.DrawArc(c, 9f, 0f, Mathf.Tau, 32, new Color(Red, a), 2f, true);
+            float t = Mathf.PosMod(_since, 1.6f) / 1.6f;
+            _c.DrawArc(c, 9f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + Mathf.Tau * t, 32, new Color(Colors.White, a), 2f, true);
+            Text(c + new Vector2(-Width("H", 11) * 0.5f, 4f), "H", new Color(Colors.White, a), 11);
+        }
+        else if (_kind == NotchKind.Speaking)
+        {
+            float lvl = Mathf.Clamp(_in.Level, 0f, 1f);
+            for (int col = 0; col < 5; col++)
+            {
+                float shape = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(col * 1.7f + _time * 9f));
+                float h = 2f + (0.25f + lvl * 0.75f) * shape * 12f;
+                var x = c.X + (col - 2) * 4.5f;
+                _c.DrawLine(new Vector2(x, c.Y - h * 0.5f), new Vector2(x, c.Y + h * 0.5f), new Color(col == 2 ? Red : Colors.White, a), 2f, true);
+            }
+        }
+        else
+            for (int i = 0; i < 9; i++)
+            {
+                bool on = i != 6 || Mathf.PosMod(_time, 1.2f) < 0.6f;
+                _c.DrawCircle(c + new Vector2((i % 3 - 1) * 5f, (i / 3 - 1) * 5f), 1.6f, new Color(i == 4 ? Red : Colors.White, on ? a : a * 0.2f), true, -1f, true);
+            }
+        if (_text.Length == 0) return;
+        float x0 = _slot.End.X, w = r.End.X - 16f - x0;
+        Wrap(w);
+        IList<string> show = _lines;
+        if (_lines.Count > 2)
+        {
+            if (_kind == NotchKind.Speaking) show = _lines.GetRange(_lines.Count - 2, 2);
+            else
+            {
+                var second = _lines[1];
+                while (second.Length > 1 && Width(second + "…", 12) > w) second = second[..^1];
+                show = new List<string> { _lines[0], second.TrimEnd() + "…" };
+            }
+        }
+        float y0 = show.Count > 1 ? 19f : Row * 0.5f + 4.5f;
+        for (int i = 0; i < show.Count; i++) Text(new Vector2(x0, y0 + i * 17f), show[i], new Color(Colors.White, a), 12);
+    }
+
+    void MiniFrog(Vector2 c, float a)
+    {
+        var body = new Color(_in.Body, a);
+        var ink = new Color(_in.Outline, a);
+        var b = new Rect2(c + new Vector2(-12f, -5f), new Vector2(24f, 14f));
+        var hl = c + new Vector2(-6f, -6f);
+        var hr = c + new Vector2(6f, -6f);
+        var sb = _mini;
+        sb.BgColor = ink;
+        sb.SetCornerRadiusAll(7);
+        _c.DrawStyleBox(sb, b.Grow(1.3f));
+        _c.DrawCircle(hl, 6.3f, ink, true, -1f, true);
+        _c.DrawCircle(hr, 6.3f, ink, true, -1f, true);
+        sb.BgColor = body;
+        _c.DrawStyleBox(sb, b);
+        _c.DrawCircle(hl, 5f, body, true, -1f, true);
+        _c.DrawCircle(hr, 5f, body, true, -1f, true);
+        var eye = new Color(0.04f, 0.04f, 0.04f, a);
+        foreach (var e in new[] { hl, hr })
+        {
+            if (_in.Happy)
+            {
+                _c.DrawArc(e + new Vector2(0f, 1.5f), 2.4f, Mathf.Pi * 1.1f, Mathf.Pi * 1.9f, 8, eye, 1.4f, true);
+                continue;
+            }
+            if (_in.Asleep)
+            {
+                _c.DrawLine(e + new Vector2(-2.2f, 0.5f), e + new Vector2(2.2f, 0.5f), eye, 1.4f, true);
+                continue;
+            }
+            float blink = Mathf.PosMod(_time, 4.3f) < 0.12f ? 0.15f : 1f;
+            float h = 6f * blink * (1f - 0.4f * Mathf.Clamp(_in.Level, 0f, 1f));
+            float w = 3.6f;
+            float half = Mathf.Max(0f, h * 0.5f - w * 0.5f);
+            _c.DrawRect(new Rect2(e.X - w * 0.5f, e.Y - half, w, half * 2f), eye);
+            _c.DrawCircle(e - new Vector2(0f, half), w * 0.5f, eye, true, -1f, true);
+            _c.DrawCircle(e + new Vector2(0f, half), w * 0.5f, eye, true, -1f, true);
+            if (blink > 0.5f) _c.DrawCircle(e + new Vector2(-0.6f, -half), 0.7f, new Color(1f, 1f, 1f, a), true, -1f, true);
+        }
     }
 }
 
 public partial class Frog
 {
     Notch _notch;
-    bool _notchDemo;
+    bool _notchDemo, _docked;
     float _hermesT;
     string _hermesText = "";
 
@@ -424,7 +628,10 @@ public partial class Frog
         foreach (var a in OS.GetCmdlineUserArgs())
             if (a == "--notch-demo") _notchDemo = true;
         _notch = new Notch(this);
+        _docked = Config.GetBool("docked", false) && Config.GetString("notch", "principal") is not ("apagado" or "off" or "no");
     }
+
+    bool NotchTalks => _notch is { Visible: true } && _confirmId == null;
 
     void NotchHermes(JsonElement root)
     {
@@ -438,10 +645,46 @@ public partial class Frog
         _hermesT = 8f;
     }
 
+    bool TryDock(Vector2 c)
+    {
+        if (_notch == null || !_notch.DockZone(c)) return false;
+        _docked = true;
+        Config.Set("docked", JsonValue.Create(true));
+        if (_menuOpen) CloseMenu();
+        EndTongue();
+        EndDance();
+        _state = State.Idle;
+        _vel = Vector2.Zero;
+        _happy = 1.2f;
+        Croak("feliz");
+        UpdateVisibility(false);
+        return true;
+    }
+
+    void Undock(Vector2 c, bool hold)
+    {
+        _docked = false;
+        Config.Set("docked", JsonValue.Create(false));
+        _pos = c + new Vector2(0f, R * (hold ? 0.4f : 1.6f));
+        _vel = Vector2.Zero;
+        _platform = null;
+        if (hold)
+        {
+            BeginHold(c);
+            _pressPos = c;
+            _pressTime = _time - 1f;
+            _prevLmb = true;
+        }
+        else _state = State.Air;
+        Croak("sorpresa");
+        UpdateVisibility(false);
+    }
+
     void UpdateNotch(float dt)
     {
         if (_notch == null) return;
         _hermesT = Mathf.Max(0f, _hermesT - dt);
+        bool dragging = _state == State.Held && _pressedOnFrog && !_hidden;
         var input = new NotchInput
         {
             Connected = _wsOpen,
@@ -450,28 +693,53 @@ public partial class Frog
             Hunger = _pet?.Hunger ?? 0.5f,
             Asleep = _state == State.Sleep,
             Level = _mouthLevel,
+            Docked = _docked,
+            Happy = _happy > 0f,
+            Dragging = dragging,
+            Body = _skin.Body,
+            Outline = _skin.Outline,
         };
         bool say = _bubble.Length > 0 && _bubbleT < _bubbleLife;
-        if (_listening) input.Kind = NotchKind.Listening;
+        if (dragging && _notch.DockZone(_cursor)) input.Kind = NotchKind.Dock;
+        else if (_listening) input.Kind = NotchKind.Listening;
         else if (_speaking) { input.Kind = NotchKind.Speaking; input.Text = _bubble; }
         else if (_thinking) input.Kind = NotchKind.Thinking;
         else if (say) { input.Kind = NotchKind.Say; input.Text = _bubble; }
         else if (_hermesT > 0f) { input.Kind = NotchKind.Hermes; input.Text = _hermesText; }
         if (_notchDemo) DemoNotch(ref input);
-        _notch.Update(dt, input, _desk.Areas, _hidden, _lowered);
+        _notch.Update(dt, input, _desk, _userHidden, _lowered);
+        if (_docked && (!_notch.Enabled || _confirmId != null))
+        {
+            var a = _desk.AreaAt(_cursor).Work;
+            Undock(new Vector2(a.Position.X + a.Size.X * 0.5f, a.Position.Y + R * 2f), false);
+        }
+        switch (_notch.TakeEvent())
+        {
+            case NotchEvent.Undock: if (_docked) { Win32.GetCursorPos(out var p); Undock(new Vector2(p.X, p.Y), true); } break;
+            case NotchEvent.Pet:
+                _boredom = 0f;
+                _ignored1 = _ignored2 = false;
+                _happy = 1.6f;
+                Croak("feliz");
+                SendEvent("petted");
+                break;
+            case NotchEvent.Prefs: RunTray("prefs"); break;
+        }
     }
 
     int _demoStep = -1;
 
     void DemoNotch(ref NotchInput input)
     {
-        int step = (int)(_time / 2f) % 7;
-        input.Kind = (NotchKind)step;
+        int count = Enum.GetValues<NotchKind>().Length - 1;
+        int step = (int)(_time / 2f) % (count + 1);
+        input.Kind = step < count ? (NotchKind)step : NotchKind.Idle;
+        _notch.Peek = step == count;
         input.Connected = true;
         input.Text = input.Kind switch
         {
             NotchKind.Speaking => "Ya te puse la música, no me lo agradezcas tanto.",
-            NotchKind.Say => "Llevas tres horas en eso, ¿seguro que es trabajo?",
+            NotchKind.Say => "Llevas tres horas en eso, ¿seguro que es trabajo? Porque yo te veo en YouTube desde hace rato.",
             NotchKind.Hermes => "Hermes terminó sapo-jarvis.",
             _ => "",
         };

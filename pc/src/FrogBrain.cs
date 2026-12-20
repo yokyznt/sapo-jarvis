@@ -255,6 +255,7 @@ public partial class Frog
         alpha = 0f;
         if (_hidden || _chatOpen) return false;
         bool confirm = _confirmId != null;
+        if (!confirm && NotchTalks) return false;
         if (confirm)
         {
             text = _confirmText;

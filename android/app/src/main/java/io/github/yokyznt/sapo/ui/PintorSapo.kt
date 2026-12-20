@@ -43,15 +43,7 @@ class PintorSapo {
     private val cerrado = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF1A1412.toInt()
         style = Paint.Style.STROKE
-        strokeWidth = 6.5f
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x50F7A3A0 }
-    private val cachete = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xD2F7A3A0.toInt() }
-    private val boca = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF7A2236.toInt()
-        style = Paint.Style.STROKE
-        strokeWidth = 7f
+        strokeWidth = 8f
         strokeCap = Paint.Cap.ROUND
     }
     private val r = RectF()
@@ -76,26 +68,17 @@ class PintorSapo {
 
         listOf(80f, 176f).forEach { cx ->
             if (dormido || parpado < 0.3f) {
-                r.set(cx - 18.6f, 83.8f - 18.6f, cx + 18.6f, 83.8f + 18.6f)
+                r.set(cx - 22f, 80f - 22f, cx + 22f, 80f + 22f)
                 c.drawArc(r, 32f, 116f, false, cerrado)
             } else {
                 c.save()
-                c.scale(1f, parpado.coerceIn(0.25f, 1.05f), cx, 93f)
-                r.set(cx - 15f, 70f, cx + 15f, 116f)
-                c.drawRoundRect(r, 15f, 15f, tinta)
-                c.drawCircle(cx + 4f, 82f, 6f, blanco)
+                c.scale(1f, parpado.coerceIn(0.25f, 1.05f), cx, 91f)
+                r.set(cx - 19.5f, 62.5f, cx + 19.5f, 119.5f)
+                c.drawRoundRect(r, 19.5f, 19.5f, tinta)
+                c.drawCircle(cx + 5.5f, 78f, 7.5f, blanco)
+                c.drawCircle(cx - 2.5f, 88.5f, 3f, blanco)
                 c.restore()
             }
         }
-
-        listOf(62f, 194f).forEach { cx ->
-            r.set(cx - 22f, 122f, cx + 22f, 148f)
-            c.drawOval(r, halo)
-            r.set(cx - 20f, 124f, cx + 20f, 146f)
-            c.drawOval(r, cachete)
-        }
-
-        r.set(110f, 112f, 146f, 140f)
-        if (dormido) c.drawArc(r, 40f, 100f, false, boca) else c.drawArc(r, 20f, 140f, false, boca)
     }
 }

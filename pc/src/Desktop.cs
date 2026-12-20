@@ -34,6 +34,8 @@ public sealed class Desktop
     public readonly List<Platform> Platforms = new();
     public readonly List<Platform> Bars = new();
     public bool GameRunning { get; private set; }
+    public static (int Mon, float From, float To)? FakeGame;
+    static readonly long Born = System.Environment.TickCount64;
     public Rect2I? GameMonitor { get; private set; }
     readonly uint _selfPid;
 
@@ -136,6 +138,20 @@ public sealed class Desktop
     }
 
     public bool Allowed(MonitorArea a) => Bounds.Encloses(a.Work);
+
+    public bool FullscreenOn(Rect2I mon)
+    {
+        foreach (var w in Windows)
+        {
+            if (!w.Rect.Intersects(mon)) continue;
+            if (w.Maximized) return false;
+            var r = w.Rect;
+            bool covers = r.Position.X <= mon.Position.X && r.Position.Y <= mon.Position.Y && r.End.X >= mon.End.X && r.End.Y >= mon.End.Y;
+            int overhang = Math.Max(Math.Max(mon.Position.X - r.Position.X, mon.Position.Y - r.Position.Y), Math.Max(r.End.X - mon.End.X, r.End.Y - mon.End.Y));
+            if (covers && overhang <= 2) return true;
+        }
+        return false;
+    }
 
     public MonitorArea AreaAt(Vector2 p)
     {
@@ -275,6 +291,16 @@ public sealed class Desktop
     {
         GameRunning = false;
         GameMonitor = null;
+        if (FakeGame is { } fk)
+        {
+            float t = (System.Environment.TickCount64 - Born) / 1000f;
+            if (t >= fk.From && t < fk.To && fk.Mon < Areas.Count)
+            {
+                GameRunning = true;
+                GameMonitor = Areas[fk.Mon].Monitor;
+            }
+            return;
+        }
         var fg = Win32.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == Self) return;
         if (ShellClasses.Contains(ClassOf(fg))) return;

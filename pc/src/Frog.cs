@@ -60,7 +60,8 @@ public partial class Frog : Node2D
     Vector2I _platformWinPos;
     float _boredom, _actionTimer = 2f, _crouchTimer, _refreshTimer, _time, _happy, _napTimer, _danceTimer, _danceT, _noteTimer;
     bool _calm, _hidden, _prevS, _prevLmb, _pressedOnFrog, _hushPress, _wasGame, _ignored1, _ignored2;
-    Vector2 _cursor, _cursorVel, _grabOffset, _pressPos;
+    Vector2 _cursor, _cursorVel, _grabOffset, _pressPos, _fpsCur;
+    float _nearT;
     float _pressTime, _lastCursorMove = -10f;
     int _tonguePhase = -1;
     float _tongueT;
@@ -82,13 +83,15 @@ public partial class Frog : Node2D
     float _cfgTimer = 1f;
     float _argMenu;
 
-    bool CanTouch => !_calm && !_hidden && !_desk.GameRunning && _napTimer <= 0f;
+    bool CanTouch => !_calm && !_hidden && _napTimer <= 0f;
     bool Grounded => _state is State.Idle or State.Crouch or State.Tongue or State.Sleep or State.Dance;
     Rect2I _win;
     bool _lowered, _dormant;
     float _lowHold;
     Timer _dormantTimer;
     const int WinMin = 256;
+    float _quietT;
+    int _reveal;
     Vector2 Origin => _win.Position;
     Rect2I Area => _desk.AreaAt(_pos).Work;
     int MinTopGap => (int)(R * 2.6f);
@@ -122,6 +125,12 @@ public partial class Frog : Node2D
             if (a.StartsWith("--skin=")) _argSkin = a[7..];
             ParseAnimArg(a);
             if (a == "--menu") _argMenu = 2.5f;
+            if (a.StartsWith("--fake-game="))
+            {
+                var g = a[12..].Split('@', '-');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (g.Length == 3 && int.TryParse(g[0], out var gm) && float.TryParse(g[1], System.Globalization.NumberStyles.Float, inv, out var ga) && float.TryParse(g[2], System.Globalization.NumberStyles.Float, inv, out var gb)) Desktop.FakeGame = (gm, ga, gb);
+            }
             if (a.StartsWith("--point="))
             {
                 var xy = a[8..].Split(',');
@@ -140,7 +149,7 @@ public partial class Frog : Node2D
         R = _baseR * SizeScale;
         _jelly = new Jelly(R);
         _pos = new Vector2(area.Work.Position.X + area.Work.Size.X * 0.5f, area.Work.Position.Y + R * 2f);
-        SetupWindow(new Rect2I((Vector2I)(_pos - new Vector2(WinMin * 0.5f, WinMin * 0.62f)).Round(), new Vector2I(WinMin, WinMin)));
+        SetupWindow(WinRect());
         SetupBubble();
         SetupSound();
         _desk.Refresh(MinTopGap);
@@ -156,35 +165,35 @@ public partial class Frog : Node2D
 
     void SetupWindow(Rect2I w)
     {
+        DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.Borderless, true);
+        DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.AlwaysOnTop, true);
         long ex = (long)Win32.GetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE);
         ex = (ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE) & ~Win32.WS_EX_APPWINDOW;
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, w.Position.X, w.Position.Y, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
         _win = w;
+        _reveal = 4;
         Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
         _dormantTimer = new Timer { WaitTime = 1.0, OneShot = false, ProcessCallback = Timer.TimerProcessCallback.Idle };
         _dormantTimer.Timeout += DormantTick;
         AddChild(_dormantTimer);
     }
 
-    void FitWindow(Rect2 need)
+    Rect2I WinRect()
     {
-        var size = new Vector2I(Math.Max(WinMin, Ceil64(need.Size.X + 48f)), Math.Max(WinMin, Ceil64(need.Size.Y + 48f)));
-        var at = _pos - new Vector2(size.X * 0.5f, size.Y * 0.62f);
-        at.X = Mathf.Min(Mathf.Max(at.X, need.End.X + 24f - size.X), need.Position.X - 24f);
-        at.Y = Mathf.Min(Mathf.Max(at.Y, need.End.Y + 24f - size.Y), need.Position.Y - 24f);
         var b = Desktop.Reach(_desk.AreaAt(_pos));
-        at.X = Mathf.Clamp(at.X, b.Position.X, Mathf.Max(b.Position.X, b.End.X - size.X));
-        at.Y = Mathf.Clamp(at.Y, b.Position.Y, Mathf.Max(b.Position.Y, b.End.Y - size.Y));
-        var r = new Rect2I((Vector2I)at.Round(), size);
+        return new Rect2I(b.Position.X + 1, b.Position.Y + 1, Math.Max(WinMin, b.Size.X - 2), Math.Max(WinMin, b.Size.Y - 2));
+    }
+
+    void FitWindow()
+    {
+        var r = WinRect();
         if (r == _win) return;
         uint flags = Win32.SWP_NOACTIVATE | Win32.SWP_NOZORDER | (r.Size == _win.Size ? Win32.SWP_NOSIZE : 0);
         Win32.SetWindowPos(_hwnd, IntPtr.Zero, r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, flags);
         _win = r;
     }
-
-    static int Ceil64(float v) => ((int)Mathf.Ceil(v) + 63) / 64 * 64;
 
     void Sleep(bool on)
     {
@@ -203,7 +212,7 @@ public partial class Frog : Node2D
         _desk.SyncMonitors();
         _desk.Refresh(MinTopGap);
         PollBrain(1f);
-        if (!_desk.GameRunning) UpdateVisibility(false);
+        UpdateVisibility(false);
     }
 
     public override void _Process(double delta)
@@ -221,7 +230,7 @@ public partial class Frog : Node2D
         _refreshTimer -= dt;
         if (_refreshTimer <= 0f)
         {
-            _refreshTimer = 0.1f;
+            _refreshTimer = _quietT > 2f ? 0.3f : 0.1f;
             bool monitors = _desk.SyncMonitors();
             _desk.Refresh(MinTopGap);
             UpdateVisibility(monitors);
@@ -244,7 +253,7 @@ public partial class Frog : Node2D
             _napTimer -= dt;
             if (_napTimer <= 0f) SendEvent("woke");
         }
-        bool asleep = _calm || game || _napTimer > 0f;
+        bool asleep = _calm || _napTimer > 0f;
         if (asleep && Grounded && _state != State.Sleep)
         {
             EndTongue();
@@ -270,7 +279,19 @@ public partial class Frog : Node2D
         TickTray(dt);
         UpdateRegion();
         QueueRedraw();
-        int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
+        if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+        bool sleeping = _state == State.Sleep && !_speaking;
+        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
+            && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;
+        _quietT = quiet ? _quietT + dt : 0f;
+        int fps = _quietT <= 0.5f ? 60 : sleeping ? 10 : _quietT > 8f ? 15 : 24;
+        if (_cursor.DistanceSquaredTo(_fpsCur) > 4f && _cursor.DistanceTo(_pos) < R * 6f) _nearT = 0.4f;
+        _fpsCur = _cursor;
+        _nearT -= dt;
+        if (_nearT > 0f) fps = Math.Max(fps, 30);
+        if (_docked || _userHidden) fps = 8;
+        if (_notch != null) fps = Math.Max(fps, _notch.Fps);
+        if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
     }
 
@@ -285,8 +306,8 @@ public partial class Frog : Node2D
 
     void UpdateVisibility(bool monitors)
     {
-        var bounds = Desktop.Union(_desk.Areas, null);
-        bool hide = bounds.Size.X <= 0 || _userHidden || _desk.GameRunning;
+        var bounds = Desktop.Union(_desk.Areas, _desk.GameRunning ? _desk.GameMonitor : null);
+        bool hide = bounds.Size.X <= 0 || _userHidden || _docked;
         if (!hide && (bounds != _desk.Bounds || monitors))
         {
             _desk.Bounds = bounds;
@@ -374,6 +395,12 @@ public partial class Frog : Node2D
         {
             _pressedOnFrog = false;
             bool click = _time - _pressTime < 0.25f && c.DistanceTo(_pressPos) < 8f;
+            if (!click && TryDock(c))
+            {
+                if (_pinned) Unpin();
+                _prevLmb = lmb;
+                return;
+            }
             if (click && RegisterClick(c))
             {
                 _state = _pinned ? State.Idle : State.Air;

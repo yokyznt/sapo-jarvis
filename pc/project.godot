@@ -7,14 +7,17 @@ run/main_scene="res://Main.tscn"
 config/icon="res://icon.png"
 config/features=PackedStringArray("4.7", "C#")
 run/max_fps=60
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 0)
+boot_splash/minimum_display_time=0
 run/flush_stdout_on_print=true
 
 [display]
 
 window/size/viewport_width=320
 window/size/viewport_height=320
-window/size/borderless=true
-window/size/always_on_top=true
+window/size/initial_position_type=0
+window/size/initial_position=Vector2i(-6000, -6000)
 window/size/transparent=true
 window/size/no_focus=true
 window/per_pixel_transparency/allowed=true
