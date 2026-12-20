@@ -86,6 +86,7 @@ public partial class Frog : Node2D
     bool Grounded => _state is State.Idle or State.Crouch or State.Tongue or State.Sleep or State.Dance;
     Rect2I _win;
     bool _lowered, _dormant;
+    float _lowHold;
     Timer _dormantTimer;
     const int WinMin = 256;
     Vector2 Origin => _win.Position;
@@ -173,7 +174,7 @@ public partial class Frog : Node2D
         var at = _pos - new Vector2(size.X * 0.5f, size.Y * 0.62f);
         at.X = Mathf.Min(Mathf.Max(at.X, need.End.X + 24f - size.X), need.Position.X - 24f);
         at.Y = Mathf.Min(Mathf.Max(at.Y, need.End.Y + 24f - size.Y), need.Position.Y - 24f);
-        var b = _desk.AreaAt(_pos).Monitor;
+        var b = Desktop.Reach(_desk.AreaAt(_pos));
         at.X = Mathf.Clamp(at.X, b.Position.X, Mathf.Max(b.Position.X, b.End.X - size.X));
         at.Y = Mathf.Clamp(at.Y, b.Position.Y, Mathf.Max(b.Position.Y, b.End.Y - size.Y));
         var r = new Rect2I((Vector2I)at.Round(), size);
@@ -317,7 +318,10 @@ public partial class Frog : Node2D
         var cur = (Vector2I)_cursor.Round();
         var fg = Win32.GetForegroundWindow();
         var cls = fg == IntPtr.Zero ? "" : Desktop.ClassOf(fg);
-        bool low = _desk.InBarStrip(cur) || cls is "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
+        bool bar = _desk.InBarStrip(cur) || _desk.AutoBarShown();
+        if (bar) _lowHold = 0.8f;
+        else _lowHold = Mathf.Max(0f, _lowHold - 0.1f);
+        bool low = bar || _lowHold > 0f || cls is "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
         if (low == _lowered) return;
         _lowered = low;
         Win32.SetWindowPos(_hwnd, low ? Win32.HWND_NOTOPMOST : Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
