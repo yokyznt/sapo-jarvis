@@ -35,7 +35,8 @@ public sealed class Notch
     NotchInput _in;
     string _text = "", _fit = "";
     float _fitW, _alpha = 1f, _time, _since, _topT, _detailT;
-    bool _shown, _prevLmb;
+    bool _shown, _prevLmb, _under;
+    int _low = -1;
     Rect2I _mon;
     Vector2 _regionSize = new(-1, -1);
     string _mode = "";
@@ -85,19 +86,20 @@ public sealed class Notch
         return best.Monitor;
     }
 
-    public void Update(float dt, NotchInput input, List<MonitorArea> areas, bool hide, bool lowered)
+    public void Update(float dt, NotchInput input, Desktop desk, bool hide, bool lowered)
     {
         _time += dt;
         var mode = Config.GetString("notch", "principal").Trim().ToLowerInvariant();
-        bool off = mode is "apagado" or "off" or "no" || hide;
+        var mon = PickMonitor(desk.Areas, mode);
+        bool off = mode is "apagado" or "off" or "no" || hide || desk.FullscreenOn(mon);
         if (off)
         {
             if (_shown) Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
             _shown = false;
+            _low = -1;
             _prevLmb = Win32.KeyDown(0x01);
             return;
         }
-        var mon = PickMonitor(areas, mode);
         if (mon != _mon || mode != _mode || !_shown)
         {
             _mon = mon;
@@ -106,13 +108,23 @@ public sealed class Notch
             Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, x, mon.Position.Y, W, H, Win32.SWP_NOACTIVATE);
             if (!_shown) Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
             _shown = true;
+            _low = -1;
         }
         _topT -= dt;
         if (_topT <= 0f)
         {
             _topT = 1f;
-            KeepOnTop(lowered);
+            _under = _kind == NotchKind.Idle && MaximizedOn(mon);
         }
+        int low = lowered ? 1 : _under ? 2 : 0;
+        if (low != _low)
+        {
+            _low = low;
+            var after = low == 1 ? Win32.HWND_NOTOPMOST : low == 2 ? Win32.HWND_BOTTOM : Win32.HWND_TOPMOST;
+            if (low == 2) Win32.SetWindowPos(_hwnd, Win32.HWND_NOTOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+            Win32.SetWindowPos(_hwnd, after, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        }
+        if (_topT == 1f) KeepOnTop(low != 0);
         PollClick();
         if (_detailT > 0f)
         {
@@ -146,6 +158,13 @@ public sealed class Notch
         if (_size == _target) SetRegion(_target);
         else if (need.X > _regionSize.X + 0.5f || need.Y > _regionSize.Y + 0.5f) SetRegion(need);
         _c.QueueRedraw();
+    }
+
+    static bool MaximizedOn(Rect2I mon)
+    {
+        var fg = Win32.GetForegroundWindow();
+        if (fg == IntPtr.Zero || !Win32.IsZoomed(fg)) return false;
+        return Desktop.BoundsOf(fg) is { } r && r.Intersects(mon) && r.Position.Y <= mon.Position.Y + 8;
     }
 
     void KeepOnTop(bool lowered)
@@ -458,7 +477,7 @@ public partial class Frog
         else if (say) { input.Kind = NotchKind.Say; input.Text = _bubble; }
         else if (_hermesT > 0f) { input.Kind = NotchKind.Hermes; input.Text = _hermesText; }
         if (_notchDemo) DemoNotch(ref input);
-        _notch.Update(dt, input, _desk.Areas, _hidden, _lowered);
+        _notch.Update(dt, input, _desk, _hidden, _lowered);
     }
 
     int _demoStep = -1;

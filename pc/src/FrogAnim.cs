@@ -101,6 +101,21 @@ public static class FrogAnim
         }
         return p;
     }
+
+    public static AnimPose Blend(in AnimPose a, in AnimPose b, float w)
+    {
+        if (w >= 1f) return b;
+        w = w * w * (3f - 2f * w);
+        var s = w < 0.5f ? a : b;
+        return b with
+        {
+            Stretch = Mathf.Lerp(a.Stretch, b.Stretch, w),
+            Tilt = Mathf.Lerp(a.Tilt, b.Tilt, w),
+            Hop = Mathf.Lerp(a.Hop, b.Hop, w),
+            Mouth = s.Mouth,
+            Round = s.Round,
+        };
+    }
 }
 
 public partial class Frog
@@ -108,6 +123,9 @@ public partial class Frog
     FrogState _anim = FrogState.Idle;
     FrogState? _animForced;
     AnimPose _pose = new(0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, null, null);
+    AnimPose _poseFrom;
+    float _blendT = 1f;
+    const float BlendTime = 0.28f;
     float _animT, _workT, _sadT, _laughT, _hideT, _petT, _hoverT, _petCd, _walkT, _walkDir, _walkSpeed, _yawnT = -1f, _wiggleT, _thinkA, _workA;
     int _wiggleSide = 1;
     readonly Spring _eyeJoy = new(), _eyeSad = new(), _eyeWide = new(), _frown = new(), _cheek = new();
@@ -159,11 +177,14 @@ public partial class Frog
         {
             _anim = next;
             _animT = 0f;
+            _poseFrom = _pose;
+            _blendT = 0f;
         }
         else _animT += dt;
+        _blendT = Mathf.Min(1f, _blendT + dt / BlendTime);
         float t = _animForced != null ? Mathf.PosMod(_animT, 3f) : _animT;
         if (_anim == FrogState.Bored) t = _animForced != null ? Mathf.PosMod(_animT, 5f) : _yawnT >= 0f ? _yawnT : 99f;
-        _pose = FrogAnim.Pose(_anim, t, _time, R);
+        _pose = FrogAnim.Blend(_poseFrom, FrogAnim.Pose(_anim, t, _time, R), _blendT);
         if (_anim == FrogState.Petted) _pose = _pose with { Tilt = _pose.Tilt + Mathf.Clamp((_cursor.X - _pos.X) / (R * 4f), -1f, 1f) * 0.06f };
         if (_anim == FrogState.Dragged && (_wiggleT -= dt) <= 0f)
         {

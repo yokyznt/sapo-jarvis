@@ -137,6 +137,20 @@ public sealed class Desktop
 
     public bool Allowed(MonitorArea a) => Bounds.Encloses(a.Work);
 
+    public bool FullscreenOn(Rect2I mon)
+    {
+        foreach (var w in Windows)
+        {
+            if (!w.Rect.Intersects(mon)) continue;
+            if (w.Maximized) return false;
+            var r = w.Rect;
+            bool covers = r.Position.X <= mon.Position.X && r.Position.Y <= mon.Position.Y && r.End.X >= mon.End.X && r.End.Y >= mon.End.Y;
+            int overhang = Math.Max(Math.Max(mon.Position.X - r.Position.X, mon.Position.Y - r.Position.Y), Math.Max(r.End.X - mon.End.X, r.End.Y - mon.End.Y));
+            if (covers && overhang <= 2) return true;
+        }
+        return false;
+    }
+
     public MonitorArea AreaAt(Vector2 p)
     {
         MonitorArea best = Areas[0];

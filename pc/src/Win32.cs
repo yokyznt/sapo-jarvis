@@ -28,6 +28,7 @@ public static class Win32
     public const uint SWP_FRAMECHANGED = 0x20;
     public const uint SWP_NOMOVE = 0x2;
     public static readonly IntPtr HWND_NOTOPMOST = new(-2);
+    public static readonly IntPtr HWND_BOTTOM = new(1);
     [StructLayout(LayoutKind.Sequential)]
     public struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public RECT rc; public IntPtr lParam; }
     [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
