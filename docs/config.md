@@ -30,7 +30,8 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
   },
   "voice": {
     "enabled": true,
-    "listen": "siempre | palabra | apagado",
+    "listen": "siempre | palabra | apagado | ptt",
+    "ptt_key": "F9",
     "wake": "oye sapo",
     "wake_engine": "texto | oww",
     "wake_threshold": 0.9,
@@ -73,10 +74,11 @@ Preferencias aplica `store.migrate` al cargar (y reescribe el archivo al abrir s
 
 ## Escucha, charla y notch
 
-- `voice.listen` (default `"siempre"`): modo de escucha que elige Preferencias. `siempre` = oye todo y decide cuándo meterse (`brain.ambient: true`); `palabra` = solo despierta con la palabra clave (`brain.ambient: false`); `apagado` = no usa el micrófono (`brain.ambient: false`). Preferencias escribe `voice.listen` y `brain.ambient` juntos en una sola escritura atómica. Si falta `voice.listen` se deduce de `brain.ambient`. El archivo `oido_apagado` (lo que crea «deja de escucharme») sigue mandando sobre `ambient`.
+- `voice.listen` (default `"siempre"`): modo de escucha que elige Preferencias. `siempre` = oye todo y decide cuándo meterse (`brain.ambient: true`); `palabra` = solo despierta con la palabra clave (`brain.ambient: false`); `apagado` = no usa el micrófono (`brain.ambient: false`); `ptt` = «Mantén una tecla para hablar»: solo oye mientras `voice.ptt_key` está presionada y todo lo que dices con ella es una orden directa, sin palabra clave (`brain.ambient: false`). El proceso de voz y el cerebro releen el modo en caliente (sin reiniciar): `apagado` descarta el audio del micrófono, `palabra` no manda `heard`, y el cerebro ignora cualquier `heard` si el modo no es `siempre`. Lo que se oye en ambiente (`heard`) nunca ejecuta herramientas. Preferencias escribe `voice.listen` y `brain.ambient` juntos en una sola escritura atómica. Si falta `voice.listen` se deduce de `brain.ambient`. El archivo `oido_apagado` (lo que crea «deja de escucharme») sigue mandando sobre `ambient`.
 - `voice.wake_engine` (default `"texto"`): `texto` busca la frase en la transcripción; `oww` usa el modelo de palabra clave (openWakeWord).
 - `voice.wake_threshold` (default `0.9`, rango 0.5–0.99): umbral del modelo `oww`. Más bajo despierta más fácil; más alto da menos falsas alarmas. Con `texto` se ignora.
-- `voice.quiet_hours` (default `""` = sin horario): `"HH:MM-HH:MM"` en hora local, 24 h; puede cruzar medianoche (`23:00-07:00`). Dentro del horario el sapo no escucha. Inicio y fin no pueden ser iguales.
+- `voice.quiet_hours` (default `""` = sin horario): `"HH:MM-HH:MM"` en hora local, 24 h; puede cruzar medianoche (`23:00-07:00`). Dentro del horario el sapo se comporta como `apagado` (también con `ptt`). Inicio inclusivo, fin exclusivo: con `23:00-07:00` a las 06:59 no escucha y a las 07:00 sí. Inicio y fin no pueden ser iguales.
+- `voice.ptt_key` (default `"F9"`): una sola tecla para el modo `ptt`: `F1`–`F24`, una letra o dígito, `Alt derecho`, `XBUTTON1`/`XBUTTON2` (botones laterales del mouse), `Pausa`, `Insert`, `Home`, `End`. Se sondea con `GetAsyncKeyState` cada ~30 ms (sin hooks). No se acepta `Ctrl+Shift+Espacio` (lo usa el sapo), combinaciones ni la barra espaciadora; un valor inválido se trata como `F9`.
 - `brain.chatty` (default `false`): «hablar por su cuenta». En `true` comenta solo cada `comment_minutes`; en `false` solo habla cuando le hablan.
 - `pc.notch` (default `"principal"`): dónde va la isla del sapo: `principal` = monitor principal, `arriba` = monitor de arriba, `apagado` = sin isla.
 

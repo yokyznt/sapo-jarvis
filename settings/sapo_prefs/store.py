@@ -12,7 +12,7 @@ BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander"
 DEFAULTS = {
     "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
-    "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
+    "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
@@ -37,7 +37,7 @@ ROOT_KEYS = {
     "startup": ("autostart",),
 }
 KOKORO = re.compile(r"^[a-z]{2}_[a-z]+$")
-LISTEN_MODES = ("siempre", "palabra", "apagado")
+LISTEN_MODES = ("siempre", "palabra", "apagado", "ptt")
 
 
 def _section(data: dict, name: str) -> dict:
@@ -213,6 +213,26 @@ def _wake(v):
     return v.lower()
 
 
+PTT_NAMED = {"alt derecho", "altgr", "ralt", "xbutton1", "xbutton2", "mouse4", "mouse5", "pausa", "pause", "insert", "home", "inicio", "end", "fin"}
+
+
+def _ptt_key(v):
+    v = " ".join(_text(30)(v).split())
+    low = v.lower()
+    if not low:
+        raise ValueError("elige una tecla")
+    parts = {p for p in low.replace("+", " ").split()}
+    if "+" in low or parts & {"ctrl", "control", "shift", "space", "espacio"}:
+        raise ValueError("usa una sola tecla; Ctrl+Shift+Espacio ya lo usa el sapo")
+    if low in PTT_NAMED:
+        return v
+    if low.startswith("f") and low[1:].isdigit() and 1 <= int(low[1:]) <= 24:
+        return "F" + low[1:]
+    if len(low) == 1 and low.isascii() and low.isalnum():
+        return low.upper()
+    raise ValueError("tecla no válida; prueba F9, una letra o Alt derecho")
+
+
 def _clock(v: str) -> str:
     h, sep, m = v.partition(":")
     if not sep or not h.isdigit() or not m.isdigit() or len(h) > 2 or len(m) != 2 or int(h) > 23 or int(m) > 59:
@@ -256,7 +276,8 @@ SCHEMA = {
     },
     "voice": {
         "enabled": _bool,
-        "listen": _choice("siempre", "palabra", "apagado"),
+        "listen": _choice("siempre", "palabra", "apagado", "ptt"),
+        "ptt_key": _ptt_key,
         "wake": _wake,
         "wake_engine": _choice("texto", "oww"),
         "wake_threshold": _number(0.5, 0.99),
@@ -322,7 +343,7 @@ def effective(data: dict | None = None) -> dict:
         out[section] = sec
     out["voice"]["voice"] = fit_voice(out["voice"]["engine"], out["voice"]["voice"])
     voice = data.get("voice") if isinstance(data.get("voice"), dict) else {}
-    if voice.get("listen") not in ("siempre", "palabra", "apagado"):
+    if voice.get("listen") not in ("siempre", "palabra", "apagado", "ptt"):
         out["voice"]["listen"] = "siempre" if out["brain"]["ambient"] else "palabra"
     return out
 

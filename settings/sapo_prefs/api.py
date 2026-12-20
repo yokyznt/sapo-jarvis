@@ -4,7 +4,7 @@ import threading
 from . import __version__, autostart, gemini, mic, phone, secrets, store, system, voicetest
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
-LISTEN = {"siempre": True, "palabra": False, "apagado": False}
+LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
 
 
 class Api:
