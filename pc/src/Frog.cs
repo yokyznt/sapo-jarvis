@@ -146,7 +146,7 @@ public partial class Frog : Node2D
         R = _baseR * SizeScale;
         _jelly = new Jelly(R);
         _pos = new Vector2(area.Work.Position.X + area.Work.Size.X * 0.5f, area.Work.Position.Y + R * 2f);
-        SetupWindow(new Rect2I((Vector2I)(_pos - new Vector2(WinMin * 0.5f, WinMin * 0.62f)).Round(), new Vector2I(WinMin, WinMin)));
+        SetupWindow(WinRect());
         SetupBubble();
         SetupSound();
         _desk.Refresh(MinTopGap);
@@ -174,23 +174,20 @@ public partial class Frog : Node2D
         AddChild(_dormantTimer);
     }
 
-    void FitWindow(Rect2 need)
+    Rect2I WinRect()
     {
-        var size = new Vector2I(Math.Max(WinMin, Ceil64(need.Size.X + 48f)), Math.Max(WinMin, Ceil64(need.Size.Y + 48f)));
-        var at = _pos - new Vector2(size.X * 0.5f, size.Y * 0.62f);
-        at.X = Mathf.Min(Mathf.Max(at.X, need.End.X + 24f - size.X), need.Position.X - 24f);
-        at.Y = Mathf.Min(Mathf.Max(at.Y, need.End.Y + 24f - size.Y), need.Position.Y - 24f);
         var b = Desktop.Reach(_desk.AreaAt(_pos));
-        at.X = Mathf.Clamp(at.X, b.Position.X, Mathf.Max(b.Position.X, b.End.X - size.X));
-        at.Y = Mathf.Clamp(at.Y, b.Position.Y, Mathf.Max(b.Position.Y, b.End.Y - size.Y));
-        var r = new Rect2I((Vector2I)at.Round(), size);
+        return new Rect2I(b.Position.X + 1, b.Position.Y + 1, Math.Max(WinMin, b.Size.X - 2), Math.Max(WinMin, b.Size.Y - 2));
+    }
+
+    void FitWindow()
+    {
+        var r = WinRect();
         if (r == _win) return;
         uint flags = Win32.SWP_NOACTIVATE | Win32.SWP_NOZORDER | (r.Size == _win.Size ? Win32.SWP_NOSIZE : 0);
         Win32.SetWindowPos(_hwnd, IntPtr.Zero, r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, flags);
         _win = r;
     }
-
-    static int Ceil64(float v) => ((int)Mathf.Ceil(v) + 63) / 64 * 64;
 
     void Sleep(bool on)
     {
