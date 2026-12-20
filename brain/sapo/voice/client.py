@@ -624,6 +624,8 @@ def build_voice(args: argparse.Namespace, conf: LiveConfig) -> Voice:
     v = conf.voice
     local_voice = v.voice if v.voice[:3] in ("ef_", "em_") else args.voz
     local = Tts(voice=local_voice, pitch=v.pitch, speed=v.speed)
+    if v.engine == "local":
+        local.load()
     gemini = GeminiTts(KeyStore().get, conf.voice.tts_model, conf.voice.gemini_voice)
     live = LiveTts(KeyStore().get, conf.voice.live_model, conf.voice.gemini_voice)
     def engine() -> str:
