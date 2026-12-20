@@ -201,6 +201,7 @@ public partial class Frog
         Add("size", "Tamaño: " + SizeNames[_sizeIdx]);
         Add("sounds", "Croacs: " + (_sounds ? "Sí" : "No"));
         Add("volume", "Volumen: " + Mathf.RoundToInt(_volume * 100f) + "%");
+        Add("prefs", "Configuración");
         Add("quit", "Salir");
         LayoutMenu();
     }
@@ -319,6 +320,10 @@ public partial class Frog
                 _croakCd = 0f;
                 Croak("corto");
                 break;
+            case "prefs":
+                CloseMenu();
+                RunTray("prefs");
+                return;
             case "quit":
                 GetTree().Quit();
                 return;
