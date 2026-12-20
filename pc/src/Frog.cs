@@ -279,7 +279,6 @@ public partial class Frog : Node2D
         int fps = _state == State.Sleep && !_speaking ? 20 : _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0 ? 30 : 60;
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
-        if (Engine.GetProcessFrames() % 10 == 0) GD.Print($"FPS {Engine.GetFramesPerSecond()} max {Engine.MaxFps} st {_state} g {_desk.GameRunning} y {_pos.Y:0} t {Time.GetTicksMsec()}");
     }
 
     void PollHotkeys()
