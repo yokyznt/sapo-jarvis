@@ -37,6 +37,8 @@ def cuando(texto: str) -> dict[str, Any] | None:
 def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if h in FIJAS:
         return FIJAS[h], {}
+    if h == "deshacer":
+        return "undo", {}
     if h in POWER:
         return "power", {"action": POWER[h]}
     if h == "apps.abrir" and a.get("nombre"):
@@ -98,14 +100,19 @@ OTRA_VEZ = re.compile(r"(?:otra vez|de nuevo|de vuelta)|vuelve a .*")
 VOLUMEN_MAS = re.compile(r"(?P<v>subele|bajale|sube|baja)(?: el volumen)?(?: (?:un poco|tantito|otro poco|otro tanto))? (?:mas|otra vez|de nuevo)")
 
 
+DESHACE = re.compile(r"deshaz(?:lo| eso| todo eso)?|deshacer(?: eso)?|regresalo|regresa eso|regresalo como estaba|dejalo como estaba|revierte eso|revertir eso|ctrl z|control z")
+
+
 def palabras(texto: str) -> str:
     return " ".join(p for p in normalizar(texto).split() if p not in RELLENO)
 
 
 def resolver(texto: str, ctx: Ctx | None) -> list[tuple[str, dict[str, Any]]] | None:
+    t = palabras(texto)
+    if DESHACE.fullmatch(t):
+        return [("undo", {})]
     if ctx is None:
         return None
-    t = palabras(texto)
     if REPITE.fullmatch(t) and OTRA_VEZ.search(t):
         c = ctx.repetir()
         return [c] if c else None

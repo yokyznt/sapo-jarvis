@@ -53,7 +53,7 @@ class Spoken:
 SILENT_TOOLS = {"play_music", "media"}
 ACTION_TOOLS = {
     "play_music", "media", "open_app", "open_url", "web_search", "open_folder", "create_note", "clipboard_write",
-    "window", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "control_pc",
+    "window", "move_window", "undo", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "control_pc",
 }
 
 class Brain:

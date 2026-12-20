@@ -45,6 +45,10 @@ class PC(Protocol):
 
     def window_do(self, hwnd: int, action: str) -> None: ...
 
+    def window_rect(self, hwnd: int) -> tuple[int, int, int, int]: ...
+
+    def window_move(self, hwnd: int, x: int, y: int, w: int, h: int) -> None: ...
+
     def screenshot(self) -> bytes: ...
 
     def save_screenshot(self) -> Path: ...
@@ -401,6 +405,25 @@ class WindowsPC:
             user32.SetForegroundWindow(hwnd)
         else:
             user32.ShowWindow(hwnd, WINDOW_SHOW[action])
+
+    def window_rect(self, hwnd: int) -> tuple[int, int, int, int]:
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            raise OSError("no pude leer la posición de la ventana")
+        return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+
+    def window_move(self, hwnd: int, x: int, y: int, w: int, h: int) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.MoveWindow.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.BOOL]
+        user32.MoveWindow(hwnd, int(x), int(y), int(w), int(h), True)
 
     def screenshot(self) -> bytes:
         from PIL import ImageGrab

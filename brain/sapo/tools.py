@@ -12,6 +12,7 @@ from urllib.parse import quote, quote_plus
 import httpx
 
 from .clips import ClipResult, Clipper
+from .deshacer import Pila
 from .facts import calculate
 from .pc import PC, Window, best_match, norm
 
@@ -249,6 +250,7 @@ class Toolbox:
         self.sleep = sleep
         self.notify: Notify | None = None
         self.timers: set[asyncio.Task] = set()
+        self.pila = Pila()
         self.tools = {t.name: t for t in self.build()}
 
     def build(self) -> list[Tool]:
@@ -285,6 +287,15 @@ class Toolbox:
                 self.window,
                 desktop=True,
             ),
+            Tool(
+                "move_window",
+                "Mueve una ventana a la posición x, y de la pantalla (en píxeles, esquina superior izquierda).",
+                {"title": text("título o app de la ventana"), "x": {"type": "integer", "description": "posición horizontal"}, "y": {"type": "integer", "description": "posición vertical"}},
+                ("title", "x", "y"),
+                self.move_window,
+                desktop=True,
+            ),
+            Tool("undo", "Deshace la última acción reversible (volumen, mover ventana). Minimizar, maximizar y cerrar no se deshacen.", {}, (), self.undo),
             Tool("minimize_all", "Minimiza todas las ventanas (minimiza todo, muestra el escritorio).", {}, (), self.minimize_all, desktop=True),
             Tool("calcular", "Hace cuentas exactas (+ - * / ^ y paréntesis).", {"expresion": text("la cuenta, por ejemplo 144/12+7*3")}, ("expresion",), self.calcular),
             Tool("close_window", "Cierra una ventana o app (pide confirmación).", {"title": text("título o app de la ventana")}, ("title",), self.close_window, desktop=True, confirms=True),
@@ -391,6 +402,7 @@ class Toolbox:
     async def volume(self, a, ask) -> str:
         action = a.get("action")
         pct = a.get("percent")
+        before = await self.call(self.pc.volume) if action != "get" else None
         if action in ("up", "down"):
             current, _ = await self.call(self.pc.volume)
             step = int(pct) if isinstance(pct, (int, float)) and pct else 10
@@ -404,7 +416,16 @@ class Toolbox:
         elif action != "get":
             raise ToolError("acción inválida")
         level, muted = await self.call(self.pc.volume)
+        if before is not None and before != (level, muted):
+            self.pila.meter(f"volumen de {before[0]}%" + (" (silenciado)" if before[1] else ""), self.restore_volume(*before))
         return f"volumen: {level}%" + (" (silenciado)" if muted else "")
+
+    def restore_volume(self, level: int, muted: bool):
+        async def back() -> None:
+            await self.call(self.pc.set_volume, level)
+            await self.call(self.pc.set_mute, muted)
+
+        return back
 
     async def media(self, a, ask) -> str:
         action = a.get("action")
@@ -520,12 +541,38 @@ class Toolbox:
             raise ToolError("acción inválida")
         w = await self.target(a)
         await self.call(self.pc.window_do, w.hwnd, action)
+        self.pila.meter(f"{action} {w.title}")
         return f"ok: {action} {w.title}"
+
+    async def move_window(self, a, ask) -> str:
+        try:
+            x, y = int(a["x"]), int(a["y"])
+        except (KeyError, TypeError, ValueError):
+            raise ToolError("faltan x e y")
+        w = await self.target(a)
+        old = await self.call(self.pc.window_rect, w.hwnd)
+        await self.call(self.pc.window_move, w.hwnd, x, y, old[2], old[3])
+
+        async def back() -> None:
+            await self.call(self.pc.window_move, w.hwnd, *old)
+
+        self.pila.meter(f"la ventana {w.title} en su lugar de antes", back)
+        return f"ok: moví {w.title}"
+
+    async def undo(self, a, ask) -> str:
+        item = self.pila.sacar()
+        if item is None:
+            raise ToolError("no hay nada que deshacer")
+        if item.inversa is None:
+            raise ToolError(f"eso no se deshace ({item.texto})")
+        await item.inversa()
+        return f"ok: regresé {item.texto}"
 
     async def minimize_all(self, a, ask) -> str:
         windows = await self.call(self.pc.windows)
         for w in windows:
             await self.call(self.pc.window_do, w.hwnd, "minimize")
+        self.pila.meter(f"minimizar {len(windows)} ventanas")
         return f"ok: minimicé {len(windows)} ventanas"
 
     async def calcular(self, a, ask) -> str:
@@ -542,6 +589,7 @@ class Toolbox:
         if not await self.confirmed(ask, f"¿Cierro «{w.title[:50]}»?"):
             return "cancelado: el usuario no confirmó"
         await self.call(self.pc.window_do, w.hwnd, "close")
+        self.pila.meter(f"cerrar {w.title}")
         return f"ok: cerré {w.title}"
 
     async def screen(self, a, ask) -> str:
