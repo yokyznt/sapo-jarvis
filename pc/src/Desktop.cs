@@ -73,6 +73,25 @@ public sealed class Desktop
         return ToRect(w);
     }
 
+    public bool AutoBarShown()
+    {
+        foreach (var b in Bars)
+            foreach (var a in Areas)
+                if (a.Monitor.End.Y - a.Work.End.Y <= 2 && b.X0 >= a.Monitor.Position.X && b.X0 < a.Monitor.End.X && b.Y > a.Monitor.Position.Y && b.Y < a.Monitor.End.Y) return true;
+        return false;
+    }
+
+    public static Rect2I Reach(MonitorArea a)
+    {
+        var m = a.Monitor;
+        var w = a.Work;
+        int l = w.Position.X - m.Position.X <= 2 ? w.Position.X : m.Position.X;
+        int t = w.Position.Y - m.Position.Y <= 2 ? w.Position.Y : m.Position.Y;
+        int r = m.End.X - w.End.X <= 2 ? w.End.X : m.End.X;
+        int b = m.End.Y - w.End.Y <= 2 ? w.End.Y : m.End.Y;
+        return new Rect2I(l, t, r - l, b - t);
+    }
+
     public bool InBarStrip(Vector2I p)
     {
         foreach (var a in Areas)
