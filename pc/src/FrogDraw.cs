@@ -126,7 +126,7 @@ public partial class Frog
     {
         var (l, _) = EyeOnSphere(-1);
         var (r, _) = EyeOnSphere(1);
-        return (l, r, R * 0.24f);
+        return (l, r, R * 0.3f);
     }
 
     void UpdateRegion()
@@ -223,7 +223,6 @@ public partial class Frog
         DrawEye(xf, 1);
         DrawTear(xf);
         DrawSetTransformMatrix(xf);
-        DrawMouth(xf);
         if (_tonguePhase >= 0)
         {
             var tip = xf.AffineInverse() * (_tip - Origin);
