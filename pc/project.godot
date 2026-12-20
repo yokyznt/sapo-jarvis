@@ -13,8 +13,8 @@ run/flush_stdout_on_print=true
 
 window/size/viewport_width=320
 window/size/viewport_height=320
-window/size/borderless=true
-window/size/always_on_top=true
+window/size/initial_position_type=0
+window/size/initial_position=Vector2i(-6000, -6000)
 window/size/transparent=true
 window/size/no_focus=true
 window/per_pixel_transparency/allowed=true
