@@ -34,9 +34,9 @@ En `brain/tests/frases/frases.jsonl` cada línea es:
 | `musica.control` | `accion` (`pausa`/`sigue`/`siguiente`/`anterior`/`repetir`) | no |
 | `archivos.buscar` | `consulta`, `carpeta` (opcional) | no |
 | `archivos.abrir` | `ruta` (o nombre/carpeta conocida: descargas, documentos, escritorio) | no |
-| `archivos.mover` | `origen`, `destino` | no |
+| `archivos.mover` | `origen`, `destino` | sí |
 | `archivos.copiar` | `origen`, `destino` | no |
-| `archivos.renombrar` | `ruta`, `nuevo` | no |
+| `archivos.renombrar` | `ruta`, `nuevo` | sí |
 | `archivos.borrar` | `ruta` | sí |
 | `web.buscar` | `consulta` | no |
 | `web.abrir` | `url` (dominio o sitio: `youtube.com`) | no |
@@ -63,3 +63,29 @@ En `brain/tests/frases/frases.jsonl` cada línea es:
 | `charla` | - | no |
 
 `instalar` (cualquier instalación) también confirma.
+
+## Despacho local: qué falta en el Toolbox
+
+`despachar` solo traduce a herramientas que ya existen en `brain/sapo/tools.py`. Estas siguen cayendo a la IA (o al flujo propio del cerebro) hasta que alguien cree la herramienta real:
+
+- `web.leer`.
+- `recordatorios.crear` con "mañana a las N" (`set_timer` no entiende el día).
+- `whatsapp.enviar`, `discord.enviar` (confirman; no hay herramienta, así que nunca se ejecutan sin confirmar).
+- `memoria.*` y `hermes.*`: el cerebro ya los atiende fuera del Toolbox (`learn`, `forget`, `for_hermes`).
+- `cancelar`, `deshacer` (el Toolbox ya tiene `file_undo` para mover/renombrar, pero la orden suelta no se mapea porque no dice qué deshacer), `musica.control` con `repetir`.
+
+## Herramientas del Toolbox añadidas en la fase 4c
+
+| orden | herramienta | notas |
+|---|---|---|
+| `sistema.brillo` | `brightness` (`action` up/down/set/get, `percent`) | WMI por PowerShell oculto; si no, DDC/CI (Dxva2). Un monitor sin soporte responde en texto, sin error. |
+| `obs.grabar` | `obs_record` (`action` start/stop) | obs-websocket en 127.0.0.1; si OBS está cerrado lo dice. |
+| `obs.escena` | `obs_scene` (`name`) | Busca la escena por nombre aproximado. |
+| `archivos.buscar` | `file_search` (`query`, `folder`) | Solo Escritorio, Documentos, Descargas, Imágenes, Videos y D:. Ignora archivos privados. |
+| `archivos.copiar` | `file_copy` (`source`, `dest`) | No pisa nada. |
+| `archivos.mover` | `file_move` (`source`, `dest`) | Confirma. No pisa nada. |
+| `archivos.renombrar` | `file_rename` (`path`, `new_name`) | Confirma. Conserva la extensión si no se da. |
+| - | `file_undo` | Deshace el último mover o renombrar (solo en memoria del proceso). |
+| `recordatorios.listar` | `list_timers` | Lista los pendientes de `set_timer` (también solo en memoria del proceso). |
+
+Nunca se borra: `file_*` no tiene operación de borrado; `delete_file` sigue siendo la única y manda a la papelera con confirmación.

@@ -53,6 +53,15 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "open_folder", {"name": a["ruta"]}
     if h == "archivos.borrar" and a.get("ruta"):
         return "delete_file", {"path": a["ruta"]}
+    if h == "archivos.buscar" and a.get("consulta"):
+        out = {"query": a["consulta"]}
+        if a.get("carpeta"):
+            out["folder"] = a["carpeta"]
+        return "file_search", out
+    if h in ("archivos.copiar", "archivos.mover") and a.get("origen") and a.get("destino"):
+        return ("file_copy" if h == "archivos.copiar" else "file_move"), {"source": a["origen"], "dest": a["destino"]}
+    if h == "archivos.renombrar" and a.get("ruta") and a.get("nuevo"):
+        return "file_rename", {"path": a["ruta"], "new_name": a["nuevo"]}
     if h == "calcular" and a.get("expresion"):
         return "calcular", {"expresion": a["expresion"]}
     if h == "clima.consultar":
@@ -71,6 +80,10 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "create_note", {"text": a["texto"]}
     if h == "obs.clip":
         return "clip", {"seconds": int(a["segundos"])} if a.get("segundos") else {}
+    if h == "obs.grabar":
+        return "obs_record", {"action": "start" if a.get("on", True) else "stop"}
+    if h == "obs.escena" and a.get("nombre"):
+        return "obs_scene", {"name": a["nombre"]}
     if h == "pantalla.tarea" and a.get("tarea"):
         out = {"goal": a["tarea"]}
         if a.get("app"):
@@ -79,8 +92,16 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if h == "recordatorios.crear" and a.get("texto") and a.get("cuando"):
         c = cuando(a["cuando"])
         return ("set_timer", {"text": a["texto"], **c}) if c else None
+    if h == "recordatorios.listar":
+        return "list_timers", {}
     if h == "sistema.silencio":
         return "volume", {"action": "mute" if a.get("on", True) else "unmute"}
+    if h == "sistema.brillo":
+        if isinstance(a.get("nivel"), (int, float)):
+            return "brightness", {"action": "set", "percent": int(a["nivel"])}
+        if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
+            return "brightness", {"action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
+        return None
     if h == "sistema.volumen":
         if isinstance(a.get("nivel"), (int, float)):
             return "volume", {"action": "set", "percent": int(a["nivel"])}

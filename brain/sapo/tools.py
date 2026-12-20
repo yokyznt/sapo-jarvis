@@ -14,6 +14,9 @@ import httpx
 from .clips import ClipResult, Clipper
 from .deshacer import Pila
 from .facts import calculate
+from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
+from .archivos import ArchivoError, Archivos
+from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
 
 log = logging.getLogger("sapo.tools")
@@ -140,6 +143,11 @@ class ToolError(Exception):
     pass
 
 
+def connect_obs() -> Any:
+    _, port, password = ws_settings(read_ws_config(ws_config_path()))
+    return ObsClient(port=port, password=password).connect()
+
+
 @dataclass
 class Result:
     text: str
@@ -234,7 +242,13 @@ class Toolbox:
         agent: Callable[..., Any] | None = None,
         look: See | None = None,
         spotify: Any = None,
+        brightness: Any = None,
+        obs: Callable[[], Any] | None = None,
+        extra_roots: list[Path] | None = None,
     ):
+        self.archivos = Archivos(pc.folder, FOLDERS, extra_roots)
+        self.obs = obs or connect_obs
+        self.brightness = brightness if brightness is not None else Brillo()
         self.look = look
         self.spotify = spotify
         self.in_game = False
@@ -251,6 +265,7 @@ class Toolbox:
         self.notify: Notify | None = None
         self.timers: set[asyncio.Task] = set()
         self.pila = Pila()
+        self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
         self.tools = {t.name: t for t in self.build()}
 
     def build(self) -> list[Tool]:
@@ -263,6 +278,7 @@ class Toolbox:
                 ("text",),
                 self.set_timer,
             ),
+            Tool("list_timers", "Lista los recordatorios y temporizadores pendientes.", {}, (), self.list_timers),
             Tool(
                 "volume",
                 "Volumen de la PC: subir, bajar, fijar %, silenciar o consultar.",
@@ -270,6 +286,21 @@ class Toolbox:
                 ("action",),
                 self.volume,
             ),
+            Tool(
+                "brightness",
+                "Brillo de la pantalla: subir, bajar, fijar % o consultar.",
+                {"action": enum("up", "down", "set", "get"), "percent": {"type": "integer", "description": "0-100; para set o cuánto subir/bajar"}},
+                ("action",),
+                self.set_brightness,
+            ),
+            Tool(
+                "obs_record",
+                "Empieza o detiene la grabación de OBS (graba, deja de grabar).",
+                {"action": enum("start", "stop")},
+                ("action",),
+                self.obs_record,
+            ),
+            Tool("obs_scene", "Cambia la escena activa de OBS por nombre.", {"name": text("nombre de la escena")}, ("name",), self.obs_scene),
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
             Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web")}, ("url",), self.open_url, desktop=True),
@@ -332,6 +363,37 @@ class Toolbox:
                 (),
                 self.clip,
             ),
+            Tool(
+                "file_search",
+                "Busca archivos o carpetas por nombre en Escritorio, Documentos, Descargas, Imágenes, Videos y D:.",
+                {"query": text("qué buscar"), "folder": text("carpeta donde buscar, si la dijo (descargas, documentos...)")},
+                ("query",),
+                self.file_search,
+            ),
+            Tool(
+                "file_copy",
+                "Copia un archivo o carpeta a otra carpeta. source: nombre o ruta; dest: carpeta.",
+                {"source": text("archivo o carpeta a copiar"), "dest": text("carpeta destino")},
+                ("source", "dest"),
+                self.file_copy,
+            ),
+            Tool(
+                "file_move",
+                "Mueve un archivo o carpeta a otra carpeta (pide confirmación).",
+                {"source": text("archivo o carpeta a mover"), "dest": text("carpeta destino")},
+                ("source", "dest"),
+                self.file_move,
+                confirms=True,
+            ),
+            Tool(
+                "file_rename",
+                "Cambia el nombre de un archivo o carpeta (pide confirmación).",
+                {"path": text("archivo o carpeta"), "new_name": text("nombre nuevo")},
+                ("path", "new_name"),
+                self.file_rename,
+                confirms=True,
+            ),
+            Tool("file_undo", "Deshace lo último que se movió o renombró.", {}, (), self.file_undo),
             Tool("delete_file", "Manda un archivo o carpeta a la papelera (pide confirmación).", {"path": text("ruta o nombre del archivo")}, ("path",), self.delete_file, confirms=True),
         ]
 
@@ -391,8 +453,19 @@ class Toolbox:
             raise ToolError("el tiempo debe ser entre 1 segundo y 7 días")
         task = asyncio.create_task(self.fire(seconds, what))
         self.timers.add(task)
+        self.pending[task] = (due, what)
         task.add_done_callback(self.timers.discard)
+        task.add_done_callback(lambda t: self.pending.pop(t, None))
         return f"listo: aviso a las {due:%H:%M} ({round(seconds / 60, 1)} min): {what}"
+
+    async def list_timers(self, a, ask) -> str:
+        now = self.now()
+        items = sorted((d, w) for t, (d, w) in self.pending.items() if not t.done())
+        if not items:
+            return "no tienes recordatorios pendientes"
+        def when(d: datetime) -> str:
+            return f"{d:%H:%M}" + ("" if d.date() == now.date() else " de mañana" if (d.date() - now.date()).days == 1 else f" del {d:%d/%m}")
+        return f"tienes {len(items)}: " + "; ".join(f"{when(d)}: {w}" for d, w in items)
 
     async def fire(self, seconds: float, what: str) -> None:
         await self.sleep(seconds)
@@ -426,6 +499,73 @@ class Toolbox:
             await self.call(self.pc.set_mute, muted)
 
         return back
+
+    async def set_brightness(self, a, ask) -> str:
+        action = a.get("action")
+        pct = a.get("percent")
+        if action not in ("up", "down", "set", "get"):
+            raise ToolError("acción inválida")
+        try:
+            if action in ("up", "down"):
+                current = await self.call(self.brightness.get)
+                step = int(pct) if isinstance(pct, (int, float)) and pct else 10
+                await self.call(self.brightness.set, max(0, min(100, current + (step if action == "up" else -step))))
+            elif action == "set":
+                if not isinstance(pct, (int, float)):
+                    raise ToolError("falta percent")
+                await self.call(self.brightness.set, max(0, min(100, int(pct))))
+            return f"brillo: {await self.call(self.brightness.get)}%"
+        except BrilloError as e:
+            return f"no pude cambiar el brillo: {e}"
+
+    def obs_do(self, work: Callable[[Any], str]) -> str:
+        try:
+            client = self.obs()
+        except ObsError:
+            raise ToolError("no pude hablar con OBS, ¿está abierto?")
+        try:
+            return work(client)
+        except ObsError as e:
+            raise ToolError(f"OBS dice: {e}")
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+
+    async def obs_record(self, a, ask) -> str:
+        action = a.get("action")
+        if action not in ("start", "stop"):
+            raise ToolError("acción inválida")
+
+        def work(c) -> str:
+            active = bool(c.request("GetRecordStatus").get("outputActive"))
+            if action == "start":
+                if active:
+                    return "ya estoy grabando"
+                c.request("StartRecord")
+                return "ok: empecé a grabar en OBS"
+            if not active:
+                return "no estoy grabando nada"
+            out = c.request("StopRecord").get("outputPath")
+            return "ok: dejé de grabar" + (f", quedó en {out}" if out else "")
+
+        return await self.call(self.obs_do, work)
+
+    async def obs_scene(self, a, ask) -> str:
+        want = str(a.get("name") or "").strip()
+        if not want:
+            raise ToolError("falta name")
+
+        def work(c) -> str:
+            names = [s.get("sceneName", "") for s in c.request("GetSceneList").get("scenes") or []]
+            hit = best_match(want, names)
+            if hit is None:
+                raise ToolError(f"no hay una escena «{want}» en OBS" + (": " + ", ".join(names[:8]) if names else ""))
+            c.request("SetCurrentProgramScene", {"sceneName": hit})
+            return f"ok: escena {hit}"
+
+        return await self.call(self.obs_do, work)
 
     async def media(self, a, ask) -> str:
         action = a.get("action")
@@ -786,6 +926,54 @@ class Toolbox:
             return "cancelado: el usuario no confirmó"
         await self.call(self.pc.trash, path)
         return f"ok: {path} está en la papelera"
+
+    def short(self, p: Path) -> str:
+        return f"{p.parent.name}/{p.name}" if p.parent.name else str(p)
+
+    async def file_search(self, a, ask) -> str:
+        q = str(a.get("query") or "").strip()
+        if not q:
+            raise ToolError("falta query")
+        try:
+            hits = await self.call(self.archivos.buscar, q, str(a.get("folder") or ""))
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        if not hits:
+            return f"no encontré nada que se llame «{q}»"
+        return f"encontré {len(hits)}: " + "; ".join(str(p) for p in hits)
+
+    async def file_copy(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.copiar, str(a.get("source") or ""), str(a.get("dest") or ""))
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: copié {src.name} a {dst.parent}"
+
+    async def file_move(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.plan_mover, str(a.get("source") or ""), str(a.get("dest") or ""))
+            if not await self.confirmed(ask, f"¿Muevo «{src.name[:50]}» a {dst.parent.name}?"):
+                return "cancelado: el usuario no confirmó"
+            await self.call(self.archivos.mover, src, dst)
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: moví {src.name} a {dst.parent}"
+
+    async def file_rename(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.plan_renombrar, str(a.get("path") or ""), str(a.get("new_name") or ""))
+            if not await self.confirmed(ask, f"¿Le cambio el nombre a «{src.name[:40]}» por «{dst.name[:40]}»?"):
+                return "cancelado: el usuario no confirmó"
+            await self.call(self.archivos.renombrar, src, dst)
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: ahora se llama {dst.name}"
+
+    async def file_undo(self, a, ask) -> str:
+        try:
+            return "ok: " + await self.call(self.archivos.deshacer)
+        except ArchivoError as e:
+            raise ToolError(str(e))
 
     async def take_clip(self, seconds: float | None = None) -> ClipResult:
         if self.clipper is None:

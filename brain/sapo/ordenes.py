@@ -4,7 +4,7 @@ import unicodedata
 
 import numpy as np
 
-CONFIRMA = frozenset({"sistema.apagar", "sistema.reiniciar", "archivos.borrar", "whatsapp.enviar", "discord.enviar", "instalar"})
+CONFIRMA = frozenset({"sistema.apagar", "sistema.reiniciar", "archivos.borrar", "archivos.mover", "archivos.renombrar", "whatsapp.enviar", "discord.enviar", "instalar"})
 LIBRES = frozenset({"whatsapp.enviar", "discord.enviar", "hermes.escribir", "notas.crear", "recordatorios.crear", "memoria.guardar", "memoria.buscar", "web.buscar", "archivos.buscar", "pantalla.tarea", "calcular", "memoria.olvidar"})
 
 
