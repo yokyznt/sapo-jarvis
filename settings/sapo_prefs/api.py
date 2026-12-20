@@ -1,15 +1,16 @@
 import os
 import threading
 
-from . import __version__, autostart, gemini, mic, phone, secrets, store, system
+from . import __version__, autostart, gemini, mic, phone, secrets, store, system, voicetest
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False}
 
 
 class Api:
-    def __init__(self, run_key: str = autostart.RUN_KEY, run_name: str = autostart.NAME, meter: mic.Meter | None = None):
+    def __init__(self, run_key: str = autostart.RUN_KEY, run_name: str = autostart.NAME, meter: mic.Meter | None = None, voice_test: voicetest.VoiceTest | None = None):
         self._meter = meter or mic.Meter()
+        self._voice_test = voice_test or voicetest.VoiceTest()
         self._run_key = run_key
         self._run_name = run_name
         self._lock = threading.Lock()
@@ -160,6 +161,12 @@ class Api:
     def mic_stop(self) -> dict:
         self._meter.stop()
         return {"ok": True}
+
+    def test_voice(self, voice: str | None = None) -> dict:
+        return self._voice_test.start(voice if isinstance(voice, str) else None)
+
+    def test_voice_state(self) -> dict:
+        return self._voice_test.state()
 
     def devices(self) -> dict:
         return system.audio_devices()

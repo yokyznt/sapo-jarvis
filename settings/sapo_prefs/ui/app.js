@@ -101,6 +101,7 @@ function render() {
   fillSelect($("#mic"), [["", "Predeterminado de Windows"], ...S.devices.inputs.map(d => [d, d.trim()])], c.voice.mic);
   fillSelect($("#speaker"), [["", "Predeterminado de Windows"], ...S.devices.outputs.map(d => [d, d.trim()])], c.voice.speaker);
 
+  renderVoiceTest();
   renderListen();
   $("#comment-row").classList.toggle("dim", !c.brain.chatty);
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
@@ -108,6 +109,32 @@ function render() {
   renderChips();
   renderStartup();
   renderPhone();
+}
+
+let voiceBusy = false;
+
+function renderVoiceTest(message) {
+  const local = S.config.voice.engine === "local";
+  const noKey = !S.has_key && !S.env_key;
+  $("#voice-test").disabled = voiceBusy || local || noKey;
+  if (message !== undefined) $("#voice-hint").textContent = message;
+  else if (!voiceBusy) $("#voice-hint").textContent = local ? "La voz local no se prueba desde aquí." : noKey ? "Pega tu key en Cerebro para probarla." : "Suena una frase corta con la voz elegida.";
+}
+
+async function testVoice() {
+  if (voiceBusy) return;
+  voiceBusy = true;
+  renderVoiceTest("Generando…");
+  const r = await pywebview.api.test_voice($("#voice").value);
+  if (!r.ok) { voiceBusy = false; renderVoiceTest(r.error); return; }
+  let st;
+  do {
+    await new Promise(res => setTimeout(res, 300));
+    st = await pywebview.api.test_voice_state();
+    renderVoiceTest(st.message);
+  } while (st.state === "busy" || st.state === "playing");
+  voiceBusy = false;
+  renderVoiceTest(st.state === "done" ? undefined : st.message);
 }
 
 function renderListen() {
@@ -364,7 +391,7 @@ function bind() {
     if (await put(path, v)) {
       if (path === "voice.engine") {
         const list = S.voices[v === "local" ? "local" : "gemini"];
-        if (!list.includes(S.config.voice.voice)) await put("voice.voice", list[0]);
+        if (!list.includes(S.config.voice.voice)) await put("voice.voice", v === "local" ? "ef_dora" : "Zephyr");
       }
       render();
     }
@@ -388,6 +415,7 @@ function bind() {
     put(s.dataset.bind, v);
   }));
 
+  $("#voice-test").onclick = testVoice;
   $("#q-on").onchange = saveQuiet;
   $("#q-from").onchange = saveQuiet;
   $("#q-to").onchange = saveQuiet;

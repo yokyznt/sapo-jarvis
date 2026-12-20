@@ -3,12 +3,14 @@ import os
 import time
 from pathlib import Path
 
+from . import system
+
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
     "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
-    "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
+    "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
@@ -222,6 +224,13 @@ def _pin(v):
     return None
 
 
+def fit_voice(engine: str, voice: str) -> str:
+    if engine == "local":
+        return voice if voice in system.LOCAL_VOICES else "ef_dora"
+    names = {n.lower(): n for n in system.GEMINI_VOICES}
+    return names.get(str(voice).strip().lower(), "Zephyr")
+
+
 def effective(data: dict | None = None) -> dict:
     data = read_json(config_path()) if data is None else data
     out = {}
@@ -237,6 +246,7 @@ def effective(data: dict | None = None) -> dict:
             except (KeyError, ValueError):
                 sec[key] = list(default) if isinstance(default, list) else default
         out[section] = sec
+    out["voice"]["voice"] = fit_voice(out["voice"]["engine"], out["voice"]["voice"])
     voice = data.get("voice") if isinstance(data.get("voice"), dict) else {}
     if voice.get("listen") not in ("siempre", "palabra", "apagado"):
         out["voice"]["listen"] = "siempre" if out["brain"]["ambient"] else "palabra"
