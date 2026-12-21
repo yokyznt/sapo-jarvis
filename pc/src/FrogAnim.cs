@@ -294,7 +294,7 @@ public partial class Frog
     void ApplyCroakMood(string kind)
     {
         if (kind == "feliz") _happy = Mathf.Max(_happy, 1.2f);
-        else if (kind == "grunon") _sadT = Mathf.Max(_sadT, 2.2f);
+        else if (kind == "grunon") _madT = Mathf.Max(_madT, 2.5f);
     }
 
     bool AnimAction(string name)

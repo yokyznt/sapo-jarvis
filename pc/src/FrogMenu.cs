@@ -20,8 +20,8 @@ public partial class Frog
     static readonly float[] Sizes = { 0.8f, 1f, 1.25f };
     static readonly string[] SizeNames = { "Chico", "Mediano", "Grande" };
 
-    List<Sapo.Skin> _skins;
-    Sapo.Skin _skin = Sapo.Skin.Default;
+    List<Accessory> _accs;
+    Accessory _acc = Accessory.None;
     Energy _energy = Energy.Normal;
     int _sizeIdx = 1;
     float _baseR;
@@ -30,16 +30,16 @@ public partial class Frog
     float _jumpTimer = 25f, _menuT, _menuIdle;
     readonly List<MenuItem> _menu = new();
 
-    Color Skin => _skin.Body;
-    Color Ink => _skin.Outline;
-    Color TongueColor => _skin.Tongue;
-    Color MouthColor => _skin.Mouth;
+    Color Skin => _tint;
+    Color Ink => Palette.Outline;
+    Color TongueColor => Palette.Tongue;
+    Color MouthColor => Palette.Mouth;
 
     void LoadPrefs()
     {
-        _skins = Sapo.Skin.LoadAll();
-        var id = Config.GetString("skin", "clasico");
-        _skin = _skins.Find(s => s.Id == id) ?? _skins[0];
+        _accs = Accessory.LoadAll();
+        var id = Config.GetString("accessory", "none");
+        _acc = _accs.Find(s => s.Id == id) ?? _accs[0];
         _energy = Enum.TryParse<Energy>(Config.GetString("energy", "Normal"), out var e) ? e : Energy.Normal;
         _sizeIdx = Math.Clamp((int)Config.GetFloat("size", 1), 0, Sizes.Length - 1);
         ResetJumpTimer();
@@ -51,9 +51,8 @@ public partial class Frog
     {
         var oldSize = _sizeIdx;
         var oldEnergy = _energy;
-        _skins = Sapo.Skin.LoadAll();
-        var id = Config.GetString("skin", _skin.Id);
-        _skin = _skins.Find(s => s.Id == id) ?? _skin;
+        var id = Config.GetString("accessory", _acc.Id);
+        _acc = _accs.Find(s => s.Id == id) ?? _acc;
         _energy = Enum.TryParse<Energy>(Config.GetString("energy", _energy.ToString()), out var e) ? e : _energy;
         _sizeIdx = Math.Clamp((int)Config.GetFloat("size", _sizeIdx), 0, Sizes.Length - 1);
         if (_sizeIdx != oldSize) ApplySize();
@@ -196,7 +195,7 @@ public partial class Frog
         _menuIdle = 0f;
         Add("pin", _pinned ? "Soltar" : "Fijar aquí");
         Add("sleep", _calm ? "Despertar" : "Dormir");
-        Add("skin", "Diseño: " + _skin.Name);
+        Add("accessory", "Accesorio: " + _acc.Name);
         Add("energy", "Energía: " + EnergyNames[(int)_energy]);
         Add("size", "Tamaño: " + SizeNames[_sizeIdx]);
         Add("sounds", "Croacs: " + (_sounds ? "Sí" : "No"));
@@ -292,9 +291,9 @@ public partial class Frog
                 _calm = !_calm;
                 CloseMenu();
                 return;
-            case "skin":
-                _skin = _skins[(_skins.IndexOf(_skin) + 1) % _skins.Count];
-                Config.Set("skin", JsonValue.Create(_skin.Id));
+            case "accessory":
+                _acc = _accs[(_accs.IndexOf(_acc) + 1) % _accs.Count];
+                Config.Set("accessory", JsonValue.Create(_acc.Id));
                 _happy = 0.8f;
                 break;
             case "energy":

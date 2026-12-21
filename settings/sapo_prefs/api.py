@@ -18,7 +18,7 @@ class Api:
         cfg = store.effective()
         return {
             "config": cfg,
-            "skins": system.skins(),
+            "accessories": system.accessories(),
             "monitors": system.monitors(),
             "devices": system.audio_devices(),
             "voices": {"local": system.LOCAL_VOICES, "gemini": system.GEMINI_VOICES},

@@ -92,7 +92,7 @@ function render() {
   renderNotch();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
-  $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.skin));
+  $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
   renderPin(c.pc.pin);
   renderStage();
@@ -172,7 +172,7 @@ function renderListen() {
 
 function renderStage() {
   const c = S.config.pc;
-  const skin = S.skins.find(s => s.id === c.skin) || S.skins[0];
+  const skin = S.accessories.find(s => s.id === c.accessory) || S.accessories[0];
   const frog = $("#stage-frog");
   frog.style.setProperty("--s", SCALE[c.size] || SCALE[0]);
   $("#stage-size").textContent = SIZES[c.size] || SIZES[0];
@@ -478,7 +478,7 @@ async function applyStartup(enabled) {
 }
 
 function gallery() {
-  $("#skins").replaceChildren(...S.skins.map(s => {
+  $("#accs").replaceChildren(...S.accessories.map(s => {
     const b = document.createElement("button");
     b.className = "skin";
     b.dataset.id = s.id;
@@ -490,10 +490,10 @@ function gallery() {
     const name = document.createElement("span");
     name.textContent = s.name;
     b.append(img, name);
-    b.onclick = async () => { if (await put("pc.skin", s.id)) render(); };
+    b.onclick = async () => { if (await put("pc.accessory", s.id)) render(); };
     return b;
   }));
-  const own = S.skins.find(s => s.id === "clasico") || S.skins[0];
+  const own = S.accessories.find(s => s.id === "none") || S.accessories[0];
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
 }
 
