@@ -19,5 +19,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SapoFlotante.sincronizar(this)
+        Actualizador.revisar(this, "sapo")
     }
 }

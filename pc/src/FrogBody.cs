@@ -81,8 +81,6 @@ public partial class Frog
         var edge = new Vector2[n + 1];
         for (int i = 0; i <= n; i++) edge[i] = outline[i % n];
         var line = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.25f), Skin.V * 0.62f);
-        DrawPolyline(edge, new Color(line, 0.08f), 7f, true);
-        DrawPolyline(edge, new Color(line, 0.12f), 4.5f, true);
         DrawPolyline(edge, line, 2f, true);
         DrawSetTransformMatrix(BaseXf() * new Transform2D(-0.6f, new Vector2(1f, 0.55f), 0f, new Vector2(R * 0.62f, -R * 0.6f)));
         DrawCircle(Vector2.Zero, R * 0.07f, new Color(1f, 1f, 1f, 0.5f), true, -1f, true);

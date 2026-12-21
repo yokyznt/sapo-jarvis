@@ -77,7 +77,7 @@ public partial class Frog : Node2D
     readonly Spring2 _gaze = new();
     Vector2 _gazeTarget;
     float _gazeTimer, _blinkTimer = 3f, _blinkHold, _lookAroundTimer;
-    readonly List<Particle> _puffs = new(), _notes = new();
+    readonly List<Particle> _notes = new();
     Vector2[] _region = Array.Empty<Vector2>();
     string _argAcc;
     float _cfgTimer = 1f;
@@ -280,11 +280,12 @@ public partial class Frog : Node2D
         UpdatePet();
         UpdateNotch(dt);
         TickTray(dt);
+        TickUpdate(dt);
         UpdateRegion();
         QueueRedraw();
         if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         bool sleeping = _state == State.Sleep && !_speaking;
-        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
+        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _notes.Count == 0)
             && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;
         _quietT = quiet ? _quietT + dt : 0f;
         int fps = _quietT <= 0.5f ? 60 : sleeping ? 10 : _quietT > 8f ? 15 : 24;
@@ -552,27 +553,12 @@ public partial class Frog : Node2D
         if (p.Hwnd != IntPtr.Zero && Desktop.BoundsOf(p.Hwnd) is { } r) _platformWinPos = r.Position;
         _actionTimer = _rng.RandfRange(2.5f, 5f);
         _stretch.Vel -= impact * 0.0011f;
-        if (impact > 1000f) SpawnPuffs(p.Y, impact);
         if (impact > 1100f)
         {
             _blinkHold = 0.12f;
             Croak("aterrizaje");
         }
         if (_energy == Energy.Travieso && p.Hwnd != IntPtr.Zero && CanTouch && _boredom > 0.6f && _rng.Randf() < 0.5f && !Win32.IsZoomed(p.Hwnd)) StartStomp(p.Hwnd);
-    }
-
-    void SpawnPuffs(float y, float impact)
-    {
-        float k = Mathf.Clamp(impact / 2000f, 0.4f, 0.9f);
-        for (int s = -1; s <= 1; s += 2)
-            for (int i = 0; i < 2; i++)
-                _puffs.Add(new Particle
-                {
-                    P = new Vector2(_pos.X + s * R * _rng.RandfRange(0.4f, 0.8f), y - 6f),
-                    V = new Vector2(s * _rng.RandfRange(110f, 260f) * k, -_rng.RandfRange(10f, 60f)),
-                    Life = _rng.RandfRange(0.35f, 0.55f),
-                    Size = R * _rng.RandfRange(0.07f, 0.12f) * k
-                });
     }
 
     void FollowPlatform()

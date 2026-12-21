@@ -53,6 +53,11 @@ def run(cmd: list, **kw) -> None:
     subprocess.run([str(c) for c in cmd], check=True, **kw)
 
 
+def pyinstaller(project: Path, *cmd) -> None:
+    env = {**os.environ, "PYTHONPATH": str(REPO / "scripts" / "sin_wmi")}
+    run(["uv", "run", "--project", project, "--frozen", "--with", "pyinstaller", *cmd], cwd=INSTALLER, env=env)
+
+
 def size_of(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.is_dir() else path.stat().st_size
 
@@ -69,6 +74,9 @@ def write_ico(pngs: list[tuple[int, bytes]], out: Path) -> None:
 
 
 def icons(godot: Path) -> None:
+    if not ICON_SVG.exists():
+        print("icono: uso pc/icon.png y pc/icon.ico tal cual")
+        return
     work = BUILD / "icon"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -93,7 +101,7 @@ def export_godot(godot: Path) -> None:
 def build_core() -> None:
     work, out = BUILD / "pyi-work", BUILD / "pyi-dist"
     shutil.rmtree(out, ignore_errors=True)
-    run(["uv", "run", "--project", REPO / "brain", "--frozen", "--with", "pyinstaller", "pyinstaller", INSTALLER / "core.spec", "--noconfirm", "--clean", "--distpath", out, "--workpath", work], cwd=INSTALLER)
+    pyinstaller(REPO / "brain", "pyinstaller", INSTALLER / "core.spec", "--noconfirm", "--clean", "--distpath", out, "--workpath", work)
     dest = APP / "core"
     shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(out / "core", dest)
@@ -102,8 +110,8 @@ def build_core() -> None:
 
 def copy_prefs() -> None:
     exe = PREFS / "SapoPreferencias.exe"
-    if not exe.is_file():
-        run(["uv", "run", "--project", REPO / "settings", "--frozen", "--with", "pyinstaller", "python", REPO / "settings" / "build.py"])
+    shutil.rmtree(PREFS, ignore_errors=True)
+    pyinstaller(REPO / "settings", "python", REPO / "settings" / "build.py")
     shutil.copy2(exe, APP / exe.name)
     shutil.copytree(PREFS / "_internal", APP / "_internal", dirs_exist_ok=True)
     print(f"Preferencias: {size_of(PREFS) / 1e6:.1f} MB")

@@ -2,7 +2,7 @@
   {
     "id": "sapo",
     "name": "Sapo",
-    "desc": "Luz de conexión o el sapo guardado."
+    "desc": "El sapo guardado, con todo y accesorio."
   },
   {
     "id": "fecha",
@@ -21,7 +21,7 @@
   },
   {
     "id": "sonido",
-    "name": "Croacs",
+    "name": "Sonido",
     "desc": "Prende o apaga los sonidos del sapo."
   },
   {
@@ -66,22 +66,7 @@
   },
   {
     "id": "hambre",
-    "name": "Hambre",
-    "desc": "Cuánta hambre tiene."
-  },
-  {
-    "id": "cerebro",
-    "name": "Cerebro",
-    "desc": "Si el cerebro está conectado."
-  },
-  {
-    "id": "encendida",
-    "name": "Encendida",
-    "desc": "Cuánto lleva prendida la PC."
-  },
-  {
-    "id": "semana",
-    "name": "Semana",
-    "desc": "Número de semana del año."
+    "name": "Comida",
+    "desc": "Qué tan lleno está el sapo."
   }
 ]

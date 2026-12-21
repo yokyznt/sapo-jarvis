@@ -112,5 +112,5 @@ def test_phone_section_and_como_yo(sapo_home):
 
 def test_ui_has_phone_tab():
     html = app.page()
-    for needle in ('data-tab="celular"', 'id="tab-celular"', 'data-bind="phone.enabled"', 'id="pair-new"', 'id="devices"', 'data-v="como_yo"', "firewall", "phone_pair", "phone_revoke"):
+    for needle in ('data-tab="celular"', 'id="tab-celular"', 'data-bind="phone.enabled"', 'id="pair-new"', 'id="devices"', 'value="como_yo"', "firewall", "phone_pair", "phone_revoke"):
         assert needle in html

@@ -20,161 +20,127 @@
 <div class="grip" data-edge="topleft"></div><div class="grip" data-edge="topright"></div><div class="grip" data-edge="bottomleft"></div><div class="grip" data-edge="bottomright"></div>
 
 <aside class="side">
-  <nav role="tablist" aria-label="Secciones">
-    <span class="nav-mark" aria-hidden="true"></span>
-    <button role="tab" data-tab="sapo" aria-selected="true"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><path d="M3 14c0 4 4 6 9 6s9-2 9-6"/></svg>Sapo</button>
-    <button role="tab" data-tab="notch"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4h6v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/></svg>Notch</button>
-    <button role="tab" data-tab="oido"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-5 2"/><path d="M10 10a2 2 0 0 1 4 0"/></svg>Oído</button>
-    <button role="tab" data-tab="voz"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-4 4v-4H4z"/></svg>Voz</button>
-    <button role="tab" data-tab="cerebro"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9V16h-7v-2.1A6 6 0 0 1 12 3z"/></svg>Cerebro</button>
-    <button role="tab" data-tab="comandos"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Comandos</button>
-    <button role="tab" data-tab="clips"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/></svg>Clips</button>
-    <button role="tab" data-tab="celular"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Celular</button>
-    <button role="tab" data-tab="inicio"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M7 6a7 7 0 1 0 10 0"/></svg>Inicio</button>
-    <button role="tab" data-tab="acerca"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Acerca de</button>
-  </nav>
-  <p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
+<nav role="tablist" aria-label="Secciones">
+<span class="nav-mark" aria-hidden="true"></span>
+<button role="tab" data-tab="sapo"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><path d="M3 14c0 4 4 6 9 6s9-2 9-6"/></svg>Sapo</button>
+<button role="tab" data-tab="notch"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4h6v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/></svg>Notch</button>
+<button role="tab" data-tab="voz"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voz y oído</button>
+<button role="tab" data-tab="cerebro"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9V16h-7v-2.1A6 6 0 0 1 12 3z"/></svg>Cerebro</button>
+<button role="tab" data-tab="comandos"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Comandos</button>
+<button role="tab" data-tab="clips"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/></svg>Clips</button>
+<button role="tab" data-tab="celular"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Celular</button>
+<button role="tab" data-tab="general"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg>General</button>
+</nav>
+<p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
 </aside>
 
 <main id="main">
-  <section id="tab-sapo" class="tab" role="tabpanel">
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="11.0" y="-5.5" width="138.0" height="114.5"/><path d="M136 18l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ffd45c"/><circle cx="22" cy="30" r="3" fill="#ffd45c" opacity=".7"/></svg><div><h1>Sapo</h1><p>Así se ve y se porta tu sapo.</p></div></div>
-    <div class="studio">
+<section id="tab-sapo" class="tab" role="tabpanel">
+<header class="head"><h1>Sapo</h1><p>Accesorio, tamaño y comportamiento.</p></header>
+<div class="studio">
       <div class="stage" id="stage">
         <div class="stage-frog" id="stage-frog"><img id="preview" alt="Vista previa del sapo"></div>
         <div class="stage-meta"><strong id="stage-name"></strong><span id="stage-size"></span></div>
       </div>
       <div class="skins" id="accs" role="radiogroup" aria-label="Accesorio"></div>
     </div>
-    <div class="group">
-      <h2>Comportamiento</h2>
-      <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg pics" data-bind="pc.size" data-type="int"><button data-v="0"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="18.8" y="9.0" width="26.4" height="22.0"/></svg>Chico</button><button data-v="1"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="14.0" y="1.0" width="36.0" height="30.0"/></svg>Mediano</button><button data-v="2"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="13.0" y="-0.6666666666666679" width="38" height="31.7"/></svg>Grande</button></div></div>
-      <div class="row"><div class="lbl"><h3>Energía</h3><p id="energy-hint" class="hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
-      <div class="row"><div class="lbl"><h3>Pantalla</h3><p class="hint">Dónde vive el sapo.</p></div><select id="monitor" data-bind="pc.monitor" data-type="monitor"></select></div>
-      <div class="row"><div class="lbl"><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar</button></div>
-    </div>
-    <div class="group">
-      <h2>Sonido</h2>
-      <div class="row"><div class="lbl"><h3>Sonidos</h3><p class="hint">Croac, brincos y chapoteos.</p></div><label class="switch"><input type="checkbox" data-bind="pc.sounds" aria-label="Sonidos"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Volumen</h3></div><div class="range"><input type="range" min="0" max="1" step="0.05" data-bind="pc.volume" data-type="float" data-fmt="pct" aria-label="Volumen"><output></output></div></div>
-    </div>
-  </section>
+<div class="group">
+<h2>Apariencia</h2>
+<div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg pics" data-bind="pc.size" data-type="int"><button data-v="0"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="18.8" y="9.0" width="26.4" height="22.0"/></svg>Chico</button><button data-v="1"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="14.0" y="1.0" width="36.0" height="30.0"/></svg>Mediano</button><button data-v="2"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="13.0" y="-0.6666666666666679" width="38" height="31.7"/></svg>Grande</button></div></div>
+<div class="row"><div class="lbl"><h3>Energía</h3><p class="hint" id="energy-hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
+<div class="row"><div class="lbl"><h3>Pantalla</h3></div><select id="monitor" data-bind="pc.monitor" data-type="monitor" aria-label="Pantalla"></select></div>
+<div class="row"><div class="lbl"><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar</button></div>
+</div>
+<div class="group">
+<h2>Sonido</h2>
+<div class="row"><div class="lbl"><h3>Efectos de sonido</h3></div><label class="switch"><input type="checkbox" data-bind="pc.sounds" aria-label="Sonidos"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Volumen</h3></div><div class="range"><input type="range" min="0" max="1" step="0.05" data-bind="pc.volume" data-type="float" data-fmt="pct" aria-label="Volumen"><output></output></div></div>
+</div>
+</section>
 
-  <section id="tab-notch" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><rect x="8" y="4" width="144" height="94" rx="10" fill="#1b3350"/><rect x="45" y="4" width="70" height="16" rx="8" fill="#000"/><circle cx="56" cy="12" r="3" fill="#d71921"/><rect x="64" y="10" width="38" height="4" rx="2" fill="#fff" opacity=".85"/><use href="#frog" x="30.3" y="31.2" width="99.4" height="82.8"/><rect x="8" y="98" width="144" height="8" rx="3" fill="#2a2f3a"/></svg><div><h1>Notch</h1><p>La isla de arriba de la pantalla.</p></div></div>
-    <div class="npre" id="npre" aria-hidden="true">
-      <div class="nshape" id="nshape"><i class="ndot"></i><i class="nfrog"></i><span class="ndate" id="ndate"></span><b class="nclock" id="nclock"></b><span class="nbat">87%</span><span class="nstats" id="nstats"><em>CPU</em> 12% <em>GPU</em> 8% <em>RAM</em> 46%</span><span class="ngear"></span><div class="nchips"><span>5 min</span><span>15 min</span><span>25 min</span><span class="nsnd">Croacs: sí</span></div></div>
-      <p class="npre-tip">Pasa el mouse para verlo abierto</p>
-    </div>
-    <div class="group" id="notch-editor">
-      <h2>Distribución</h2>
-      <p class="hint">Arrastra un widget de la lista a una zona, reordénalo dentro de ella o suéltalo en la lista para quitarlo. Con toque o teclado: elige un widget (Enter) y luego toca o pulsa Enter en la zona. Flechas lo mueven; Supr lo quita.</p>
-      <div class="nmock" id="nmock">
-        <div class="nmock-top">
-          <div class="zone" data-zone="izq" tabindex="0" role="list" aria-label="Zona izquierda"><h4>Izquierda</h4><div class="zitems"></div></div>
-          <div class="nmock-cam" aria-hidden="true"></div>
-          <div class="zone" data-zone="der" tabindex="0" role="list" aria-label="Zona derecha"><h4>Derecha</h4><div class="zitems"></div></div>
-        </div>
-        <div class="zone zone-low" data-zone="abajo" tabindex="0" role="list" aria-label="Zona de abajo"><h4>Abajo (al abrir)</h4><div class="zitems"></div></div>
-      </div>
-      <h4 class="sub">Widgets</h4>
-      <div class="palette" id="npalette" data-zone="paleta" role="list" aria-label="Widgets disponibles"></div>
-      <p class="hint" id="npalette-empty" hidden>La lista de widgets aún no está disponible.</p>
-      <div class="keyline"><span class="grow"></span><button class="btn" id="nlayout-reset">Restaurar distribución</button></div>
-    </div>
-    <div class="group">
-      <h2>Ventana</h2>
-      <div class="row"><div class="lbl"><h3>Posición</h3><p class="hint" id="npos-hint"></p></div><button class="btn" id="npos-center">Recentrar</button></div>
-      <div class="row"><div class="lbl"><h3>Pegar al borde</h3><p class="hint">Al arrastrarlo se pega solo a la orilla de arriba.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_pegar" aria-label="Pegar al borde"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Opacidad</h3></div><div class="range"><input type="range" min="0.3" max="1" step="0.05" data-bind="pc.notch_opacidad" data-type="float" data-fmt="pct" aria-label="Opacidad"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="range"><input type="range" min="0.8" max="1.5" step="0.05" data-bind="pc.notch_escala" data-type="float" data-fmt="x" aria-label="Tamaño"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Auto-ocultar</h3><p class="hint">Se esconde cuando no lo usas y reaparece al acercar el mouse.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_auto_ocultar" aria-label="Auto-ocultar"><span></span></label></div>
-    </div>
-    <div class="group">
-      <h2>Pantalla</h2>
-      <div class="row"><div class="lbl"><h3>Monitor</h3><p id="notch-hint" class="hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
-      <div class="row"><div class="lbl"><h3>Siempre en pantalla</h3><p class="hint">También encima de juegos, videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Siempre en pantalla"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>En reposo</h3><p class="hint" id="rest-hint"></p></div><div class="seg pics" data-bind="pc.notch_reposo"><button data-v="barra"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="22" y="4" width="20" height="3" rx="1.5" fill="#ddd"/></svg>Barra</button><button data-v="mini"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="18" y="1" width="28" height="10" rx="5" fill="#000"/><rect x="25" y="5" width="14" height="2" rx="1" fill="#fff"/></svg>Reloj</button><button data-v="abierto"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="5" y="1" width="54" height="13" rx="5" fill="#000"/><circle cx="11" cy="7.5" r="1.6" fill="#d71921"/><rect x="15" y="6.5" width="14" height="2" rx="1" fill="#fff"/><rect x="40" y="6.5" width="14" height="2" rx="1" fill="#888"/></svg>Abierto</button></div></div>
-      <div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
-    </div>
-    <div class="group">
-      <h2>Estilo</h2>
-      <div class="row"><div class="lbl"><h3>Color</h3><p class="hint">Acento de luces, avisos y arrastre.</p></div><div class="seg swatch" data-bind="pc.notch_color"><button data-v="rojo" style="--c:#d71921" title="Rojo" aria-label="Rojo"></button><button data-v="blanco" style="--c:#ededed" title="Blanco" aria-label="Blanco"></button><button data-v="verde" style="--c:#3ddc84" title="Verde" aria-label="Verde"></button><button data-v="azul" style="--c:#38a3ff" title="Azul" aria-label="Azul"></button><button data-v="ambar" style="--c:#ffb020" title="Ámbar" aria-label="Ámbar"></button><button data-v="morado" style="--c:#a970ff" title="Morado" aria-label="Morado"></button></div></div>
-      <div class="row"><div class="lbl"><h3>Fondo</h3><p class="hint">Vidrio deja ver un poco lo de atrás.</p></div><div class="seg fills" data-bind="pc.notch_fondo"><button data-v="negro"><i style="--f:#000"></i>Negro</button><button data-v="vidrio"><i style="--f:rgba(20,26,30,.6)"></i>Vidrio</button><button data-v="sapo"><i style="--f:#163a20"></i>Del sapo</button></div></div>
-      <div class="row"><div class="lbl"><h3>Esquinas</h3></div><div class="seg" data-bind="pc.notch_redondez"><button data-v="cuadrado">Rectas</button><button data-v="normal">Normales</button><button data-v="redondo">Redondas</button></div></div>
-      <div class="row"><div class="lbl"><h3>Borde de color</h3><p class="hint">Una línea fina del color de acento al abrirse.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_borde" aria-label="Borde de color"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
-    </div>
-    <div class="group">
-      <h2>Información</h2>
-      <div class="row"><div class="lbl"><h3>Reloj</h3></div><div class="seg" data-bind="pc.notch_reloj"><button data-v="12">12 h</button><button data-v="24">24 h</button></div></div>
-      <div class="row"><div class="lbl"><h3>Segundos</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Fecha</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_fecha" aria-label="Fecha"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Uso de la PC</h3><p class="hint">CPU, GPU, RAM y batería. Apagado no mide nada.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_stats" aria-label="Uso de la PC"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>En la pastilla</h3><p class="hint">Lo que se ve con el notch en reposo.</p></div><div class="seg" data-bind="pc.notch_mini"><button data-v="hora">Hora</button><button data-v="sapo">Sapo y hora</button><button data-v="bateria">Hora y batería</button><button data-v="ia">Hora e IA</button></div></div>
-    </div>
-    <div class="group">
-      <h2>Funciones</h2>
-      <div class="row"><div class="lbl"><h3>Temporizador</h3><p class="hint">Botones de 5, 15 y 25 min al abrir los detalles. La cuenta se ve en la pastilla y el sapo te avisa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_timer" aria-label="Temporizador"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Botón de croacs</h3><p class="hint">Prende o apaga los sonidos del sapo desde el notch.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_sonido" aria-label="Botón de croacs"><span></span></label></div>
-    </div>
-  </section>
+<section id="tab-notch" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Notch</h1><p>Arrastra los elementos para reordenarlos.</p></header>
+<div class="nstage" id="notch-editor">
+<div class="nn" id="nn"><div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div></div>
+<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zitems"></div></div></div>
+<div class="tray"><div class="tray-h"><strong>Disponibles</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
+</div>
+<div class="group">
+<h2>Aspecto</h2>
+<div class="row"><div class="lbl"><h3>Color</h3></div><div class="seg swatch" data-bind="pc.notch_color"><button data-v="rojo" style="--c:#d71921" title="Rojo" aria-label="Rojo"></button><button data-v="blanco" style="--c:#ededed" title="Blanco" aria-label="Blanco"></button><button data-v="verde" style="--c:#3ddc84" title="Verde" aria-label="Verde"></button><button data-v="azul" style="--c:#38a3ff" title="Azul" aria-label="Azul"></button><button data-v="ambar" style="--c:#ffb020" title="Ámbar" aria-label="Ámbar"></button><button data-v="morado" style="--c:#a970ff" title="Morado" aria-label="Morado"></button></div></div>
+<div class="row"><div class="lbl"><h3>Fondo</h3></div><div class="seg fills" data-bind="pc.notch_fondo"><button data-v="negro"><i style="--f:#000"></i>Negro</button><button data-v="vidrio"><i style="--f:rgba(20,26,30,.6)"></i>Vidrio</button><button data-v="sapo"><i style="--f:#163a20"></i>Del sapo</button></div></div>
+<div class="row"><div class="lbl"><h3>Esquinas</h3></div><div class="seg" data-bind="pc.notch_redondez"><button data-v="cuadrado">Rectas</button><button data-v="normal">Normales</button><button data-v="redondo">Redondas</button></div></div>
+<div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="range"><input type="range" min="0.8" max="1.5" step="0.05" data-bind="pc.notch_escala" data-type="float" data-fmt="x" aria-label="Tamaño"><output></output></div></div>
+<div class="row"><div class="lbl"><h3>Opacidad</h3></div><div class="range"><input type="range" min="0.3" max="1" step="0.05" data-bind="pc.notch_opacidad" data-type="float" data-fmt="pct" aria-label="Opacidad"><output></output></div></div>
+</div>
+<div class="group">
+<h2>En reposo</h2>
+<div class="row"><div class="lbl"><h3>Cómo se ve</h3><p class="hint" id="rest-hint"></p></div><div class="seg pics" data-bind="pc.notch_reposo"><button data-v="barra"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="22" y="4" width="20" height="3" rx="1.5" fill="#ddd"/></svg>Barra</button><button data-v="mini"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="18" y="1" width="28" height="10" rx="5" fill="#000"/><rect x="25" y="5" width="14" height="2" rx="1" fill="#fff"/></svg>Reloj</button><button data-v="abierto"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="5" y="1" width="54" height="13" rx="5" fill="#000"/><circle cx="11" cy="7.5" r="1.6" fill="#d71921"/><rect x="15" y="6.5" width="14" height="2" rx="1" fill="#fff"/><rect x="40" y="6.5" width="14" height="2" rx="1" fill="#888"/></svg>Abierto</button></div></div>
+<div class="row" id="mini-row"><div class="lbl"><h3>Junto a la hora</h3></div><div class="seg" data-bind="pc.notch_mini"><button data-v="hora">Nada</button><button data-v="sapo">Sapo</button><button data-v="bateria">Batería</button><button data-v="ia">IA</button></div></div>
+<div class="row"><div class="lbl"><h3>Reloj</h3></div><div class="seg" data-bind="pc.notch_reloj"><button data-v="12">12 h</button><button data-v="24">24 h</button></div></div>
+</div>
+<div class="group">
+<h2>Ubicación</h2>
+<div class="row"><div class="lbl"><h3>Monitor</h3><p class="hint" id="notch-hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
+<div class="row"><div class="lbl"><h3>Posición</h3><p class="hint" id="npos-hint"></p></div><button class="btn" id="npos-center">Centrar</button></div>
+<details class="more"><summary>Más opciones</summary>
+<div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Segundos en el reloj</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
+</details>
+</div>
+</section>
 
-  <section id="tab-oido" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="11.0" y="-5.5" width="138.0" height="114.5"/><path d="M20 52a26 26 0 0 1 0 30M11 44a38 38 0 0 1 0 46" stroke="#ffd45c" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M140 52a26 26 0 0 0 0 30M149 44a38 38 0 0 0 0 46" stroke="#ffd45c" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0 0)"/></svg><div><h1>Oído</h1><p>Cuándo te escucha y con qué micrófono.</p></div></div>
-    <div class="group">
-      <h2>Escucha</h2>
-      <div class="row"><div class="lbl"><h3>Modo</h3><p id="listen-hint" class="hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="ptt">Mantener tecla</button><button data-v="apagado">Apagado</button></div></div>
-      <div class="row" id="ptt-row" hidden><div class="lbl"><h3>Tecla para hablar</h3><p class="hint">Mantén una tecla para hablar. Una sola: F9, una letra o Alt derecho.</p></div><input type="text" data-bind="voice.ptt_key" maxlength="30" class="field" placeholder="F9" spellcheck="false" aria-label="Tecla para hablar"></div>
-      <p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
-      <div class="row"><div class="lbl"><h3>Palabra clave</h3><p class="hint">Varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="field" placeholder="oye sapo" spellcheck="false" aria-label="Palabra clave"></div>
-      <div class="row"><div class="lbl"><h3>Detector</h3><p id="engine-hint" class="hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>
-      <div class="row" id="threshold-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint">Bajo despierta fácil; alto, menos falsas alarmas.</p></div><div class="range"><input type="range" min="0.5" max="0.99" step="0.01" data-bind="voice.wake_threshold" data-type="float" data-fmt="thr" aria-label="Sensibilidad"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">Preciso usa Whisper en tu tarjeta NVIDIA; sin ella, Parakeet.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Preciso</button><button data-v="rapido">Rápido</button></div></div>
-    </div>
-    <div class="group">
-      <h2>Horario sin escuchar</h2>
-      <div class="row"><div class="lbl"><h3>No escuchar</h3><p class="hint" id="quiet-hint"></p></div><div class="quiet"><input type="text" class="field time" id="q-from" maxlength="5" inputmode="numeric" placeholder="23:00" aria-label="Desde" spellcheck="false"><span>a</span><input type="text" class="field time" id="q-to" maxlength="5" inputmode="numeric" placeholder="07:00" aria-label="Hasta" spellcheck="false"><label class="switch"><input type="checkbox" id="q-on" aria-label="Horario sin escuchar"><span></span></label></div></div>
-    </div>
-    <div class="group">
-      <h2>Micrófono</h2>
-      <div class="row"><div class="lbl"><h3>Entrada</h3></div><div class="pick"><select id="mic" data-bind="voice.mic"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
-      <div class="row"><div class="lbl"><h3>Nivel</h3><p class="hint" id="meter-hint">Habla y mira que se mueva.</p></div><div class="meter" id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Nivel del micrófono"></div></div>
-    </div>
-  </section>
+<section id="tab-voz" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Voz y oído</h1><p>Micrófono, activación y respuesta hablada.</p></header>
+<div class="group">
+<h2>Escucha</h2>
+<div class="row"><div class="lbl"><h3>Modo</h3><p class="hint" id="listen-hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="ptt">Con tecla</button><button data-v="apagado">Apagado</button></div></div>
+<div class="row" id="ptt-row" hidden><div class="lbl"><h3>Tecla para hablar</h3><p class="hint">Mantenla presionada mientras hablas: F9, una letra o Alt derecho.</p></div><input type="text" data-bind="voice.ptt_key" maxlength="30" class="field" placeholder="F9" spellcheck="false" aria-label="Tecla para hablar"></div>
+<p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
+<div id="listen-more">
+<div class="row"><div class="lbl"><h3>Palabra clave</h3><p class="hint">Varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="field" placeholder="oye sapo" spellcheck="false" aria-label="Palabra clave"></div>
+<div class="row"><div class="lbl"><h3>Micrófono</h3></div><div class="pick"><select id="mic" data-bind="voice.mic" aria-label="Micrófono"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
+<div class="row"><div class="lbl"><h3>Nivel</h3><p class="hint" id="meter-hint"></p></div><div class="meter" id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Nivel del micrófono"></div></div>
+<div class="row"><div class="lbl"><h3>Descanso</h3><p class="hint" id="quiet-hint"></p></div><div class="quiet"><input type="text" class="field time" id="q-from" maxlength="5" inputmode="numeric" placeholder="23:00" aria-label="Desde" spellcheck="false"><span>a</span><input type="text" class="field time" id="q-to" maxlength="5" inputmode="numeric" placeholder="07:00" aria-label="Hasta" spellcheck="false"><label class="switch"><input type="checkbox" id="q-on" aria-label="Horario sin escuchar"><span></span></label></div></div>
+<details class="more"><summary>Más opciones</summary>
+<div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">La precisa usa Whisper en tu tarjeta NVIDIA; sin ella, Parakeet.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Precisa</button><button data-v="rapido">Rápida</button></div></div>
+<div class="row"><div class="lbl"><h3>Detector</h3><p class="hint" id="engine-hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>
+<div class="row" id="threshold-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint">Bajo despierta fácil; alto, menos falsas alarmas.</p></div><div class="range"><input type="range" min="0.5" max="0.99" step="0.01" data-bind="voice.wake_threshold" data-type="float" data-fmt="thr" aria-label="Sensibilidad"><output></output></div></div>
+</details>
+</div>
+</div>
+<div class="group">
+<h2>Respuesta</h2>
+<div class="row"><div class="lbl"><h3>Hablar en voz alta</h3><p class="hint">Apagado contesta solo con globos.</p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
+<div id="talk-more">
+<div class="row"><div class="lbl"><h3>Motor</h3></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
+<div class="row"><div class="lbl"><h3>Voz</h3><p class="hint" id="voice-hint"></p></div><div class="pick"><select id="voice" data-bind="voice.voice" aria-label="Voz"></select><button class="btn" id="voice-test">Probar</button></div></div>
+<div class="row"><div class="lbl"><h3>Tono</h3></div><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.pitch" data-type="float" data-fmt="st" aria-label="Tono"><output></output></div></div>
+<div class="row"><div class="lbl"><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.speed" data-type="float" data-fmt="x" aria-label="Velocidad"><output></output></div></div>
+<div class="row"><div class="lbl"><h3>Altavoz</h3></div><div class="pick"><select id="speaker" data-bind="voice.speaker" aria-label="Altavoz"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
+</div>
+</div>
+</section>
 
-  <section id="tab-voz" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-1.0" y="0.5" width="138.0" height="114.5"/><path d="M104 8h46a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8h-30l-12 10 2-10h-6a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z" fill="#eef3e6"/><circle cx="114" cy="28" r="3.5" fill="#1d3b2e"/><circle cx="126" cy="28" r="3.5" fill="#1d3b2e"/><circle cx="138" cy="28" r="3.5" fill="#1d3b2e"/></svg><div><h1>Voz</h1><p>Cómo suena cuando te contesta.</p></div></div>
-    <div class="group">
-      <h2>Habla</h2>
-      <div class="row"><div class="lbl"><h3>Hablar en voz alta</h3><p class="hint">Apagado contesta solo con globos.</p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Motor</h3></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
-      <div class="row"><div class="lbl"><h3>Voz</h3><p class="hint" id="voice-hint"></p></div><div class="pick"><select id="voice" data-bind="voice.voice"></select><button class="btn" id="voice-test">Probar voz</button></div></div>
-      <div class="row"><div class="lbl"><h3>Tono</h3></div><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.pitch" data-type="float" data-fmt="st" aria-label="Tono"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.speed" data-type="float" data-fmt="x" aria-label="Velocidad"><output></output></div></div>
-    </div>
-    <div class="group">
-      <h2>Salida</h2>
-      <div class="row"><div class="lbl"><h3>Altavoz</h3></div><div class="pick"><select id="speaker" data-bind="voice.speaker"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
-    </div>
-  </section>
-
-  <section id="tab-cerebro" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-1.0" y="0.5" width="138.0" height="114.5"/><circle cx="104" cy="38" r="4" fill="#eef3e6"/><circle cx="114" cy="26" r="6" fill="#eef3e6"/><ellipse cx="136" cy="16" rx="20" ry="14" fill="#eef3e6"/><path d="M136 7a7 7 0 0 1 4 12.6V23h-8v-3.4A7 7 0 0 1 136 7z" fill="#ffd45c"/><rect x="132" y="24" width="8" height="3" rx="1.5" fill="#1d3b2e"/></svg><div><h1>Cerebro</h1><p>Con qué piensa y de qué platica.</p></div></div>
-    <div class="group">
-      <h2>Charla</h2>
-      <div class="row"><div class="lbl"><h3>Órdenes rápidas</h3><p class="hint">Entiende órdenes comunes al instante sin preguntarle a la IA.</p></div><label class="switch"><input type="checkbox" data-bind="brain.router" aria-label="Órdenes rápidas"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Hablar por su cuenta</h3><p class="hint">Comenta lo que pasa sin que le hables.</p></div><label class="switch"><input type="checkbox" data-bind="brain.chatty" aria-label="Hablar por su cuenta"><span></span></label></div>
-      <div class="row" id="comment-row"><div class="lbl"><h3>Cada cuánto</h3><p class="hint">Minutos entre comentarios.</p></div><div class="range"><input type="range" min="1" max="60" step="1" data-bind="brain.comment_minutes" data-type="int" data-fmt="min" aria-label="Cada cuánto comenta"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Personalidad</h3><p class="hint">«Como yo» habla como tú escribes; lo aprende la app del celular.</p></div><div class="seg" data-bind="brain.personality"><button data-v="sarcastico">Sarcástico</button><button data-v="tierno">Amable</button><button data-v="tranquilo">Tranquilo</button><button data-v="chistoso">Chistoso</button><button data-v="grosero">Grosero</button><button data-v="como_yo">Como yo</button></div></div>
-      <div class="row"><div class="lbl"><h3>Acento</h3><p class="hint">Cómo habla y cómo suena su voz.</p></div><div class="seg" data-bind="brain.accent"><button data-v="mexicano">Mexicano</button><button data-v="argentino">Argentino</button><button data-v="espanol">Español</button><button data-v="colombiano">Colombiano</button><button data-v="chileno">Chileno</button><button data-v="neutro">Neutro</button></div></div>
-      <div class="row"><div class="lbl"><h3>Atención</h3><p class="hint">Se da cuenta si lo ignoras o si estás ocupado.</p></div><label class="switch"><input type="checkbox" data-bind="brain.attention" aria-label="Atención"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Visión</h3><p class="hint">Puede mirar tu pantalla para comentar.</p></div><label class="switch"><input type="checkbox" data-bind="brain.vision" aria-label="Visión"><span></span></label></div>
-    </div>
-    <div class="group">
-      <h2>Modelo</h2>
-      <div class="row"><div class="lbl"><h3>Proveedor</h3><p class="hint">Gemini es gratis con tu key. Local usa Ollama.</p></div><div class="seg" data-bind="brain.provider"><button data-v="gemini">Gemini</button><button data-v="ollama">Local</button></div></div>
-      <div class="keybox" id="key-card">
+<section id="tab-cerebro" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Cerebro</h1><p>Personalidad, modelo y privacidad.</p></header>
+<div class="group">
+<h2>Personalidad</h2>
+<div class="row"><div class="lbl"><h3>Carácter</h3><p class="hint">«Como yo» lo aprende la app del celular.</p></div><select data-bind="brain.personality" data-static aria-label="Carácter"><option value="sarcastico">Sarcástico</option><option value="tierno">Amable</option><option value="tranquilo">Tranquilo</option><option value="chistoso">Chistoso</option><option value="grosero">Grosero</option><option value="como_yo">Como yo</option></select></div>
+<div class="row"><div class="lbl"><h3>Acento</h3></div><select data-bind="brain.accent" data-static aria-label="Acento"><option value="mexicano">Mexicano</option><option value="argentino">Argentino</option><option value="espanol">Español</option><option value="colombiano">Colombiano</option><option value="chileno">Chileno</option><option value="neutro">Neutro</option></select></div>
+<div class="row"><div class="lbl"><h3>Hablar por su cuenta</h3><p class="hint">Comenta lo que pasa sin que le hables.</p></div><label class="switch"><input type="checkbox" data-bind="brain.chatty" aria-label="Hablar por su cuenta"><span></span></label></div>
+<div class="row" id="comment-row"><div class="lbl"><h3>Cada cuánto</h3></div><div class="range"><input type="range" min="1" max="60" step="1" data-bind="brain.comment_minutes" data-type="int" data-fmt="min" aria-label="Cada cuánto comenta"><output></output></div></div>
+<details class="more"><summary>Más opciones</summary>
+<div class="row"><div class="lbl"><h3>Órdenes rápidas</h3><p class="hint">Las comunes, al instante y sin gastar IA.</p></div><label class="switch"><input type="checkbox" data-bind="brain.router" aria-label="Órdenes rápidas"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Atención</h3><p class="hint">Nota si lo ignoras o estás ocupado.</p></div><label class="switch"><input type="checkbox" data-bind="brain.attention" aria-label="Atención"><span></span></label></div>
+</details>
+</div>
+<div class="group">
+<h2>Modelo</h2>
+<div class="row"><div class="lbl"><h3>Proveedor</h3><p class="hint">Gemini es gratis con tu key. Local usa Ollama.</p></div><div class="seg" data-bind="brain.provider"><button data-v="gemini">Gemini</button><button data-v="ollama">Local</button></div></div>
+<div class="keybox" id="key-card">
         <div class="row"><div class="lbl"><h3>Key de Gemini</h3><p class="hint">Cifrada con tu usuario de Windows. Nunca sale de esta PC.</p></div><span class="pill" id="key-pill"><i></i><span></span></span></div>
         <div class="keyline">
           <input type="password" id="key" class="field" placeholder="Pega aquí tu key" autocomplete="off" spellcheck="false" aria-label="Key de Gemini">
@@ -188,72 +154,62 @@
         </div>
         <p class="result" id="key-result" aria-live="polite"></p>
       </div>
-    </div>
-    <div class="group" id="ia-group">
-      <h2>Uso de IA</h2>
-      <div class="row"><div class="lbl"><h3>Medir mi uso</h3><p class="hint">Cada 5 min revisa cuánto te queda en Claude Code y Codex. Basta con tener la sesión iniciada en esta PC (claude o codex login); para otra compu usa el comando de abajo. Ponlo en el notch con el widget «Uso de IA».</p></div><label class="switch"><input type="checkbox" data-bind="brain.ia_usage" aria-label="Medir uso de IA"><span></span></label></div>
-      <div class="ia-list" id="ia-list"></div>
-      <div class="keybox">
-        <div class="row"><div class="lbl"><h3>Cuenta de otra compu</h3><p class="hint ia-warn">Solo con permiso del dueño de la cuenta. El token se guarda cifrado con tu usuario de Windows, nunca en config.json.</p></div></div>
-        <div class="keyline">
-          <button class="btn" id="ia-cmd-claude">Copiar comando Claude</button>
-          <button class="btn" id="ia-cmd-codex">Copiar comando Codex</button>
-        </div>
-        <p class="hint">Pega el comando en PowerShell de la otra compu; imprime un código sapo-ia:… que pegas aquí.</p>
-        <div class="keyline">
-          <input type="password" id="ia-code" class="field" placeholder="sapo-ia:…" autocomplete="off" spellcheck="false" aria-label="Código de cuenta">
-          <button class="btn primary" id="ia-add">Agregar</button>
-        </div>
-        <p class="result" id="ia-result" aria-live="polite"></p>
-      </div>
-    </div>
-    <div class="group">
-      <h2>Lista negra</h2>
-      <p class="hint">Si la ventana contiene alguna de estas palabras, el sapo no mira.</p>
-      <div class="chips" id="chips"></div>
-      <div class="keyline"><input type="text" id="chip-in" class="field" placeholder="Agregar palabra" maxlength="80" aria-label="Agregar palabra"><button class="btn" id="chip-add">Agregar</button></div>
-    </div>
-  </section>
+</div>
+<div class="group">
+<h2>Privacidad</h2>
+<div class="row"><div class="lbl"><h3>Mirar la pantalla</h3><p class="hint">Para comentar lo que haces.</p></div><label class="switch"><input type="checkbox" data-bind="brain.vision" aria-label="Visión"><span></span></label></div>
+<div id="black-box"><p class="hint">Si el título de la ventana tiene una de estas palabras, no mira.</p>
+<div class="chips" id="chips"></div>
+<div class="keyline"><input type="text" id="chip-in" class="field" placeholder="Agregar palabra" maxlength="80" aria-label="Agregar palabra"><button class="btn" id="chip-add">Agregar</button></div></div>
+</div>
+<div class="group" id="ia-group">
+<h2>Uso de IA</h2>
+<div class="row"><div class="lbl"><h3>Medir mi uso</h3><p class="hint">Claude Code y Codex con sesión en esta PC. Se ve en el notch.</p></div><label class="switch"><input type="checkbox" data-bind="brain.ia_usage" aria-label="Medir uso de IA"><span></span></label></div>
+<div class="ia-list" id="ia-list"></div>
+<details class="more"><summary>Agregar cuenta de otra compu</summary>
+<p class="hint">1. Copia el comando y pégalo en PowerShell de la otra compu. 2. Pega aquí el código que imprime. Solo con permiso del dueño; se guarda cifrado.</p>
+<div class="keyline"><button class="btn" id="ia-cmd-claude">Comando de Claude</button><button class="btn" id="ia-cmd-codex">Comando de Codex</button></div>
+<div class="keyline"><input type="password" id="ia-code" class="field" placeholder="sapo-ia:…" autocomplete="off" spellcheck="false" aria-label="Código de cuenta"><button class="btn primary" id="ia-add">Agregar</button></div>
+<p class="result" id="ia-result" aria-live="polite"></p>
+</details>
+</div>
+</section>
 
-  <section id="tab-comandos" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="10" y="30" width="100" height="83"/><rect x="100" y="14" width="52" height="40" rx="7" fill="#eef3e6"/><path d="M110 26l7 6-7 6M122 40h18" stroke="#1d3b2e" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h1>Comandos</h1><p>Lo que puede hacer en tu compu.</p></div></div>
-    <div class="group">
-      <h2>Comandos propios</h2>
-      <p class="hint">Una frase que dispara varias órdenes en fila. Hasta 20 comandos y 8 pasos cada uno.</p>
-      <ul class="devices" id="macros"></ul>
-      <div class="editor" id="macro-form">
-        <input type="text" class="field wide" id="macro-phrase" maxlength="60" placeholder="Frase, por ejemplo: modo trabajo" spellcheck="false" aria-label="Frase del comando">
-        <textarea class="field area" id="macro-steps" rows="4" placeholder="Un paso por línea, por ejemplo:&#10;abre spotify&#10;baja el volumen al 30" spellcheck="false" aria-label="Pasos del comando"></textarea>
-        <div class="keyline"><button class="btn primary" id="macro-save">Guardar comando</button><button class="btn" id="macro-cancel" hidden>Cancelar</button></div>
-      </div>
-    </div>
-    <div class="group">
-      <h2>Reglas por app</h2>
-      <p class="hint">Qué hace el sapo mientras una app está en primer plano. Callado: no habla salvo para contestarte. Sin comentarios: no opina de lo que ve. Ocultar: se esconde.</p>
-      <ul class="devices" id="apps"></ul>
-      <div class="editor">
-        <div class="keyline"><input type="text" class="field" id="app-proc" maxlength="80" placeholder="obs64.exe" spellcheck="false" aria-label="Proceso de la app"><select id="app-act" aria-label="Acción"><option value="callado">Callado</option><option value="sin_comentarios">Sin comentarios</option><option value="ocultar">Ocultar</option></select><button class="btn primary" id="app-add">Agregar</button></div>
-      </div>
-    </div>
-  </section>
+<section id="tab-comandos" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Comandos</h1><p>Frases propias y reglas por aplicación.</p></header>
+<div class="group">
+<h2>Comandos propios</h2>
+<p class="hint">Una frase que ejecuta varias órdenes en fila. Hasta 20 comandos de 8 pasos.</p>
+<ul class="devices" id="macros"></ul>
+<div class="editor" id="macro-form"><input type="text" class="field" id="macro-phrase" maxlength="60" placeholder="Frase, por ejemplo: modo trabajo" spellcheck="false" aria-label="Frase del comando"><textarea class="field area" id="macro-steps" rows="3" placeholder="Un paso por línea, por ejemplo:&#10;abre spotify&#10;baja el volumen al 30" spellcheck="false" aria-label="Pasos del comando"></textarea><div class="acts"><button class="btn primary" id="macro-save">Guardar comando</button><button class="btn" id="macro-cancel" hidden>Cancelar</button></div></div>
+</div>
+<div class="group">
+<h2>Reglas por aplicación</h2>
+<p class="hint">Qué hace mientras esa aplicación está al frente.</p>
+<ul class="devices" id="apps"></ul>
+<div class="editor"><div class="keyline"><input type="text" class="field" id="app-proc" maxlength="80" placeholder="obs64.exe" spellcheck="false" aria-label="Proceso de la aplicación"><select id="app-act" aria-label="Acción"><option value="callado">Callado</option><option value="sin_comentarios">Sin comentarios</option><option value="ocultar">Ocultar</option></select><button class="btn primary" id="app-add">Agregar</button></div></div>
+</div>
+</section>
 
-  <section id="tab-clips" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-5.0" y="0.5" width="138.0" height="114.5"/><rect x="104" y="40" width="44" height="30" rx="6" fill="#eef3e6"/><circle cx="126" cy="55" r="9" fill="#1d3b2e"/><circle cx="126" cy="55" r="4" fill="#5cc46a"/><rect x="110" y="34" width="12" height="7" rx="2" fill="#eef3e6"/><circle cx="141" cy="46" r="2.5" fill="#d71921"/></svg><div><h1>Clips</h1><p>Guarda las mejores jugadas.</p></div></div>
-    <div class="group">
-      <h2>Grabación</h2>
-      <div class="row"><div class="lbl"><h3>Clips</h3><p class="hint">Di «sapo, clipea eso». Apagado no consume nada.</p></div><label class="switch"><input type="checkbox" data-bind="clips.enabled" aria-label="Clips"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>Método</h3><p class="hint" id="clips-hint"></p></div><div class="seg" data-bind="clips.method"><button data-v="obs">OBS</button><button data-v="native">Sapo</button><button data-v="medal">Medal</button><button data-v="gamebar">Game Bar</button></div></div>
-      <div class="row"><div class="lbl"><h3>Duración</h3><p class="hint">Segundos hacia atrás que guarda.</p></div><div class="range"><input type="range" min="5" max="120" step="5" data-bind="clips.seconds" data-type="int" data-fmt="s" aria-label="Duración"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Carpeta</h3><p class="hint">Vacío = Videos\Sapo Clips.</p></div><input type="text" class="field wide" data-bind="clips.folder" placeholder="Videos\Sapo Clips" spellcheck="false" aria-label="Carpeta"></div>
-    </div>
-  </section>
+<section id="tab-clips" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Clips</h1><p>Graba los últimos segundos de tu partida.</p></header>
+<div class="group">
+<h2>Grabación</h2>
+<div class="row"><div class="lbl"><h3>Clips</h3><p class="hint">Di «sapo, clipea eso». Apagado no consume nada.</p></div><label class="switch"><input type="checkbox" data-bind="clips.enabled" aria-label="Clips"><span></span></label></div>
+<div id="clips-more">
+<div class="row"><div class="lbl"><h3>Método</h3><p class="hint" id="clips-hint"></p></div><div class="seg" data-bind="clips.method"><button data-v="obs">OBS</button><button data-v="native">Sapo</button><button data-v="medal">Medal</button><button data-v="gamebar">Game Bar</button></div></div>
+<div class="row"><div class="lbl"><h3>Duración</h3><p class="hint">Segundos hacia atrás.</p></div><div class="range"><input type="range" min="5" max="120" step="5" data-bind="clips.seconds" data-type="int" data-fmt="s" aria-label="Duración"><output></output></div></div>
+<div class="row"><div class="lbl"><h3>Carpeta</h3></div><input type="text" class="field" data-bind="clips.folder" placeholder="Videos\Sapo Clips" spellcheck="false" aria-label="Carpeta"></div>
+</div>
+</div>
+</section>
 
-  <section id="tab-celular" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-9.0" y="0.5" width="138.0" height="114.5"/><rect x="108" y="10" width="40" height="72" rx="8" fill="#eef3e6"/><rect x="112" y="18" width="32" height="56" rx="3" fill="#1d3b2e"/><use href="#frog" x="113.6" y="36.0" width="28.8" height="24.0"/><rect x="122" y="13" width="12" height="2" rx="1" fill="#1d3b2e"/></svg><div><h1>Celular</h1><p>Tu sapo también en el teléfono.</p></div></div>
-    <div class="group">
-      <h2>Enlace</h2>
-      <div class="row"><div class="lbl"><h3>Enlace con el celular</h3><p class="hint">Puerto 8766 solo en tu red local. Si el firewall de Windows pregunta, acepta solo «Redes privadas».</p></div><label class="switch"><input type="checkbox" data-bind="phone.enabled" id="phone-on" aria-label="Enlace con el celular"><span></span></label></div>
-      <div id="pair-card">
+<section id="tab-celular" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Celular</h1><p>Vincula la app de Android.</p></header>
+<div class="group">
+<h2>Enlace</h2>
+<div class="row"><div class="lbl"><h3>Enlace con el celular</h3><p class="hint">Solo en tu red local. Si el firewall pregunta, acepta «Redes privadas».</p></div><label class="switch"><input type="checkbox" data-bind="phone.enabled" id="phone-on" aria-label="Enlace con el celular"><span></span></label></div>
+<div id="pair-card">
         <div class="row"><div class="lbl"><h3>Vincular celular</h3><p class="hint">En la app: Ajustes › Tu PC › Ingresar código. Vale 5 minutos.</p></div><button class="btn primary" id="pair-new">Vincular</button></div>
         <div class="pair" id="pair-box" hidden>
           <output class="code" id="pair-code" aria-label="Código de vinculación"></output>
@@ -262,35 +218,27 @@
         </div>
         <p class="result" id="pair-result" aria-live="polite"></p>
       </div>
-    </div>
-    <div class="group">
-      <h2>Vinculados</h2>
-      <ul class="devices" id="devices"></ul>
-    </div>
-  </section>
+</div>
+<div class="group">
+<h2>Vinculados</h2>
+<ul class="devices" id="devices"></ul>
+</div>
+</section>
 
-  <section id="tab-inicio" class="tab" role="tabpanel" hidden>
-    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><circle cx="80" cy="96" r="44" fill="#ffd45c" opacity=".18"/><circle cx="80" cy="96" r="28" fill="#ffd45c" opacity=".35"/><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="11.0" y="-5.5" width="138.0" height="114.5"/><path d="M80 6v10M44 18l6 8M116 18l-6 8" stroke="#ffd45c" stroke-width="4" stroke-linecap="round"/></svg><div><h1>Inicio</h1><p>Que despierte junto con Windows.</p></div></div>
-    <div class="group">
-      <h2>Windows</h2>
-      <div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto" aria-label="Arrancar con Windows"><span></span></label></div>
-      <div class="row col"><div class="lbl"><h3>Comando</h3><p class="hint">Se guarda en tu usuario, sin permisos de administrador.</p></div><input type="text" class="field mono-in" id="auto-cmd" placeholder="&quot;C:\ruta\a\Sapo.exe&quot;" spellcheck="false" aria-label="Comando"></div>
-    </div>
-  </section>
+<section id="tab-general" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>General</h1><p>Arranque, actualizaciones y archivos.</p></header>
+<div class="group">
+<h2>Windows</h2>
+<div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto" aria-label="Arrancar con Windows"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Actualizarse solo</h3><p class="hint">Se instala cuando no estás jugando.</p></div><label class="switch"><input type="checkbox" data-bind="pc.auto_update" aria-label="Actualizarse solo"><span></span></label></div>
+<details class="more"><summary>Más opciones</summary>
+<div class="row col"><div class="lbl"><h3>Comando de arranque</h3></div><input type="text" class="field mono-in" id="auto-cmd" placeholder="&quot;C:\ruta\a\Sapo.exe&quot;" spellcheck="false" aria-label="Comando"></div>
+<div class="row"><div class="lbl"><h3>Carpeta de configuración</h3><p class="hint" id="home"></p></div><button class="btn" id="open-home">Abrir</button></div>
+</details>
+</div>
+<div class="about"><img id="about-img" alt="Sapo"><div><strong>Sapo-Jarvis</strong> <span id="version"></span><p>Libre, gratis y sin telemetría. <a href="#" class="link" data-url="https://github.com/yokyznt/sapo-jarvis">Ver en GitHub</a></p></div></div>
+</section>
 
-  <section id="tab-acerca" class="tab" role="tabpanel" hidden>
-    <div class="about">
-      <img id="about-img" alt="Sapo">
-      <h1>Sapo-Jarvis</h1>
-      <p class="ver" id="version"></p>
-      <p>Mascota-asistente para tu escritorio. Libre, gratis y sin telemetría. Licencia MIT.</p>
-      <p><a href="#" class="link" data-url="https://github.com/yokyznt/sapo-jarvis">github.com/yokyznt/sapo-jarvis</a></p>
-    </div>
-    <div class="group">
-      <h2>Archivos</h2>
-      <div class="row"><div class="lbl"><h3>Carpeta de configuración</h3><p class="hint mono" id="home"></p></div><button class="btn" id="open-home">Abrir</button></div>
-    </div>
-  </section>
 </main>
 <div class="toast" id="toast" role="status"></div>
 <script>{{JS}}</script>

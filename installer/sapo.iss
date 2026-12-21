@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "2.1.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\build\Sapo"
@@ -13,8 +13,10 @@ AppId={{3109A472-B495-4AB1-B39F-A92AC80695FE}
 AppName=Sapo
 AppVersion={#AppVersion}
 AppVerName=Sapo {#AppVersion}
-AppPublisher=Sapo-Jarvis
-AppPublisherURL=https://github.com/
+AppPublisher=yokyznt
+AppPublisherURL=https://github.com/yokyznt/sapo-jarvis
+AppSupportURL=https://github.com/yokyznt/sapo-jarvis/issues
+AppUpdatesURL=https://github.com/yokyznt/sapo-jarvis/releases/latest
 VersionInfoVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\Sapo
 DefaultGroupName=Sapo
@@ -59,6 +61,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\Sapo.exe"; Description: "{cm:OpenSapo}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Sapo.exe"; WorkingDir: "{app}"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
@@ -84,6 +87,11 @@ begin
       RegDeleteValue(HKCU, RunKey, 'Sapo');
 end;
 
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   KillOurs(ExpandConstant('{app}'));
@@ -92,7 +100,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('autostart') then
+  if (CurStep = ssPostInstall) and not IsUpdate and not WizardIsTaskSelected('autostart') then
     RemoveRun(ExpandConstant('{app}'));
 end;
 

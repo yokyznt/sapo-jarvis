@@ -133,6 +133,6 @@ def test_maximize_fits_work_area():
 def test_page_embeds_local_fonts():
     html = app.page()
     assert "{{CSS}}" not in html and "{{JS}}" not in html
-    assert html.count("@font-face") == 4
-    assert "font/woff2;base64," in html
+    assert html.count("@font-face") == 1
+    assert "font/ttf;base64," in html
     assert "googleapis" not in html and "gstatic" not in html
