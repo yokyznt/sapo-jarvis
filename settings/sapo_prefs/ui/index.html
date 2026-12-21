@@ -35,6 +35,7 @@
 
 <main id="main">
 <section id="tab-sapo" class="tab" role="tabpanel">
+<header class="head"><h1>Sapo</h1><p>Accesorio, tamaño y comportamiento.</p></header>
 <div class="studio">
       <div class="stage" id="stage">
         <div class="stage-frog" id="stage-frog"><img id="preview" alt="Vista previa del sapo"></div>
@@ -43,7 +44,7 @@
       <div class="skins" id="accs" role="radiogroup" aria-label="Accesorio"></div>
     </div>
 <div class="group">
-<h2>Cómo es</h2>
+<h2>Apariencia</h2>
 <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg pics" data-bind="pc.size" data-type="int"><button data-v="0"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="18.8" y="9.0" width="26.4" height="22.0"/></svg>Chico</button><button data-v="1"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="14.0" y="1.0" width="36.0" height="30.0"/></svg>Mediano</button><button data-v="2"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="13.0" y="-0.6666666666666679" width="38" height="31.7"/></svg>Grande</button></div></div>
 <div class="row"><div class="lbl"><h3>Energía</h3><p class="hint" id="energy-hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
 <div class="row"><div class="lbl"><h3>Pantalla</h3></div><select id="monitor" data-bind="pc.monitor" data-type="monitor" aria-label="Pantalla"></select></div>
@@ -51,17 +52,17 @@
 </div>
 <div class="group">
 <h2>Sonido</h2>
-<div class="row"><div class="lbl"><h3>Croacs y brincos</h3></div><label class="switch"><input type="checkbox" data-bind="pc.sounds" aria-label="Sonidos"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Efectos de sonido</h3></div><label class="switch"><input type="checkbox" data-bind="pc.sounds" aria-label="Sonidos"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Volumen</h3></div><div class="range"><input type="range" min="0" max="1" step="0.05" data-bind="pc.volume" data-type="float" data-fmt="pct" aria-label="Volumen"><output></output></div></div>
 </div>
 </section>
 
 <section id="tab-notch" class="tab" role="tabpanel" hidden>
-<div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><rect x="8" y="4" width="144" height="94" rx="10" fill="#1b3350"/><rect x="45" y="4" width="70" height="16" rx="8" fill="#000"/><circle cx="56" cy="12" r="3" fill="#d71921"/><rect x="64" y="10" width="38" height="4" rx="2" fill="#fff" opacity=".85"/><use href="#frog" x="30.3" y="31.2" width="99.4" height="82.8"/><rect x="8" y="98" width="144" height="8" rx="3" fill="#2a2f3a"/></svg><div><h1>Notch</h1><p>Arrastra las piezas para acomodarlo a tu gusto.</p></div></div>
+<header class="head"><h1>Notch</h1><p>Arrastra los elementos para reordenarlos.</p></header>
 <div class="nstage" id="notch-editor">
 <div class="nn" id="nn"><div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div></div>
 <div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zitems"></div></div></div>
-<div class="tray"><div class="tray-h"><strong>Para agregar</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Como venía</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
+<div class="tray"><div class="tray-h"><strong>Disponibles</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
 </div>
 <div class="group">
 <h2>Aspecto</h2>
@@ -78,7 +79,7 @@
 <div class="row"><div class="lbl"><h3>Reloj</h3></div><div class="seg" data-bind="pc.notch_reloj"><button data-v="12">12 h</button><button data-v="24">24 h</button></div></div>
 </div>
 <div class="group">
-<h2>Dónde</h2>
+<h2>Ubicación</h2>
 <div class="row"><div class="lbl"><h3>Monitor</h3><p class="hint" id="notch-hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
 <div class="row"><div class="lbl"><h3>Posición</h3><p class="hint" id="npos-hint"></p></div><button class="btn" id="npos-center">Centrar</button></div>
 <details class="more"><summary>Más opciones</summary>
@@ -91,9 +92,9 @@
 </section>
 
 <section id="tab-voz" class="tab" role="tabpanel" hidden>
-<div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-1.0" y="0.5" width="138.0" height="114.5"/><path d="M104 8h46a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8h-30l-12 10 2-10h-6a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z" fill="#eef3e6"/><circle cx="114" cy="28" r="3.5" fill="#1d3b2e"/><circle cx="126" cy="28" r="3.5" fill="#1d3b2e"/><circle cx="138" cy="28" r="3.5" fill="#1d3b2e"/></svg><div><h1>Voz y oído</h1><p>Cuándo te escucha y cómo te contesta.</p></div></div>
+<header class="head"><h1>Voz y oído</h1><p>Micrófono, activación y respuesta hablada.</p></header>
 <div class="group">
-<h2>Te escucha</h2>
+<h2>Escucha</h2>
 <div class="row"><div class="lbl"><h3>Modo</h3><p class="hint" id="listen-hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="apagado">Apagado</button></div></div>
 <p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
 <div id="listen-more">
@@ -108,7 +109,7 @@
 </div>
 </div>
 <div class="group">
-<h2>Te contesta</h2>
+<h2>Respuesta</h2>
 <div class="row"><div class="lbl"><h3>Hablar en voz alta</h3><p class="hint">Apagado contesta solo con globos.</p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
 <div id="talk-more">
 <div class="row"><div class="lbl"><h3>Motor</h3></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
@@ -121,7 +122,7 @@
 </section>
 
 <section id="tab-cerebro" class="tab" role="tabpanel" hidden>
-<div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-1.0" y="0.5" width="138.0" height="114.5"/><circle cx="104" cy="38" r="4" fill="#eef3e6"/><circle cx="114" cy="26" r="6" fill="#eef3e6"/><ellipse cx="136" cy="16" rx="20" ry="14" fill="#eef3e6"/><path d="M136 7a7 7 0 0 1 4 12.6V23h-8v-3.4A7 7 0 0 1 136 7z" fill="#ffd45c"/><rect x="132" y="24" width="8" height="3" rx="1.5" fill="#1d3b2e"/></svg><div><h1>Cerebro</h1><p>Con qué piensa y de qué platica.</p></div></div>
+<header class="head"><h1>Cerebro</h1><p>Personalidad, modelo y privacidad.</p></header>
 <div class="group">
 <h2>Personalidad</h2>
 <div class="row"><div class="lbl"><h3>Carácter</h3><p class="hint">«Como yo» lo aprende la app del celular.</p></div><select data-bind="brain.personality" data-static aria-label="Carácter"><option value="sarcastico">Sarcástico</option><option value="tierno">Amable</option><option value="tranquilo">Tranquilo</option><option value="chistoso">Chistoso</option><option value="grosero">Grosero</option><option value="como_yo">Como yo</option></select></div>
@@ -152,7 +153,7 @@
       </div>
 </div>
 <div class="group">
-<h2>Lo que ve</h2>
+<h2>Privacidad</h2>
 <div class="row"><div class="lbl"><h3>Mirar la pantalla</h3><p class="hint">Para comentar lo que haces.</p></div><label class="switch"><input type="checkbox" data-bind="brain.vision" aria-label="Visión"><span></span></label></div>
 <div id="black-box"><p class="hint">Si el título de la ventana tiene una de estas palabras, no mira.</p>
 <div class="chips" id="chips"></div>
@@ -172,7 +173,7 @@
 </section>
 
 <section id="tab-clips" class="tab" role="tabpanel" hidden>
-<div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-5.0" y="0.5" width="138.0" height="114.5"/><rect x="104" y="40" width="44" height="30" rx="6" fill="#eef3e6"/><circle cx="126" cy="55" r="9" fill="#1d3b2e"/><circle cx="126" cy="55" r="4" fill="#5cc46a"/><rect x="110" y="34" width="12" height="7" rx="2" fill="#eef3e6"/><circle cx="141" cy="46" r="2.5" fill="#d71921"/></svg><div><h1>Clips</h1><p>Guarda las mejores jugadas.</p></div></div>
+<header class="head"><h1>Clips</h1><p>Graba los últimos segundos de tu partida.</p></header>
 <div class="group">
 <h2>Grabación</h2>
 <div class="row"><div class="lbl"><h3>Clips</h3><p class="hint">Di «sapo, clipea eso». Apagado no consume nada.</p></div><label class="switch"><input type="checkbox" data-bind="clips.enabled" aria-label="Clips"><span></span></label></div>
@@ -185,7 +186,7 @@
 </section>
 
 <section id="tab-celular" class="tab" role="tabpanel" hidden>
-<div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="-9.0" y="0.5" width="138.0" height="114.5"/><rect x="108" y="10" width="40" height="72" rx="8" fill="#eef3e6"/><rect x="112" y="18" width="32" height="56" rx="3" fill="#1d3b2e"/><use href="#frog" x="113.6" y="36.0" width="28.8" height="24.0"/><rect x="122" y="13" width="12" height="2" rx="1" fill="#1d3b2e"/></svg><div><h1>Celular</h1><p>Tu sapo también en el teléfono.</p></div></div>
+<header class="head"><h1>Celular</h1><p>Vincula la app de Android.</p></header>
 <div class="group">
 <h2>Enlace</h2>
 <div class="row"><div class="lbl"><h3>Enlace con el celular</h3><p class="hint">Solo en tu red local. Si el firewall pregunta, acepta «Redes privadas».</p></div><label class="switch"><input type="checkbox" data-bind="phone.enabled" id="phone-on" aria-label="Enlace con el celular"><span></span></label></div>
@@ -206,7 +207,7 @@
 </section>
 
 <section id="tab-general" class="tab" role="tabpanel" hidden>
-<div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><circle cx="80" cy="96" r="44" fill="#ffd45c" opacity=".18"/><circle cx="80" cy="96" r="28" fill="#ffd45c" opacity=".35"/><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="11.0" y="-5.5" width="138.0" height="114.5"/><path d="M80 6v10M44 18l6 8M116 18l-6 8" stroke="#ffd45c" stroke-width="4" stroke-linecap="round"/></svg><div><h1>General</h1><p>Arranque, actualizaciones y archivos.</p></div></div>
+<header class="head"><h1>General</h1><p>Arranque, actualizaciones y archivos.</p></header>
 <div class="group">
 <h2>Windows</h2>
 <div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto" aria-label="Arrancar con Windows"><span></span></label></div>

@@ -46,7 +46,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 2. Si sale *"Windows protegió tu PC"* (el instalador no está firmado): **Más información → Ejecutar de todas formas**.
 3. Listo: el sapo aparece en tu escritorio. Para configurarlo, clic derecho → **Configuración**, o abre **Sapo Preferencias** desde el menú Inicio.
 
-Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → Inicio → *Actualizarse solo*.
+Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → General → *Actualizarse solo*.
 
 La voz local necesita unos 510 MB de modelos que se bajan aparte la primera vez.
 

@@ -21,7 +21,7 @@
   },
   {
     "id": "sonido",
-    "name": "Croacs",
+    "name": "Sonido",
     "desc": "Prende o apaga los sonidos del sapo."
   },
   {
@@ -66,7 +66,7 @@
   },
   {
     "id": "hambre",
-    "name": "Pancita",
-    "desc": "Qué tan llena tiene la pancita."
+    "name": "Comida",
+    "desc": "Qué tan lleno está el sapo."
   }
 ]

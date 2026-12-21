@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://hkmlli2jxqmn"
-path="res://.godot/imported/Nunito.ttf-d536875f89a68c259fdb2858442415ee.fontdata"
+uid="uid://dray7s0l8qpvg"
+path="res://.godot/imported/Figtree.ttf-d38460f1b53edc73f5873c07f0ed735d.fontdata"
 
 [deps]
 
-source_file="res://fonts/Nunito.ttf"
-dest_files=["res://.godot/imported/Nunito.ttf-d536875f89a68c259fdb2858442415ee.fontdata"]
+source_file="res://fonts/Figtree.ttf"
+dest_files=["res://.godot/imported/Figtree.ttf-d38460f1b53edc73f5873c07f0ed735d.fontdata"]
 
 [params]
 

@@ -17,7 +17,7 @@ from .api import Api
 from .chrome import Frame
 
 UI = Path(__file__).resolve().parent / "ui"
-FONT = UI / "fonts" / "nunito.ttf"
+FONT = UI / "fonts" / "figtree.ttf"
 
 
 def fonts() -> str:
@@ -25,7 +25,7 @@ def fonts() -> str:
         data = base64.b64encode(FONT.read_bytes()).decode("ascii")
     except OSError:
         return ""
-    return f"@font-face{{font-family:'Nunito';src:url(data:font/ttf;base64,{data}) format('truetype');font-weight:200 1000;font-display:block}}"
+    return f"@font-face{{font-family:'Figtree';src:url(data:font/ttf;base64,{data}) format('truetype');font-weight:300 900;font-display:block}}"
 
 
 def page() -> str:
@@ -59,7 +59,7 @@ def main() -> None:
         width=1000,
         height=720,
         min_size=(820, 560),
-        background_color="#0f1c18",
+        background_color="#111113",
         frameless=True,
         easy_drag=False,
         **extra,

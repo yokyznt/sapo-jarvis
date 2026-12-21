@@ -31,7 +31,7 @@ public sealed class Notch
     Color Red = new("d71921");
     static readonly Color Amber = new("ffb84d");
     static readonly Color Warn = new("ff5d5d");
-    static readonly Color Bolt = new("ffd24a"), Love = new("ff7d9c"), Tummy = new("8fe07a"), Spark = new("c4a5ff"), Tile = new(1f, 1f, 1f, 0.065f);
+    static readonly Color Bolt = new("f2c14e"), Love = new("ef7d95"), Tummy = new("7fd08a"), Spark = new("b9a3f5"), Tile = new(1f, 1f, 1f, 0.07f);
     static readonly Dictionary<string, Color> Accents = new()
     {
         ["rojo"] = new("d71921"), ["blanco"] = new("ededed"), ["verde"] = new("3ddc84"), ["azul"] = new("38a3ff"), ["ambar"] = new("ffb020"), ["morado"] = new("a970ff"),
@@ -364,9 +364,9 @@ public sealed class Notch
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
         Win32.NoFrame(_hwnd);
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, W, H, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
-        Font face = ResourceLoader.Exists("res://fonts/Nunito.ttf") ? GD.Load<Font>("res://fonts/Nunito.ttf") : new SystemFont { FontNames = new[] { "Nunito", "Segoe UI" }, FontWeight = 700 };
-        _font = Weight(face, 800);
-        _label = Weight(face, 700);
+        Font face = ResourceLoader.Exists("res://fonts/Figtree.ttf") ? GD.Load<Font>("res://fonts/Figtree.ttf") : new SystemFont { FontNames = new[] { "Figtree", "Segoe UI" }, FontWeight = 700 };
+        _font = Weight(face, 650);
+        _label = Weight(face, 500);
         SetRegion(BarRect().Grow(2f));
     }
 
@@ -605,7 +605,7 @@ public sealed class Notch
             case "ia": if (_iaMax < 0f) return false; name = "IA"; val = Mathf.RoundToInt(_iaMax) + "%"; if (_iaMax >= 70f) col = IaColor(_iaMax); return true;
             case "animo": name = "Ánimo"; val = Pct(Mathf.RoundToInt(_in.Mood * 100f)); if (_in.Mood < 0.25f) col = Warn; return true;
             case "energia": name = "Energía"; val = Pct(Mathf.RoundToInt(_in.Energy * 100f)); if (_in.Energy < 0.25f) col = Warn; return true;
-            case "hambre": name = "Pancita"; val = Pct(Mathf.RoundToInt((1f - _in.Hunger) * 100f)); if (_in.Hunger > 0.7f) col = Warn; return true;
+            case "hambre": name = "Comida"; val = Pct(Mathf.RoundToInt((1f - _in.Hunger) * 100f)); if (_in.Hunger > 0.7f) col = Warn; return true;
             case "sapo": name = "Sapo"; val = _in.Docked ? "Aquí" : "Afuera"; return true;
             case "fecha": name = "Hoy"; val = DateText(now); return true;
             case "reloj": name = "Hora"; val = Clock(now); return true;
@@ -1053,7 +1053,7 @@ public sealed class Notch
         {
             if (it.Top) continue;
             var r = it.R;
-            Round(r, 12, new Color(Tile, Tile.A * a));
+            Round(r, 10, new Color(Tile, Tile.A * a));
             float cy = r.GetCenter().Y;
             if (it.Id.StartsWith("ia#"))
             {
@@ -1080,11 +1080,11 @@ public sealed class Notch
         var ink = _soundOn ? OnAccent : Soft;
         float mid = _chips[4].GetCenter().Y;
         Note(new Vector2(_chips[4].Position.X + 19f, mid), 6f, ink, a);
-        Mid(_chips[4].Position.X + 33f, mid, "Croacs", new Color(ink, a), 12);
+        Mid(_chips[4].Position.X + 33f, mid, "Sonido", new Color(ink, a), 12);
     }
 
     Color OnAccent => Red.Luminance > 0.4f ? new Color("10160e") : Colors.White;
-    static readonly Color Soft = new("a9b0a6");
+    static readonly Color Soft = new("a1a1aa");
 
     void Round(Rect2 r, int rad, Color c)
     {
@@ -1156,6 +1156,18 @@ public sealed class Notch
         return p;
     }
 
+    static Vector2[] AppleShape(Vector2 c, float s)
+    {
+        var p = new Vector2[32];
+        for (int i = 0; i < p.Length; i++)
+        {
+            float t = Mathf.Tau * i / p.Length, x = Mathf.Sin(t), y = -Mathf.Cos(t);
+            float dip = Mathf.Exp(-x * x * 12f) * (y < 0f ? 0.26f : -0.1f);
+            p[i] = c + new Vector2(x * (0.88f - 0.1f * Mathf.Max(0f, y)), y * 0.8f + dip + 0.2f) * s;
+        }
+        return p;
+    }
+
     static Vector2[] Leaning(Vector2 c, float rx, float ry, float rot)
     {
         var p = MiniOval(Vector2.Zero, rx, ry);
@@ -1211,25 +1223,10 @@ public sealed class Notch
             case "energia": Liquid(new[] { Place(BoltShape, c, s) }, c, s, _in.Energy, _in.Energy < 0.25f ? Warn : Bolt, a); break;
             case "animo":
                 Liquid(new[] { HeartShape(c, s) }, c, s, _in.Mood, _in.Mood < 0.25f ? Warn : Love, a);
-                if (s < 10f) break;
-                {
-                    var ink = new Color(0.16f, 0.05f, 0.08f, a);
-                    _c.DrawCircle(c + new Vector2(-s * 0.32f, -s * 0.12f), s * 0.1f, ink, true, -1f, true);
-                    _c.DrawCircle(c + new Vector2(s * 0.32f, -s * 0.12f), s * 0.1f, ink, true, -1f, true);
-                    if (_in.Mood >= 0.45f) _c.DrawArc(c + new Vector2(0f, s * 0.02f), s * 0.2f, 0.35f, Mathf.Pi - 0.35f, 10, ink, 1.5f, true);
-                    else _c.DrawArc(c + new Vector2(0f, s * 0.36f), s * 0.2f, Mathf.Pi + 0.35f, Mathf.Tau - 0.35f, 10, ink, 1.5f, true);
-                }
                 break;
             case "hambre":
-                foreach (int side in new[] { -1, 1 }) Fill(Leaning(c + new Vector2(side * s * 0.56f, -s * 0.5f), s * 0.52f, s * 0.32f, side * -0.6f), new Color(0.85f, 0.95f, 1f, 0.55f * a));
-                Liquid(new[] { MiniOval(c + new Vector2(0f, s * 0.22f), s * 0.62f, s * 0.74f) }, c + new Vector2(0f, s * 0.22f), s * 0.74f, 1f - _in.Hunger, _in.Hunger > 0.7f ? Warn : Tummy, a);
-                if (s < 10f) break;
-                foreach (int side in new[] { -1, 1 })
-                {
-                    _c.DrawCircle(c + new Vector2(side * s * 0.26f, -s * 0.12f), s * 0.23f, new Color(1f, 1f, 1f, a), true, -1f, true);
-                    _c.DrawCircle(c + new Vector2(side * s * 0.21f, -s * 0.08f), s * 0.12f, new Color(0.05f, 0.05f, 0.05f, a), true, -1f, true);
-                }
-                _c.DrawArc(c + new Vector2(0f, s * 0.3f), s * 0.17f, 0.35f, Mathf.Pi - 0.35f, 10, new Color(0.05f, 0.12f, 0.04f, a), 1.5f, true);
+                Fill(Leaning(c + new Vector2(s * 0.28f, -s * 0.84f), s * 0.3f, s * 0.14f, -0.7f), new Color(_in.Hunger > 0.7f ? Warn : Tummy, a), 1f);
+                Liquid(new[] { AppleShape(c, s) }, c, s, 1f - _in.Hunger, _in.Hunger > 0.7f ? Warn : Tummy, a);
                 break;
             case "ia": Liquid(new[] { Star4(c, s) }, c, s, _iaMax / 100f, IaColor(_iaMax), a); break;
             case "cpu":
@@ -1294,13 +1291,6 @@ public sealed class Notch
             p[i + 1] = c + new Vector2(Mathf.Cos(t) * s, Mathf.Sin(t) * s * 0.78f);
         }
         Fill(p, new Color(_in.Connected ? new Color("5fae4c") : Dim, a));
-        var f = c + new Vector2(-s * 0.2f, -s * 0.12f);
-        for (int i = 0; i < 5; i++)
-        {
-            float t = Mathf.Tau * i / 5f - Mathf.Pi * 0.5f;
-            _c.DrawCircle(f + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * s * 0.24f, s * 0.19f, new Color(_in.Connected ? new Color("ffb3c7") : Grey, a), true, -1f, true);
-        }
-        _c.DrawCircle(f, s * 0.14f, new Color(_in.Connected ? Bolt : Soft, a), true, -1f, true);
     }
 
     static Rect2 WearBox(string id)
@@ -1332,7 +1322,7 @@ public sealed class Notch
 
     void Chip(Rect2 r, string label, bool lit, float a)
     {
-        Round(r, 13, lit ? new Color(Red, a) : new Color(1f, 1f, 1f, 0.1f * a));
+        Round(r, 8, lit ? new Color(Red, a) : new Color(1f, 1f, 1f, 0.1f * a));
         var c = r.GetCenter();
         if (label.Length > 0) Mid(c.X - Width(label, 12) * 0.5f, c.Y, label, new Color(lit ? OnAccent : Colors.White, a), 12);
     }
@@ -1346,8 +1336,8 @@ public sealed class Notch
         float t = Mathf.PosMod(_since * 1.1f, 1f);
         _c.DrawArc(c, 12f + t * 4f, 0f, Mathf.Tau, 40, new Color(Ear, (1f - t) * 0.6f * a), 1.5f, true);
         float x0 = c.X + 20f;
-        Mid(x0, Row * 0.5f, "Te escucho", new Color(Ear, a), 13);
-        float wx = x0 + Width("Te escucho", 13) + 10f;
+        Mid(x0, Row * 0.5f, "Escuchando", new Color(Ear, a), 13);
+        float wx = x0 + Width("Escuchando", 13) + 10f;
         for (int col = 0; col < 12; col++)
         {
             float x = wx + col * 6f;

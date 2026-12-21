@@ -510,21 +510,21 @@ const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["ia", "cpu", "gp
 const HOME = { sapo: "izq", fecha: "izq", reloj: "izq", animo: "abajo", energia: "abajo", hambre: "abajo", temporizador: "abajo", sonido: "abajo" };
 const level = (id, color, v) => `<defs><linearGradient id="lv-${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="${v}" stop-color="${color}"/><stop offset="${v}" stop-color="${color}" stop-opacity=".28"/></linearGradient></defs>`;
 const ICONS = {
-  energia: level("energia", "#ffd24a", 0.8) + '<path d="M13.8 2 5.5 13.2h5.2L9.2 22l9.3-12h-5.6z" fill="url(#lv-energia)" stroke="#ffd24a" stroke-width="1" stroke-linejoin="round"/>',
-  animo: level("animo", "#ff7d9c", 0.7) + '<path d="M12 21C4.500 15.500 2.500 12 2.500 8.600 2.500 5.700 4.700 3.700 7.300 3.700c2 0 3.700 1.100 4.700 2.900 1-1.800 2.700-2.900 4.700-2.900 2.600 0 4.800 2 4.800 4.900 0 3.400-2 6.900-9.500 12.400z" fill="url(#lv-animo)"/><circle cx="8.600" cy="11" r="1.200" fill="#2a0c14"/><circle cx="15.400" cy="11" r="1.200" fill="#2a0c14"/><path d="M10 13.200q2 1.900 4 0" fill="none" stroke="#2a0c14" stroke-width="1.300" stroke-linecap="round"/>',
-  hambre: level("hambre", "#8fe07a", 0.8) + '<g fill="#d9f2ff" opacity=".6"><ellipse cx="5.800" cy="7" rx="5.500" ry="3.200" transform="rotate(34 5.800 7)"/><ellipse cx="18.200" cy="7" rx="5.500" ry="3.200" transform="rotate(-34 18.200 7)"/></g><ellipse cx="12" cy="14" rx="6.500" ry="7.800" fill="url(#lv-hambre)"/><circle cx="9.300" cy="10.800" r="2.400" fill="#fff"/><circle cx="14.700" cy="10.800" r="2.400" fill="#fff"/><circle cx="9.800" cy="11.200" r="1.200" fill="#0d1a10"/><circle cx="14.200" cy="11.200" r="1.200" fill="#0d1a10"/><path d="M10.300 15.800q1.700 1.500 3.400 0" fill="none" stroke="#0d1a10" stroke-width="1.300" stroke-linecap="round"/>',
-  ia: '<path d="M12 1.500l3 7.500 7.500 3-7.500 3-3 7.500-3-7.500-7.500-3 7.500-3z" fill="#c4a5ff"/>',
-  cpu: '<path d="M8.500 2v20M15.500 2v20M2 8.500h20M2 15.500h20" stroke="#a9b0a6" stroke-width="2" stroke-linecap="round"/><rect x="5" y="5" width="14" height="14" rx="3" fill="#a9b0a6"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#000"/>',
-  gpu: '<rect x="2" y="5" width="20" height="14" rx="3.500" fill="#a9b0a6"/><circle cx="12" cy="12" r="4.600" fill="#000"/><circle cx="12" cy="12" r="1.700" fill="#a9b0a6"/>',
-  ram: '<path d="M5 14v6M9.700 14v6M14.300 14v6M19 14v6" stroke="#a9b0a6" stroke-width="2"/><rect x="2" y="5" width="20" height="11" rx="2" fill="#a9b0a6"/><path d="M5 8h3v5H5zM10.500 8h3v5h-3zM16 8h3v5h-3z" fill="#000"/>',
+  energia: level("energia", "#f2c14e", 0.8) + '<path d="M13.8 2 5.5 13.2h5.2L9.2 22l9.3-12h-5.6z" fill="url(#lv-energia)" stroke="#f2c14e" stroke-width="1" stroke-linejoin="round"/>',
+  animo: level("animo", "#ef7d95", 0.7) + '<path d="M12 21C4.500 15.500 2.500 12 2.500 8.600 2.500 5.700 4.700 3.700 7.300 3.700c2 0 3.700 1.100 4.700 2.900 1-1.800 2.700-2.900 4.700-2.900 2.600 0 4.800 2 4.800 4.900 0 3.400-2 6.900-9.500 12.400z" fill="url(#lv-animo)"/>',
+  hambre: level("hambre", "#7fd08a", 0.8) + '<path d="M12 7.400C10.600 6 8.700 5.600 7 6.100 4.300 6.900 3 9.500 3.200 12.600 3.500 17 6.300 21.500 9 21.500c1.200 0 1.900-.6 3-.6s1.800.6 3 .6c2.700 0 5.500-4.500 5.800-8.900.2-3.100-1.100-5.700-3.800-6.500-1.700-.5-3.600-.1-5 1.300z" fill="url(#lv-hambre)"/><path d="M12.200 5.600c.2-2.200 1.700-3.700 4-3.900-.1 2.300-1.700 3.800-4 3.900z" fill="#7fd08a"/>',
+  ia: '<path d="M12 1.500l3 7.500 7.500 3-7.500 3-3 7.500-3-7.500-7.500-3 7.500-3z" fill="#b9a3f5"/>',
+  cpu: '<path d="M8.500 2v20M15.500 2v20M2 8.500h20M2 15.500h20" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round"/><rect x="5" y="5" width="14" height="14" rx="3" fill="#a1a1aa"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#000"/>',
+  gpu: '<rect x="2" y="5" width="20" height="14" rx="3.500" fill="#a1a1aa"/><circle cx="12" cy="12" r="4.600" fill="#000"/><circle cx="12" cy="12" r="1.700" fill="#a1a1aa"/>',
+  ram: '<path d="M5 14v6M9.700 14v6M14.300 14v6M19 14v6" stroke="#a1a1aa" stroke-width="2"/><rect x="2" y="5" width="20" height="11" rx="2" fill="#a1a1aa"/><path d="M5 8h3v5H5zM10.500 8h3v5h-3zM16 8h3v5h-3z" fill="#000"/>',
   bateria: '<rect x="1.500" y="6" width="18" height="12" rx="3.500" fill="#fff" opacity=".28"/><rect x="1.500" y="6" width="15" height="12" rx="3.500" fill="#fff"/><path d="M22 10v4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".5"/>',
-  disco: '<circle cx="12" cy="12" r="9.500" fill="#a9b0a6"/><circle cx="12" cy="12" r="3" fill="#000"/>',
-  fecha: '<rect x="3" y="4" width="18" height="17" rx="4" fill="#a9b0a6"/><path d="M6 10h12v8H6z" fill="#000"/>',
-  reloj: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a9b0a6" stroke-width="2.200"/><path d="M12 7v5l3.500 2" fill="none" stroke="#a9b0a6" stroke-width="2.200" stroke-linecap="round"/>',
-  temporizador: '<path d="M9.500 2h5M12 2v3" stroke="#a9b0a6" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13.500" r="8" fill="none" stroke="#a9b0a6" stroke-width="2.200"/><path d="M12 9.500v4h3.500" fill="none" stroke="#a9b0a6" stroke-width="2.200" stroke-linecap="round"/>',
-  sonido: '<ellipse cx="8" cy="18" rx="4" ry="3" fill="#a9b0a6"/><path d="M11.500 18V4l6.500 4" fill="none" stroke="#a9b0a6" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>',
+  disco: '<circle cx="12" cy="12" r="9.500" fill="#a1a1aa"/><circle cx="12" cy="12" r="3" fill="#000"/>',
+  fecha: '<rect x="3" y="4" width="18" height="17" rx="4" fill="#a1a1aa"/><path d="M6 10h12v8H6z" fill="#000"/>',
+  reloj: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a1a1aa" stroke-width="2.200"/><path d="M12 7v5l3.500 2" fill="none" stroke="#a1a1aa" stroke-width="2.200" stroke-linecap="round"/>',
+  temporizador: '<path d="M9.500 2h5M12 2v3" stroke="#a1a1aa" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13.500" r="8" fill="none" stroke="#a1a1aa" stroke-width="2.200"/><path d="M12 9.500v4h3.500" fill="none" stroke="#a1a1aa" stroke-width="2.200" stroke-linecap="round"/>',
+  sonido: '<ellipse cx="8" cy="18" rx="4" ry="3" fill="#a1a1aa"/><path d="M11.500 18V4l6.500 4" fill="none" stroke="#a1a1aa" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>',
 };
-const SAMPLE = { ia: "30%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Croacs" };
+const SAMPLE = { ia: "30%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 let dragId = null;
 let dragFrom = null;
 
@@ -667,8 +667,8 @@ function renderPos() {
 const IA_NAMES = { claude: "Claude", codex: "Codex" };
 
 function iaRing(five, seven) {
-  const arc = (r, w, v) => `<circle cx="24" cy="24" r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : "#c4a5ff"}" stroke-width="${w}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, v))} 100" transform="rotate(-90 24 24)"/>`);
-  return `<svg class="ia-ring" viewBox="0 0 48 48" aria-hidden="true">${arc(20, 4.5, five)}${arc(13, 3.6, seven)}<path d="M24 17.500l1.900 4.600 4.600 1.900-4.600 1.900-1.900 4.600-1.900-4.600-4.600-1.900 4.600-1.900z" fill="#c4a5ff"/></svg>`;
+  const arc = (r, w, v) => `<circle cx="24" cy="24" r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : "#b9a3f5"}" stroke-width="${w}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, v))} 100" transform="rotate(-90 24 24)"/>`);
+  return `<svg class="ia-ring" viewBox="0 0 48 48" aria-hidden="true">${arc(20, 4.5, five)}${arc(13, 3.6, seven)}<path d="M24 17.500l1.900 4.600 4.600 1.900-4.600 1.900-1.900 4.600-1.900-4.600-4.600-1.900 4.600-1.900z" fill="#b9a3f5"/></svg>`;
 }
 
 function resetText(iso) {
