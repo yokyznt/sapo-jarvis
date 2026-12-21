@@ -63,6 +63,7 @@ def main() -> None:
         "--distpath", str(DIST), "--workpath", str(BUILD / "pyi"), "--specpath", str(BUILD),
         "--add-data", f"{HERE / 'sapo_prefs' / 'ui'}{sep}sapo_prefs/ui",
         "--add-data", f"{REPO / 'pc' / 'accessories.json'}{sep}data/pc",
+        "--add-data", f"{REPO / 'pc' / 'notch_widgets.json'}{sep}data/pc",
         "--add-data", f"{REPO / 'assets' / 'accessories'}{sep}data/assets/accessories",
         "--collect-data", "sounddevice",
         "--collect-binaries", "_sounddevice_data",

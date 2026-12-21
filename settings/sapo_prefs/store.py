@@ -6,8 +6,8 @@ from pathlib import Path
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_puntos": True, "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "centro", "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
-    "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["ia", "cpu", "gpu", "ram", "bateria"], "abajo": ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"]}, "notch_redondez": "normal", "notch_borde": False, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
+    "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
@@ -101,6 +101,52 @@ def _accessory(v):
     raise ValueError("accesorio inválido")
 
 
+ZONES = ("izq", "der", "abajo")
+WIDGET_MAX = 12
+
+
+def _widget_id(v):
+    return isinstance(v, str) and 0 < len(v) <= 24 and all(c in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in v)
+
+
+def _notch_layout(v):
+    if not isinstance(v, dict) or set(v) != set(ZONES):
+        raise ValueError("distribución inválida")
+    seen = set()
+    out = {}
+    for zone in ZONES:
+        items = v[zone]
+        if not isinstance(items, list) or len(items) > WIDGET_MAX or not all(_widget_id(i) for i in items):
+            raise ValueError("distribución inválida")
+        if seen & set(items) or len(set(items)) != len(items):
+            raise ValueError("widget repetido")
+        seen |= set(items)
+        out[zone] = list(items)
+    return out
+
+
+LEGACY_POS = {"centro": "auto", "izquierda": {"x": 0.08, "y": 0.0}, "derecha": {"x": 0.92, "y": 0.0}}
+
+
+def _notch_pos(v):
+    if isinstance(v, str):
+        if v == "auto":
+            return v
+        if v in LEGACY_POS:
+            legacy = LEGACY_POS[v]
+            return dict(legacy) if isinstance(legacy, dict) else legacy
+        raise ValueError("posición inválida")
+    if isinstance(v, dict) and set(v) == {"x", "y"}:
+        out = {}
+        for k in ("x", "y"):
+            n = v[k]
+            if isinstance(n, bool) or not isinstance(n, (int, float)) or not 0 <= n <= 1:
+                raise ValueError("posición inválida")
+            out[k] = float(n)
+        return out
+    raise ValueError("posición inválida")
+
+
 def _size(v):
     if isinstance(v, int) and not isinstance(v, bool) and v in (0, 1, 2):
         return v
@@ -168,15 +214,21 @@ SCHEMA = {
         "notch_reposo": _choice("barra", "mini", "abierto"),
         "notch_hover": _bool,
         "notch_color": _choice("rojo", "blanco", "verde", "azul", "ambar", "morado"),
-        "notch_puntos": _bool,
         "notch_anim": _choice("suave", "rebote", "rapida"),
         "notch_reloj": _choice("12", "24"),
         "notch_segundos": _bool,
         "notch_fecha": _bool,
         "notch_stats": _bool,
-        "notch_pos": _choice("izquierda", "centro", "derecha"),
+        "notch_pos": _notch_pos,
+        "notch_layout": _notch_layout,
+        "notch_pegar": _bool,
+        "notch_opacidad": _number(0.3, 1),
+        "notch_escala": _number(0.8, 1.5),
+        "notch_auto_ocultar": _bool,
         "notch_fondo": _choice("negro", "vidrio", "sapo"),
-        "notch_mini": _choice("hora", "sapo", "bateria"),
+        "notch_redondez": _choice("cuadrado", "normal", "redondo"),
+        "notch_borde": _bool,
+        "notch_mini": _choice("hora", "sapo", "bateria", "ia"),
         "notch_timer": _bool,
         "notch_sonido": _bool,
         "sounds": _bool,
@@ -188,6 +240,7 @@ SCHEMA = {
         "accent": _choice("mexicano", "argentino", "espanol", "colombiano", "chileno", "neutro"),
         "chatty": _bool,
         "router": _bool,
+        "ia_usage": _bool,
         "ambient": _bool,
         "comment_minutes": _number(1, 240, integer=True),
         "attention": _bool,
@@ -271,8 +324,19 @@ def update_many(changes) -> list:
         sec = data.get(section) if isinstance(data.get(section), dict) else {}
         sec[key] = value
         data[section] = sec
+    if isinstance(data.get("pc"), dict):
+        data["pc"].pop("notch_puntos", None)
     write_json(path, data)
     return [value for _, _, value in clean]
+
+
+def migrate() -> None:
+    path = config_path()
+    data = read_json(path)
+    pc = data.get("pc")
+    if isinstance(pc, dict) and "notch_puntos" in pc:
+        del pc["notch_puntos"]
+        write_json(path, data)
 
 
 def remove(section: str, key: str) -> None:

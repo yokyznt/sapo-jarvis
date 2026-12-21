@@ -1,5 +1,6 @@
 import base64
 import ctypes
+import json
 from ctypes import wintypes
 
 from . import store
@@ -63,6 +64,29 @@ def load_key() -> str | None:
         return unprotect(base64.b64decode(raw)).decode("utf-8")
     except (OSError, ValueError):
         return None
+
+
+IA_KEY = "ia_accounts"
+
+
+def load_ia() -> list:
+    raw = store.read_json(path()).get(IA_KEY)
+    if not isinstance(raw, str) or not raw:
+        return []
+    try:
+        data = json.loads(unprotect(base64.b64decode(raw)).decode("utf-8"))
+    except (OSError, ValueError):
+        return []
+    return data if isinstance(data, list) else []
+
+
+def save_ia(accounts: list) -> None:
+    data = store.read_json(path())
+    if accounts:
+        data[IA_KEY] = base64.b64encode(protect(json.dumps(accounts).encode("utf-8"))).decode("ascii")
+    else:
+        data.pop(IA_KEY, None)
+    store.write_json(path(), data)
 
 
 def has_key() -> bool:

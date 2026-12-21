@@ -23,6 +23,7 @@ from .phone import PhoneLink, StyleStore
 from .protocol import RELAYED, ProtocolError, decode, encode, relayed
 from .spotify import Spotify
 from .tools import Toolbox
+from . import ia_usage
 from .vault import KeyStore
 
 log = logging.getLogger("sapo.server")
@@ -159,6 +160,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         hub.spawn(router.watchdog())
         hub.spawn(clipper.watch(hub.send))
         hub.spawn(link.run())
+        hub.spawn(ia_usage.watch())
         if spotify.pages():
             hub.spawn(spotify.library())
         if autonomous:
