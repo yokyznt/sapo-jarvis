@@ -1,0 +1,87 @@
+[
+  {
+    "id": "sapo",
+    "name": "Sapo",
+    "desc": "Luz de conexión o el sapo guardado."
+  },
+  {
+    "id": "fecha",
+    "name": "Fecha",
+    "desc": "Día y mes."
+  },
+  {
+    "id": "reloj",
+    "name": "Hora",
+    "desc": "Reloj de 12 o 24 h."
+  },
+  {
+    "id": "temporizador",
+    "name": "Temporizador",
+    "desc": "Botones de 5, 15 y 25 min y la cuenta regresiva."
+  },
+  {
+    "id": "sonido",
+    "name": "Croacs",
+    "desc": "Prende o apaga los sonidos del sapo."
+  },
+  {
+    "id": "ia",
+    "name": "Uso de IA",
+    "desc": "Cuánto te queda de Claude Code y Codex (5 h y 7 días)."
+  },
+  {
+    "id": "cpu",
+    "name": "CPU",
+    "desc": "Uso del procesador."
+  },
+  {
+    "id": "gpu",
+    "name": "GPU",
+    "desc": "Uso de la tarjeta de video."
+  },
+  {
+    "id": "ram",
+    "name": "RAM",
+    "desc": "Memoria usada."
+  },
+  {
+    "id": "bateria",
+    "name": "Batería",
+    "desc": "Carga y si está conectada."
+  },
+  {
+    "id": "disco",
+    "name": "Disco",
+    "desc": "Espacio usado del disco de Windows."
+  },
+  {
+    "id": "animo",
+    "name": "Ánimo",
+    "desc": "Qué tan contento está el sapo."
+  },
+  {
+    "id": "energia",
+    "name": "Energía",
+    "desc": "Qué tan despierto está."
+  },
+  {
+    "id": "hambre",
+    "name": "Hambre",
+    "desc": "Cuánta hambre tiene."
+  },
+  {
+    "id": "cerebro",
+    "name": "Cerebro",
+    "desc": "Si el cerebro está conectado."
+  },
+  {
+    "id": "encendida",
+    "name": "Encendida",
+    "desc": "Cuánto lleva prendida la PC."
+  },
+  {
+    "id": "semana",
+    "name": "Semana",
+    "desc": "Número de semana del año."
+  }
+]

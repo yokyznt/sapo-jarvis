@@ -66,6 +66,21 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         return {"type": "confirm_reply", "id": cid[:64], "ok": ok}
     if kind == "hush":
         return hush()
+    if kind == "heard":
+        text = data.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ProtocolError("heard sin texto")
+        return {"type": "heard", "text": " ".join(text.split())[:MAX_CHAT]}
+    if kind == "hermes_done":
+        text = data.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ProtocolError("hermes_done sin texto")
+        seconds = data.get("seconds", 0)
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+            seconds = 0
+        return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False)), "title": str(data.get("title") or "")[:120]}
+    if kind == "hermes_status":
+        return {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
     raise ProtocolError(f"tipo desconocido: {kind!r}")
 
 
@@ -73,8 +88,15 @@ def confirm(cid: str, text: str) -> dict[str, Any]:
     return {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
 
 
-def say(text: str, mood: str = "sarcastic") -> dict[str, Any]:
-    return {"type": "say", "text": text[:MAX_SAY], "mood": mood if mood in MOODS else "sarcastic"}
+def say(text: str, mood: str = "sarcastic", urgent: bool = False) -> dict[str, Any]:
+    msg = {"type": "say", "text": text[:MAX_SAY], "mood": mood if mood in MOODS else "sarcastic"}
+    if urgent:
+        msg["urgent"] = True
+    return msg
+
+
+def hermes_write(text: str) -> dict[str, Any]:
+    return {"type": "hermes_write", "text": text[:MAX_CHAT]}
 
 
 SAY_IDS = itertools.count(1)

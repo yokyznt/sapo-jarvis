@@ -12,7 +12,7 @@ import pytest
 from websockets.asyncio.server import serve
 from websockets.asyncio.client import connect
 
-from sapo.voice.client import Listener, Speaker, Utterance, session
+from sapo.voice.client import Barge, Listener, Speaker, Utterance, session
 from sapo.voice.engine import WakeMatcher
 from sapo.voice.speech import GeminiTts, LiveSession, Onset, TtsCache, TtsError, Voice
 
@@ -492,3 +492,67 @@ async def test_session_hush_empties_queue():
     assert phrases_of(out) == [0.5]
     assert out.audio().size < RATE
     assert "suelta" not in [t for _, t in live.calls]
+
+
+def test_barge_hears_the_wake_word_over_the_frog():
+    heard = []
+    barge = Barge(lambda: WakeMatcher(), lambda s: heard.append(s.size) or "oye sapo")
+    loud = np.full(1600, 0.1, np.float32)
+    assert not barge.feed(np.zeros(1600, np.float32))
+    assert not any(barge.feed(np.zeros(1600, np.float32)) for _ in range(10)) and not heard
+    assert any(barge.feed(loud) for _ in range(10))
+    barge.said = ["Soy el sapo más guapo."]
+    assert not any(barge.feed(loud) for _ in range(10))
+
+
+async def test_session_wake_word_interrupts_and_listens_again():
+    live = FakeLive({"larga.": 0.5, "otra.": 0.5}, seconds=2.0, chunks=20)
+    out = FakeOut(pace=1.0)
+    spk = Speaker(FakeVoice(), live=live, output=out)
+    mic = FakeMic()
+    mic.barge = queue.Queue()
+    lis = Listener(FakeVad(), None, WakeMatcher())
+    barge = Barge(lambda: WakeMatcher(), lambda s: "oye sapo")
+    got = []
+
+    async def brain(ws):
+        for msg in ({"type": "say_start", "id": "1"}, {"type": "say_part", "id": "1", "text": "larga."}, {"type": "say_part", "id": "1", "text": "otra."}, {"type": "say_end", "id": "1"}):
+            await ws.send(json.dumps(msg))
+        async for raw in ws:
+            got.append(json.loads(raw))
+
+    async with serve(brain, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(f"ws://127.0.0.1:{port}") as ws:
+            task = asyncio.create_task(session(ws, asyncio.get_running_loop(), mic, lis, spk, barge=barge))
+            for _ in range(100):
+                await asyncio.sleep(0.02)
+                if out.writes:
+                    break
+            for _ in range(10):
+                mic.barge.put(np.full(1600, 0.1, np.float32))
+            for _ in range(200):
+                await asyncio.sleep(0.02)
+                if {"type": "listening", "on": True} in got:
+                    break
+            task.cancel()
+    assert {"type": "hush"} in got
+    assert got.index({"type": "hush"}) < got.index({"type": "listening", "on": True})
+    assert lis.armed and not mic.muted.is_set()
+    assert out.audio().size < 2 * RATE
+
+
+def test_live_session_reader_follows_accent_and_reopens():
+    from sapo.voice.speech import LIVE_READER, reader
+    accent = {"v": "mexicano"}
+    dialer = Dialer()
+    live = session_with(dialer, reader=lambda: reader(accent["v"]))
+    list(live.speak("hola"))
+    assert dialer.made[0].sent[0]["setup"]["systemInstruction"]["parts"][0]["text"] == LIVE_READER
+    accent["v"] = "argentino"
+    assert live.stale()
+    list(live.speak("che"))
+    prompt = dialer.made[-1].sent[0]["setup"]["systemInstruction"]["parts"][0]["text"]
+    assert len(dialer.made) == 2 and "rioplatense" in prompt and "México" not in prompt
+    assert live.shape == ("gemini-3.8-live", "Aoede", prompt)
+    assert reader("klingon") == LIVE_READER

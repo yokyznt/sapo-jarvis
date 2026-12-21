@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 PROMPTS = Path(__file__).parent / "prompts"
-PERSONALITIES = ("sarcastico", "tierno", "tranquilo", "como_yo")
+PERSONALITIES = ("sarcastico", "tierno", "tranquilo", "chistoso", "grosero", "como_yo")
+ACCENTS = ("mexicano", "argentino", "espanol", "colombiano", "chileno", "neutro")
 DEFAULT_BLACKLIST = (
     "keepass",
     "1password",
@@ -91,9 +92,16 @@ class BrainConfig:
     ollama_model: str = ""
     ollama_game_model: str = ""
     personality: str = "sarcastico"
+    accent: str = "mexicano"
     comment_minutes: float = 10.0
     attention: bool = True
     vision: bool = True
+    ambient: bool = True
+    roast_minutes: float = 4.0
+    hermes: bool = True
+    chatty: bool = False
+    router: bool = True
+    project_roots: tuple[str, ...] = ("~/Trabajos/Proyectos", "D:/Trabajos/Proyectos", "~/Documents/GitHub", "~/source/repos")
     blacklist: tuple[str, ...] = DEFAULT_BLACKLIST
 
     @classmethod
@@ -106,7 +114,7 @@ class BrainConfig:
             v = raw.get(key)
             if isinstance(v, str) and v.strip():
                 values[key] = v.strip()
-        for key, allowed in (("provider", ("gemini", "ollama")), ("personality", PERSONALITIES)):
+        for key, allowed in (("provider", ("gemini", "ollama")), ("personality", PERSONALITIES), ("accent", ACCENTS)):
             v = raw.get(key)
             if key == "personality" and raw.get("persona") == "como_yo":
                 v = "como_yo"
@@ -115,9 +123,15 @@ class BrainConfig:
         minutes = raw.get("comment_minutes")
         if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and 1 <= minutes <= 240:
             values["comment_minutes"] = float(minutes)
-        for key in ("attention", "vision"):
+        for key in ("attention", "vision", "ambient", "hermes", "chatty", "router"):
             if isinstance(raw.get(key), bool):
                 values[key] = raw[key]
+        roast = raw.get("roast_minutes")
+        if isinstance(roast, (int, float)) and not isinstance(roast, bool) and 0.5 <= roast <= 240:
+            values["roast_minutes"] = float(roast)
+        roots = raw.get("project_roots")
+        if isinstance(roots, list):
+            values["project_roots"] = tuple(r.strip() for r in roots if isinstance(r, str) and r.strip())
         black = raw.get("blacklist")
         if isinstance(black, list):
             values["blacklist"] = tuple(w.strip().lower() for w in black if isinstance(w, str) and w.strip())
@@ -174,6 +188,9 @@ class VoiceConfig:
     mic: str = ""
     speaker: str = ""
     stt: str = "preciso"
+    wake_engine: str = "texto"
+    wake_model: str = "tools/wake/salida/oye_sapo.onnx"
+    wake_threshold: float = 0.9
 
     @classmethod
     def parse(cls, raw: Any) -> "VoiceConfig":
@@ -181,7 +198,7 @@ class VoiceConfig:
         if not isinstance(raw, dict):
             return d
         values: dict[str, Any] = {}
-        for key in ("wake", "voice", "tts_model", "live_model"):
+        for key in ("wake", "voice", "tts_model", "live_model", "wake_model"):
             v = raw.get(key)
             if isinstance(v, str) and v.strip():
                 values[key] = v.strip()
@@ -194,6 +211,9 @@ class VoiceConfig:
         engine = raw.get("engine")
         if isinstance(engine, str) and engine.strip().lower() in ("gemini", "local"):
             values["engine"] = engine.strip().lower()
+        wake_engine = raw.get("wake_engine")
+        if isinstance(wake_engine, str) and wake_engine.strip().lower() in ("texto", "oww"):
+            values["wake_engine"] = wake_engine.strip().lower()
         names = {n.lower(): n for n in GEMINI_VOICES}
         for key in ("gemini_voice", "voice"):
             v = raw.get(key)
@@ -203,7 +223,7 @@ class VoiceConfig:
         for key in ("enabled", "live"):
             if isinstance(raw.get(key), bool):
                 values[key] = raw[key]
-        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("live_timeout", 5, 120)):
+        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("live_timeout", 5, 120), ("wake_threshold", 0.05, 1)):
             v = raw.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high:
                 values[key] = float(v)

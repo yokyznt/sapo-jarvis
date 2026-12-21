@@ -5,12 +5,22 @@ let savedTimer = 0;
 let pairTimer = 0;
 
 const ENERGY = { Zen: "Casi no se mueve. Ideal para concentrarte.", Normal: "Brinca y curiosea de vez en cuando.", Travieso: "Más inquieto y juguetón." };
+const NOTCH = { principal: "Isla arriba del monitor principal.", arriba: "Isla en el monitor de arriba.", apagado: "Sin isla." };
+const LISTEN = {
+  siempre: "Oye todo y decide cuándo meterse a la plática.",
+  palabra: "Solo despierta cuando dices la palabra clave.",
+  apagado: "No usa el micrófono para nada.",
+};
+const ENGINE = { texto: "Busca la frase en lo que transcribe. No necesita modelo.", oww: "Modelo de palabra clave. Más rápido y ligero." };
+const SIZES = ["Chico", "Mediano", "Grande"];
+const SCALE = [0.62, 0.8, 1];
 const FMT = {
   pct: v => Math.round(v * 100) + "%",
-  min: v => v + " min",
+  min: v => v + "m",
   st: v => (v > 0 ? "+" : "") + Number(v).toFixed(1),
   x: v => Number(v).toFixed(2) + "×",
-  s: v => v + " s",
+  s: v => v + "s",
+  thr: v => Number(v).toFixed(2),
 };
 const CLIPS = {
   obs: "Usa tu OBS escondido. Graba juegos en pantalla completa exclusiva y es compatible con anti-cheat.",
@@ -18,6 +28,7 @@ const CLIPS = {
   medal: "Manda tu atajo de Medal (F8). Algunos anti-cheat lo pueden ver mal.",
   gamebar: "Manda Win+Alt+G a la Xbox Game Bar. Algunos anti-cheat lo pueden ver mal.",
 };
+const CLOCK = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
 const svgUrl = svg => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 
@@ -31,10 +42,9 @@ function toast(msg) {
 
 function saved() {
   const el = $("#saved");
-  el.textContent = "Guardado ✓";
-  el.style.opacity = 1;
+  el.classList.add("on");
   clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => (el.style.opacity = 0), 1600);
+  savedTimer = setTimeout(() => el.classList.remove("on"), 1400);
 }
 
 async function put(path, value) {
@@ -76,24 +86,125 @@ function render() {
   });
   $$("input[type=checkbox][data-bind]").forEach(i => (i.checked = !!get(i.dataset.bind)));
   $$("input[type=range][data-bind]").forEach(i => { i.value = get(i.dataset.bind); paintRange(i); });
-  $$("input[type=text][data-bind]").forEach(i => (i.value = get(i.dataset.bind)));
+  $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
+  $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
+  renderNotch();
+  renderLayout();
+  renderPos();
+  renderIa();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
-  $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.skin));
+  $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
   renderPin(c.pc.pin);
+  renderStage();
 
   const voices = S.voices[c.voice.engine === "local" ? "local" : "gemini"];
   fillSelect($("#voice"), voices.map(v => [v, v]), c.voice.voice);
   fillSelect($("#mic"), [["", "Predeterminado de Windows"], ...S.devices.inputs.map(d => [d, d.trim()])], c.voice.mic);
   fillSelect($("#speaker"), [["", "Predeterminado de Windows"], ...S.devices.outputs.map(d => [d, d.trim()])], c.voice.speaker);
 
+  renderListen();
+  $("#comment-row").classList.toggle("dim", !c.brain.chatty);
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
   renderKey();
   renderChips();
   renderStartup();
   renderPhone();
+}
+
+const REST = { barra: "Una línea fina; se abre al acercarte.", mini: "Pastilla chica con la hora.", abierto: "Siempre abierto con toda la información." };
+const ACCENT = { rojo: "#d71921", blanco: "#ededed", verde: "#3ddc84", azul: "#38a3ff", ambar: "#ffb020", morado: "#a970ff" };
+
+function clockText(d, p) {
+  const s = p.notch_segundos ? ":" + String(d.getSeconds()).padStart(2, "0") : "";
+  const m = String(d.getMinutes()).padStart(2, "0");
+  if (p.notch_reloj === "24") return String(d.getHours()).padStart(2, "0") + ":" + m + s;
+  const h = d.getHours() % 12 || 12;
+  return String(h).padStart(2, "0") + ":" + m + s + (d.getHours() < 12 ? " a. m." : " p. m.");
+}
+
+function renderNotch() {
+  const p = S.config.pc, n = $("#npre");
+  if (!n) return;
+  const d = new Date();
+  n.dataset.rest = p.notch_reposo;
+  n.classList.toggle("off", p.notch === "apagado");
+  n.classList.toggle("nostats", !p.notch_stats);
+  n.classList.toggle("nodate", !p.notch_fecha || !(p.notch_layout || DEFAULT_LAYOUT).izq.concat((p.notch_layout || DEFAULT_LAYOUT).der).includes("fecha"));
+  n.dataset.pos = "centro";
+  const L = p.notch_layout || DEFAULT_LAYOUT, top = L.izq.concat(L.der);
+  n.querySelector(".ndot").hidden = !top.includes("sapo");
+  n.querySelector(".nfrog").hidden = !top.includes("sapo");
+  $("#nclock").hidden = !top.includes("reloj");
+  n.querySelector(".nbat").hidden = true;
+  const usage = ((S.ia || {}).usage || []).map(u => u.five_hour).filter(v => typeof v === "number");
+  const sample = { cpu: ["CPU", "12%"], gpu: ["GPU", "8%"], ram: ["RAM", "46%"], bateria: ["BAT", "87%"], disco: ["DISCO", "63%"], ia: ["IA", usage.length ? Math.round(Math.max(...usage)) + "%" : "--"], animo: ["ÁNIMO", "80%"], energia: ["ENERGÍA", "64%"], hambre: ["HAMBRE", "20%"], cerebro: ["CEREBRO", "conectado"], encendida: ["ENCENDIDA", "3h 12m"], semana: ["SEMANA", "51"], sonido: ["CROACS", "sí"], temporizador: ["TIMER", ""] };
+  const st = $("#nstats");
+  st.replaceChildren();
+  L.der.filter(id => sample[id] && (p.notch_stats || !["cpu", "gpu", "ram", "bateria", "disco"].includes(id))).forEach(id => { const em = document.createElement("em"); em.textContent = sample[id][0]; st.append(em, " " + sample[id][1] + " "); });
+  const shape = $("#nshape");
+  shape.style.outline = p.notch_borde ? "1px solid " + (ACCENT[p.notch_color] || ACCENT.rojo) : "";
+  shape.style.borderRadius = p.notch_redondez === "cuadrado" ? "0 0 5px 5px" : p.notch_redondez === "redondo" ? "0 0 22px 22px" : "";
+  n.dataset.fill = p.notch_fondo || "negro";
+  n.dataset.mini = p.notch_mini || "hora";
+  n.classList.toggle("notimer", !p.notch_timer);
+  n.classList.toggle("nosnd", !p.notch_sonido);
+  n.style.setProperty("--acc", ACCENT[p.notch_color] || ACCENT.rojo);
+  n.style.setProperty("--spring", p.notch_anim === "suave" ? "cubic-bezier(0.4, 0, 0.2, 1)" : p.notch_anim === "rapida" ? "cubic-bezier(0.2, 1.2, 0.4, 1)" : "cubic-bezier(0.3, 1.5, 0.5, 1)");
+  n.style.setProperty("--dur", p.notch_anim === "rapida" ? "0.28s" : p.notch_anim === "suave" ? "0.55s" : "0.45s");
+  $("#nclock").textContent = clockText(d, p);
+  $("#ndate").textContent = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
+  $("#rest-hint").textContent = REST[p.notch_reposo] || "";
+  $$("#tab-notch .row").forEach(r => r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")));
+}
+
+setInterval(() => { if (S.config && !$("#tab-notch").hidden) renderNotch(); }, 1000);
+
+function renderListen() {
+  const v = S.config.voice;
+  const mode = v.listen;
+  $$("#listen button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
+  $("#listen-hint").textContent = LISTEN[mode] || "";
+  $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
+  $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
+  const off = mode === "apagado";
+  $$("#tab-oido .group:first-of-type .row").slice(1).forEach(r => r.classList.toggle("dim", off));
+  if (!off) $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
+  $$("#tab-oido .group").slice(1).forEach(g => g.classList.toggle("dim", off));
+  const [a, b] = (v.quiet_hours || "").split("-");
+  const on = !!v.quiet_hours;
+  $("#q-on").checked = on;
+  if (on) {
+    if (document.activeElement !== $("#q-from")) $("#q-from").value = a;
+    if (document.activeElement !== $("#q-to")) $("#q-to").value = b;
+  }
+  if (!$("#q-from").value) $("#q-from").value = "23:00";
+  if (!$("#q-to").value) $("#q-to").value = "07:00";
+  $("#quiet-hint").textContent = on ? `El micrófono descansa de ${a} a ${b}.` : "Apagado: escucha a cualquier hora.";
+}
+
+function renderStage() {
+  const c = S.config.pc;
+  const skin = S.accessories.find(s => s.id === c.accessory) || S.accessories[0];
+  const frog = $("#stage-frog");
+  frog.style.setProperty("--s", SCALE[c.size] || SCALE[0]);
+  $("#stage-size").textContent = SIZES[c.size] || SIZES[0];
+  if (!skin) return;
+  $("#stage-name").textContent = skin.name;
+  if (frog.dataset.skin !== skin.id) {
+    frog.dataset.skin = skin.id;
+    if (skin.svg) {
+      $("#preview").src = svgUrl(skin.svg);
+      const sym = $("#frog");
+      sym.setAttribute("viewBox", (skin.svg.match(/viewBox="([^"]+)"/) || [])[1] || "-135 -158 270 262");
+      sym.innerHTML = skin.svg.slice(skin.svg.indexOf(">") + 1, skin.svg.lastIndexOf("</svg>")).replace(/id="(\w)"/g, 'id="sk$1"').replace(/url\(#(\w)\)/g, "url(#sk$1)");
+    }
+    frog.classList.remove("pop");
+    void frog.offsetWidth;
+    frog.classList.add("pop");
+  }
 }
 
 function renderPhone() {
@@ -154,20 +265,20 @@ function showCode(r) {
     if (++n % 2 && left > 0) return;
     const st = await pywebview.api.phone_state();
     S.phone = st;
-    if (st.devices.length > before && !st.pending) { hideCode("¡Celular vinculado!", "ok"); renderPhone(); }
+    if (st.devices.length > before && !st.pending) { hideCode("Celular vinculado.", "ok"); renderPhone(); }
     else if (!st.pending) hideCode(left <= 0 ? "El código venció. Genera otro." : "El código ya no sirve. Genera otro.", "bad");
   }, 1000);
 }
 
 function renderPin(pin) {
-  $("#pin-text").textContent = pin ? `Está sentado en su nenúfar (${Math.round(pin.x)}, ${Math.round(pin.y)}).` : "Anda libre por el escritorio.";
+  $("#pin-text").textContent = pin ? `Sentado en su nenúfar (${Math.round(pin.x)}, ${Math.round(pin.y)}).` : "Anda libre por el escritorio.";
   $("#unpin").disabled = !pin;
 }
 
 function renderKey() {
   const pill = $("#key-pill");
   pill.classList.toggle("ok", S.has_key || S.env_key);
-  pill.textContent = S.has_key ? "Key guardada" : S.env_key ? "Usando GEMINI_API_KEY" : "Sin key";
+  $("span", pill).textContent = S.has_key ? "Key guardada" : S.env_key ? "GEMINI_API_KEY" : "Sin key";
   $("#key-del").disabled = !S.has_key;
   $("#key-test").disabled = !S.has_key && !S.env_key;
 }
@@ -199,12 +310,58 @@ function renderStartup() {
     : (st.found ? "La ruta del comando no existe." : "No encontré Sapo.exe. Escribe el comando abajo para habilitarlo.");
 }
 
-function bind() {
-  $$("nav button").forEach(b => (b.onclick = () => {
-    $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
-    $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
-    $("main").scrollTop = 0;
+function showTab(b) {
+  $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
+  $(".nav-mark").style.setProperty("--y", b.offsetTop + "px");
+  $("#bar-tab").textContent = b.lastChild.textContent;
+  $("main").scrollTop = 0;
+}
+
+async function saveQuiet() {
+  const a = $("#q-from").value.trim();
+  const b = $("#q-to").value.trim();
+  if (!$("#q-on").checked) { await put("voice.quiet_hours", ""); renderListen(); return; }
+  if (!CLOCK.test(a) || !CLOCK.test(b)) { toast("La hora va como 23:00"); return; }
+  await put("voice.quiet_hours", a + "-" + b);
+  renderListen();
+}
+
+function bindWindow() {
+  const bar = $("#bar");
+  let down = null;
+  bar.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    down = { x: e.screenX, y: e.screenY };
+  });
+  bar.addEventListener("pointermove", e => {
+    if (!down) return;
+    if (Math.abs(e.screenX - down.x) + Math.abs(e.screenY - down.y) < 4) return;
+    down = null;
+    pywebview.api.win_drag("caption");
+  });
+  window.addEventListener("pointerup", () => (down = null));
+  bar.addEventListener("dblclick", e => { if (!e.target.closest("button")) winAct("max"); });
+  $$("[data-win]").forEach(b => (b.onclick = () => winAct(b.dataset.win)));
+  $$(".grip").forEach(g => g.addEventListener("pointerdown", e => {
+    if (e.button === 0) pywebview.api.win_drag(g.dataset.edge);
   }));
+  window.addEventListener("resize", () => {
+    clearTimeout(bindWindow._t);
+    bindWindow._t = setTimeout(async () => {
+      const st = await pywebview.api.win_state();
+      document.body.classList.toggle("max", !!st.maximized);
+    }, 120);
+  });
+}
+
+async function winAct(action) {
+  const r = await pywebview.api.win(action);
+  if (r && r.ok) document.body.classList.toggle("max", !!r.maximized);
+}
+
+function bind() {
+  $$("nav button").forEach(b => (b.onclick = () => showTab(b)));
 
   $$(".seg[data-bind]").forEach(seg => $$("button", seg).forEach(b => (b.onclick = async () => {
     const path = seg.dataset.bind;
@@ -218,7 +375,14 @@ function bind() {
     }
   })));
 
-  $$("input[type=checkbox][data-bind]").forEach(i => (i.onchange = () => put(i.dataset.bind, i.checked)));
+  $$("#listen button").forEach(b => (b.onclick = async () => {
+    const r = await pywebview.api.set_listen(b.dataset.v);
+    if (r.ok) { S.config.voice.listen = r.value; S.config.brain.ambient = r.ambient; saved(); }
+    else toast("No se guardó: " + r.error);
+    renderListen();
+  }));
+
+  $$("input[type=checkbox][data-bind]").forEach(i => (i.onchange = async () => { await put(i.dataset.bind, i.checked); render(); }));
   $$("input[type=range][data-bind]").forEach(i => {
     i.oninput = () => paintRange(i);
     i.onchange = () => put(i.dataset.bind, i.dataset.type === "int" ? parseInt(i.value, 10) : Number(i.value));
@@ -228,6 +392,10 @@ function bind() {
     const v = s.dataset.type === "monitor" && s.value !== "auto" ? Number(s.value) : s.value;
     put(s.dataset.bind, v);
   }));
+
+  $("#q-on").onchange = saveQuiet;
+  $("#q-from").onchange = saveQuiet;
+  $("#q-to").onchange = saveQuiet;
 
   $("#unpin").onclick = async () => {
     const r = await pywebview.api.unpin();
@@ -262,7 +430,13 @@ function bind() {
   $("#chip-add").onclick = addChip;
   $("#chip-in").onkeydown = e => { if (e.key === "Enter") addChip(); };
 
-  $("#dev-refresh").onclick = async () => { S.devices = await pywebview.api.devices(); render(); saved(); };
+  $$("[data-refresh]").forEach(b => (b.onclick = async () => {
+    b.classList.remove("spin");
+    void b.offsetWidth;
+    b.classList.add("spin");
+    S.devices = await pywebview.api.devices();
+    render();
+  }));
 
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
   $("#pair-new").onclick = async () => {
@@ -278,9 +452,18 @@ function bind() {
 
   $("#auto").onchange = () => applyStartup($("#auto").checked);
   $("#auto-cmd").onchange = () => applyStartup($("#auto").checked);
+  $("#auto-cmd").oninput = () => {
+    clearTimeout(applyStartup._t);
+    applyStartup._t = setTimeout(async () => {
+      const cmd = $("#auto-cmd").value;
+      if (await pywebview.api.check_command(cmd)) return applyStartup($("#auto").checked);
+      $("#auto-hint").textContent = cmd.trim() ? "La ruta del comando no existe." : "Escribe el comando para arrancar el sapo.";
+    }, 700);
+  };
 
   $$("[data-url]").forEach(a => (a.onclick = e => { e.preventDefault(); pywebview.api.open_url(a.dataset.url); }));
   $("#open-home").onclick = () => pywebview.api.open_folder();
+  bindWindow();
 }
 
 async function saveKey() {
@@ -310,35 +493,308 @@ async function applyStartup(enabled) {
 }
 
 function gallery() {
-  $("#skins").replaceChildren(...S.skins.map(s => {
+  $("#accs").replaceChildren(...S.accessories.map(s => {
     const b = document.createElement("button");
     b.className = "skin";
     b.dataset.id = s.id;
     b.setAttribute("role", "radio");
-    b.style.setProperty("--tint", `color-mix(in srgb, ${s.body} 32%, white)`);
+    b.setAttribute("aria-label", s.name);
     const img = document.createElement("img");
     img.alt = "";
     if (s.svg) img.src = svgUrl(s.svg);
     const name = document.createElement("span");
     name.textContent = s.name;
     b.append(img, name);
-    b.onclick = async () => { if (await put("pc.skin", s.id)) render(); };
+    b.onclick = async () => { if (await put("pc.accessory", s.id)) render(); };
     return b;
   }));
-  $("#skins").setAttribute("role", "radiogroup");
-  const own = S.skins.find(s => s.id === "clasico") || S.skins[0];
+  const own = S.accessories.find(s => s.id === "none") || S.accessories[0];
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
+}
+
+const ZONE_NAMES = ["izq", "der", "abajo"];
+const WIDGET_MAX = 12;
+const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["ia", "cpu", "gpu", "ram", "bateria"], abajo: ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"] };
+let picked = null;
+let dragId = null;
+
+function cloneLayout(l) {
+  return { izq: [...l.izq], der: [...l.der], abajo: [...l.abajo] };
+}
+
+function widgetName(id) {
+  const w = (S.notch_widgets || []).find(x => x.id === id);
+  return w ? w.name : id;
+}
+
+function layoutWith(id, zone, index) {
+  const next = cloneLayout(S.config.pc.notch_layout);
+  for (const z of ZONE_NAMES) next[z] = next[z].filter(v => v !== id);
+  if (zone) {
+    if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " widgets por zona."); return null; }
+    next[zone].splice(Math.max(0, Math.min(index ?? next[zone].length, next[zone].length)), 0, id);
+  }
+  return next;
+}
+
+async function saveLayout(next) {
+  if (!next) return;
+  const prev = S.config.pc.notch_layout;
+  S.config.pc.notch_layout = next;
+  picked = null;
+  renderLayout();
+  const ok = await put("pc.notch_layout", next);
+  if (!ok) { S.config.pc.notch_layout = prev; renderLayout(); }
+}
+
+function wchip(id, opts = {}) {
+  const el = document.createElement("div");
+  el.className = "wchip";
+  el.dataset.id = id;
+  el.setAttribute("role", "listitem");
+  el.tabIndex = 0;
+  el.draggable = true;
+  el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || "";
+  el.textContent = widgetName(id);
+  el.setAttribute("aria-pressed", String(picked === id));
+  if (opts.used) el.classList.add("used");
+  el.ondragstart = e => {
+    dragId = id;
+    picked = null;
+    e.dataTransfer.setData("text/plain", id);
+    e.dataTransfer.effectAllowed = "move";
+    requestAnimationFrame(() => el.classList.add("drag"));
+  };
+  el.ondragend = () => { dragId = null; el.classList.remove("drag"); clearMarks(); };
+  el.onclick = e => {
+    e.stopPropagation();
+    if (picked && picked !== id && el.parentElement.parentElement.dataset.zone) {
+      const zone = el.parentElement.parentElement.dataset.zone;
+      const idx = [...el.parentElement.children].indexOf(el);
+      saveLayout(layoutWith(picked, zone, idx));
+      return;
+    }
+    picked = picked === id ? null : id;
+    renderLayout();
+    const again = $(`#notch-editor .wchip[data-id="${id}"]`);
+    if (again) again.focus();
+  };
+  el.onkeydown = e => chipKey(e, el, id);
+  return el;
+}
+
+function locate(id) {
+  const l = S.config.pc.notch_layout;
+  for (const z of ZONE_NAMES) { const i = l[z].indexOf(id); if (i >= 0) return [z, i]; }
+  return [null, -1];
+}
+
+function chipKey(e, el, id) {
+  const [zone, idx] = locate(id);
+  const moveTo = (z, i) => { saveLayout(layoutWith(id, z, i)).then(() => { const n = $(`#notch-editor .wchip[data-id="${id}"]`); if (n) n.focus(); }); };
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.onclick(e); return; }
+  if (!zone) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const to = idx + (e.key === "ArrowLeft" ? -1 : 1);
+    if (to >= 0 && to < S.config.pc.notch_layout[zone].length) moveTo(zone, to);
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const order = e.key === "ArrowDown" ? { izq: "abajo", der: "abajo", abajo: "abajo" } : { abajo: "izq", izq: "izq", der: "der" };
+    if (order[zone] !== zone) moveTo(order[zone], undefined);
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    saveLayout(layoutWith(id, null));
+  }
+}
+
+function clearMarks() {
+  $$("#notch-editor .over, #notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("over", "before", "tail-mark"));
+}
+
+function dropIndex(box, x, y) {
+  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  for (let i = 0; i < kids.length; i++) {
+    const r = kids[i].getBoundingClientRect();
+    if (y < r.top) return i;
+    if (y <= r.bottom && x < r.left + r.width / 2) return i;
+  }
+  return kids.length;
+}
+
+function markDrop(box, idx) {
+  $$("#notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("before", "tail-mark"));
+  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  if (idx < kids.length) kids[idx].classList.add("before");
+  else box.classList.add("tail-mark");
+}
+
+function renderLayout() {
+  const l = S.config.pc.notch_layout;
+  const used = new Set(ZONE_NAMES.flatMap(z => l[z]));
+  ZONE_NAMES.forEach(z => {
+    const box = $(`#nmock .zone[data-zone="${z}"] .zitems`);
+    const kids = l[z].map(id => wchip(id));
+    if (!kids.length) { const e = document.createElement("span"); e.className = "zempty"; e.textContent = "VACÍA"; kids.push(e); }
+    box.replaceChildren(...kids);
+    box.parentElement.classList.toggle("armed", !!picked);
+  });
+  const pal = $("#npalette");
+  const catalog = S.notch_widgets || [];
+  const extra = [...used].filter(id => !catalog.some(w => w.id === id));
+  pal.replaceChildren(...[...catalog.map(w => w.id), ...extra].map(id => wchip(id, { used: used.has(id) })));
+  $("#npalette-empty").hidden = catalog.length > 0;
+  pal.classList.toggle("armed", !!picked && used.has(picked));
+}
+
+function initLayout() {
+  $$("#notch-editor .zone").forEach(zone => {
+    const box = $(".zitems", zone);
+    const z = zone.dataset.zone;
+    zone.ondragover = e => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; zone.classList.add("over"); markDrop(box, dropIndex(box, e.clientX, e.clientY)); };
+    zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) clearMarks(); };
+    zone.ondrop = e => {
+      e.preventDefault();
+      const id = dragId || e.dataTransfer.getData("text/plain");
+      const idx = dropIndex(box, e.clientX, e.clientY);
+      clearMarks();
+      if (id) saveLayout(layoutWith(id, z, idx));
+    };
+    zone.onclick = () => { if (picked) saveLayout(layoutWith(picked, z, undefined)); };
+    zone.onkeydown = e => { if (e.target === zone && (e.key === "Enter" || e.key === " ") && picked) { e.preventDefault(); saveLayout(layoutWith(picked, z, undefined)); } };
+  });
+  const pal = $("#npalette");
+  pal.ondragover = e => { if (!dragId) return; e.preventDefault(); pal.classList.add("over"); };
+  pal.ondragleave = () => pal.classList.remove("over");
+  pal.ondrop = e => { e.preventDefault(); pal.classList.remove("over"); const id = dragId || e.dataTransfer.getData("text/plain"); if (id) saveLayout(layoutWith(id, null)); };
+  pal.onclick = () => { if (picked && locate(picked)[0]) saveLayout(layoutWith(picked, null)); };
+  $("#nlayout-reset").onclick = () => saveLayout(cloneLayout(DEFAULT_LAYOUT));
+  $("#npos-center").onclick = async () => { if (await put("pc.notch_pos", "auto")) renderPos(); };
+}
+
+function renderPos() {
+  const p = S.config.pc.notch_pos;
+  $("#npos-hint").textContent = p === "auto" ? "Automática: centrada arriba." : "Personalizada: " + Math.round(p.x * 100) + "% horizontal, " + Math.round(p.y * 100) + "% vertical.";
+  $("#npos-center").disabled = p === "auto";
+}
+
+const IA_NAMES = { claude: "Claude", codex: "Codex" };
+
+function iaBar(label, v) {
+  const d = document.createElement("div");
+  d.className = "ia-bar";
+  const b = document.createElement("b");
+  b.textContent = v == null ? "--" : Math.round(v) + "%";
+  d.append(label + " ", b);
+  const i = document.createElement("i");
+  const e = document.createElement("em");
+  e.style.width = (v == null ? 0 : Math.max(0, Math.min(100, v))) + "%";
+  i.append(e);
+  d.append(i);
+  return d;
+}
+
+function resetText(iso) {
+  const t = Date.parse(iso || "");
+  if (!t) return "";
+  const m = Math.max(0, Math.round((t - Date.now()) / 60000));
+  return " · reinicia en " + (m >= 1440 ? Math.floor(m / 1440) + " d" : m >= 60 ? Math.floor(m / 60) + " h" : m + " min");
+}
+
+function renderIa() {
+  const ia = S.ia || { remote: [], usage: [] };
+  const rows = [];
+  const claimed = new Set();
+  ia.usage.forEach(u => {
+    const r = ia.remote.find(x => x.name === u.name && x.provider === u.provider);
+    if (r) claimed.add(r.id);
+    rows.push({ name: u.name, provider: u.provider, usage: u, remote: r });
+  });
+  ia.remote.filter(r => !claimed.has(r.id)).forEach(r => rows.push({ name: r.name, provider: r.provider, usage: null, remote: r }));
+  const items = rows.map(r => {
+    const el = document.createElement("div");
+    el.className = "ia-item";
+    const head = document.createElement("div");
+    const h = document.createElement("h3");
+    h.textContent = r.name;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = (IA_NAMES[r.provider] || r.provider) + (r.remote ? " · otra compu" : " · esta PC") + (r.usage ? resetText(r.usage.resets_at) : " · sin datos");
+    head.append(h, meta);
+    el.append(head);
+    if (r.remote) {
+      const x = document.createElement("button");
+      x.className = "btn danger";
+      x.textContent = "Quitar";
+      x.onclick = async () => {
+        const res = await pywebview.api.ia_remove(r.remote.id);
+        if (res.ok) { S.ia = res.ia; renderIa(); } else toast(res.error);
+      };
+      el.append(x);
+    }
+    const bars = document.createElement("div");
+    bars.className = "ia-bars";
+    bars.append(iaBar("5 h", r.usage ? r.usage.five_hour : null), iaBar("7 d", r.usage ? r.usage.seven_day : null));
+    el.append(bars);
+    return el;
+  });
+  $("#ia-list").replaceChildren(...items);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  const t = document.createElement("textarea");
+  t.value = text;
+  t.style.position = "fixed";
+  t.style.opacity = "0";
+  document.body.append(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  t.remove();
+  return ok;
+}
+
+function initIa() {
+  ["claude", "codex"].forEach(p => {
+    $("#ia-cmd-" + p).onclick = async () => {
+      const r = await pywebview.api.ia_command(p);
+      if (r.ok && await copyText(r.command)) toast("Comando copiado. Pégalo en PowerShell de la otra compu.");
+      else toast(r.ok ? "No pude copiar al portapapeles." : r.error);
+    };
+  });
+  const add = async () => {
+    const inp = $("#ia-code");
+    const code = inp.value.trim();
+    if (!code) return;
+    const r = await pywebview.api.ia_add(code);
+    inp.value = "";
+    const res = $("#ia-result");
+    res.className = "result " + (r.ok ? "ok" : "bad");
+    res.textContent = r.ok ? "Cuenta agregada." : r.error;
+    if (r.ok) { S.ia = r.ia; renderIa(); }
+  };
+  $("#ia-add").onclick = add;
+  $("#ia-code").onkeydown = e => { if (e.key === "Enter") add(); };
+  setInterval(async () => {
+    if ($("#tab-cerebro").hidden) return;
+    const r = await pywebview.api.ia_state();
+    if (r.ok) { S.ia = r.ia; renderIa(); }
+  }, 30000);
 }
 
 async function start() {
   S = await pywebview.api.state();
+  document.body.classList.toggle("max", !!S.maximized);
   $("#version").textContent = "v" + S.about.version;
   $("#home").textContent = S.about.home;
   gallery();
   bind();
+  initLayout();
+  initIa();
   render();
-  const first = START_TAB && $(`nav button[data-tab="${START_TAB}"]`);
-  if (first) first.click();
+  const first = (START_TAB && $(`nav button[data-tab="${START_TAB}"]`)) || $("nav button");
+  showTab(first);
   setInterval(async () => {
     const pin = await pywebview.api.pin();
     if (JSON.stringify(pin) !== JSON.stringify(S.config.pc.pin)) { S.config.pc.pin = pin; renderPin(pin); }

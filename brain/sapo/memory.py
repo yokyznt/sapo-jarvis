@@ -8,6 +8,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, ts REAL NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts REAL NOT NULL, name TEXT NOT NULL, boredom REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, ts REAL NOT NULL, text TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS heard (id INTEGER PRIMARY KEY, ts REAL NOT NULL, text TEXT NOT NULL);
 """
 
 
@@ -100,6 +101,27 @@ class Memory:
 
     def search(self, query: str, k: int = 5) -> list[str]:
         return self.retriever.search(query, k)
+
+    def add_heard(self, text: str) -> int:
+        cur = self.db.execute("INSERT INTO heard (ts, text) VALUES (?, ?)", (time.time(), text))
+        self.db.commit()
+        return cur.lastrowid or 0
+
+    def heard_count(self) -> int:
+        return self.db.execute("SELECT count(*) FROM heard").fetchone()[0]
+
+    def search_heard(self, query: str, k: int = 4, skip_after: float | None = None) -> list[tuple[float, str]]:
+        words = [w for w in re.findall(r"\w+", query.lower()) if len(w) > 3][:6]
+        if not words:
+            return []
+        where = " OR ".join("lower(text) LIKE ?" for _ in words)
+        params: list = [f"%{w}%" for w in words]
+        extra = ""
+        if skip_after is not None:
+            extra = " AND ts < ?"
+            params.append(skip_after)
+        rows = self.db.execute(f"SELECT ts, text FROM heard WHERE ({where}){extra} ORDER BY id DESC LIMIT ?", params + [k]).fetchall()
+        return [(r[0], r[1]) for r in rows]
 
     def last_chat_age(self) -> float | None:
         row = self.db.execute("SELECT ts FROM messages WHERE role = 'user' ORDER BY id DESC LIMIT 1").fetchone()

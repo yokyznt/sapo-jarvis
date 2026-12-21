@@ -16,8 +16,13 @@ from .llm import LLM
 from .memory import Memory
 from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
-from .recall import crutches, forget, learn, memo, relevant
-from .protocol import MAX_SAY, action, confirm, croak, next_id, quiet, say, say_end, say_part, say_start, thinking
+from .despacho import despachar
+from .intents import control, library_question, music, platform
+from .recall import crutches, forget, learn, memo, relevant, stamp
+from pathlib import Path
+
+from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
+from .protocol import MAX_SAY, action, confirm, croak, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import Result, Toolbox, clip_seconds, parse_yes_no, wants_clip, wants_tools
 
@@ -28,6 +33,7 @@ Capture = Callable[[Foreground], bytes]
 Done = list[tuple[dict[str, Any], Result]]
 INTERACTIONS = {"petted", "thrown"}
 SPONTANEOUS = {"ignored"}
+QUIET_CROAKS = {"petted": "feliz", "thrown": "sorpresa", "woke": "corto", "stole_cursor": "grunon", "moved_window": "doble"}
 URGENT_WIN = {"battery_low", "offline"}
 
 
@@ -41,6 +47,12 @@ class Spoken:
     def text(self) -> str:
         return " ".join(self.parts)
 
+
+SILENT_TOOLS = {"play_music", "media"}
+ACTION_TOOLS = {
+    "play_music", "media", "open_app", "open_url", "web_search", "open_folder", "create_note", "clipboard_write",
+    "window", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "control_pc",
+}
 
 class Brain:
     def __init__(
@@ -64,8 +76,26 @@ class Brain:
         capture: Capture | None = None,
         clock: Callable[[], float] = time.monotonic,
         style: Callable[[], str] | None = None,
+        ambient: Ambient | None = None,
+        ambient_state: Path | None = None,
+        projects: list[str] | None = None,
     ):
         self.llm = llm
+        self.ambient = ambient or Ambient(None, clock=clock)
+        self.ambient_state = ambient_state
+        self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
+        self.hermes_seen = float("-inf")
+        self.hermes_pending: list[str] = []
+        self.projects = projects or []
+        self.hermes_batch: list[tuple[str, bool]] = []
+        self.hermes_texts: list[str] = []
+        self.hermes_first = 0.0
+        self.hermes_last = 0.0
+        self.hermes_gap = 45.0
+        self.hermes_window = 120.0
+        self.hermes_task: asyncio.Task | None = None
+        self.hermes_timer: Callable[[], float] = time.monotonic
+        self.last_heard_chat = float("-inf")
         self.memory = memory
         self.persona = persona
         self.send = send
@@ -108,7 +138,7 @@ class Brain:
     async def handle(self, msg: dict[str, Any]) -> None:
         kind = msg["type"]
         if kind == "hello":
-            await self.send(say(self.persona.canned("hello", self.rng), self.persona.mood_for("hello")))
+            return
         elif kind == "chat":
             await self.on_chat(msg["text"])
         elif kind == "event" and msg["name"] == "file_drop":
@@ -122,6 +152,140 @@ class Brain:
             self.answer(msg["ok"], msg["id"])
         elif kind == "hush":
             self.hush()
+        elif kind == "heard":
+            await self.on_heard(msg["text"])
+        elif kind == "hermes_status":
+            self.hermes_seen = self.clock()
+        elif kind == "hermes_done":
+            self.hermes_seen = self.clock()
+            await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False), msg.get("title", ""))
+
+    def listening_all(self) -> bool:
+        return self.config.brain.ambient and not self.ambient_off
+
+    def set_ambient(self, on: bool) -> None:
+        self.ambient_off = not on
+        if self.ambient_state is None:
+            return
+        try:
+            if on:
+                self.ambient_state.unlink(missing_ok=True)
+            else:
+                self.ambient_state.parent.mkdir(parents=True, exist_ok=True)
+                self.ambient_state.write_text("off", encoding="utf-8")
+        except OSError as e:
+            log.info("no pude guardar el oído: %r", e)
+
+    async def on_heard(self, text: str) -> None:
+        if not self.listening_all():
+            return
+        text = " ".join(text.split())
+        laugh = laughing(text)
+        if len(text) < 6 and not laugh:
+            return
+        self.memory.add_heard(text)
+        self.ambient.note(text)
+        fact = learn(text, datetime.now())
+        if fact and not fact.split(") ", 1)[-1].startswith(("oye", "sapo")):
+            self.memory.add_fact(fact)
+        if self.quiet() or self.lock.locked() or self.pending or self.clock() - self.last_heard_chat < 25:
+            return
+        if laugh and self.ambient.laugh_due():
+            self.ambient.laughed()
+            await self.send(croak("feliz"))
+            if self.config.brain.chatty and self.ambient.roast_due() and self.rng.random() < 0.5:
+                await self.roast(text, laugh=True)
+            return
+        if not laugh and self.config.brain.chatty and self.ambient.roast_due() and len(text.split()) >= 4:
+            await self.roast(text)
+
+    async def roast(self, text: str, laugh: bool = False) -> bool:
+        self.ambient.roast_gap = self.config.brain.roast_minutes * 60 * self.rng.uniform(0.8, 1.4)
+        self.ambient.roasted()
+        context = " | ".join(f"«{t}»" for t in self.ambient.recent(600, 6)[:-1])
+        key = "ambient_laugh" if laugh else "ambient_roast"
+        instruction = self.persona.strings[key].replace("{dijo}", text).replace("{antes}", context or "-")
+        async with self.lock:
+            reply = await self.think(self.build(instruction), lite=True, strict=True)
+        if reply is None or not reply.say or reply.say.strip().lower().strip(".") in ("nada", "-", "pasa"):
+            return False
+        await self.deliver(reply)
+        return True
+
+    def hermes_alive(self) -> bool:
+        return self.clock() - self.hermes_seen < 75
+
+    async def on_hermes_done(self, text: str, seconds: float, focused: bool, title: str = "") -> None:
+        if not self.config.brain.hermes:
+            return
+        if focused and seconds < 25:
+            return
+        self.hermes_texts = (self.hermes_texts + [text])[-5:]
+        name = await self.hermes_project(text, title)
+        now = self.hermes_timer()
+        if not self.hermes_batch:
+            self.hermes_first = now
+        self.hermes_last = now
+        self.hermes_batch.append((name, failed(text)))
+        if self.hermes_task is None or self.hermes_task.done():
+            self.hermes_task = asyncio.create_task(self.hermes_wait())
+
+    async def hermes_wait(self) -> None:
+        while self.hermes_batch:
+            due = min(self.hermes_last + self.hermes_gap, self.hermes_first + self.hermes_window)
+            left = due - self.hermes_timer()
+            if left <= 0:
+                break
+            await asyncio.sleep(min(left, 1.0))
+        await self.hermes_flush()
+
+    async def hermes_flush(self) -> None:
+        batch, self.hermes_batch = self.hermes_batch, []
+        if not batch:
+            return
+        names = join_names([n for n, _ in batch])
+        key = "hermes_done_pending" if any(f for _, f in batch) else "hermes_done"
+        line = self.persona.strings[key].replace("{proyecto}", names)
+        line = " ".join(line.replace(" ,", ",").replace(" .", ".").split())
+        if self.quiet_cause() == "call":
+            self.hermes_pending = (self.hermes_pending + [line])[-3:]
+            return
+        await self.say_hermes(line)
+
+    async def say_hermes(self, line: str) -> None:
+        self.remember(Reply(line, "happy"))
+        await self.send(say(line, "happy", urgent=True))
+
+    async def hermes_project(self, text: str, title: str) -> str:
+        name = project_of(text, title, self.projects)
+        if name:
+            return name
+        try:
+            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": self.persona.strings["hermes_summary"]}, {"role": "user", "content": text[:4000]}], lite=True), 8)
+            return short_name(parse_reply(raw).say.strip('"'), 3)
+        except Exception as e:
+            log.info("no pude sacar el tema de Hermes: %r", e)
+            return ""
+
+    async def hermes_detail(self) -> Reply:
+        if not self.hermes_texts:
+            return Reply(self.persona.strings["hermes_nothing"], "neutral")
+        body = "\n\n---\n\n".join(self.hermes_texts[-3:])
+        short = gist(self.hermes_texts[-1])
+        try:
+            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": self.persona.strings["hermes_detail"]}, {"role": "user", "content": body[:8000]}], lite=True), 12)
+            out = " ".join(parse_reply(raw).say.split()).strip('"')
+            if out:
+                short = out
+        except Exception as e:
+            log.info("no pude resumir a Hermes: %r", e)
+        return Reply(clip(short, MAX_SAY), "happy")
+
+    async def tell_hermes(self, body: str) -> Reply:
+        if not self.hermes_alive():
+            return Reply(self.persona.strings["hermes_offline"], "annoyed")
+        await self.send(hermes_write(body))
+        return Reply(self.persona.strings["hermes_sent"], "happy", "jump")
 
     def hush(self) -> bool:
         task = self.streaming
@@ -145,8 +309,25 @@ class Brain:
             return "fullscreen"
         return None
 
+    def heard_notes(self, query: str) -> list[str]:
+        if not self.listening_all():
+            return []
+        out: list[str] = []
+        recent = self.ambient.recent(3 * 3600, 8)
+        if recent:
+            out.append(self.persona.strings["heard_recent"].replace("{frases}", " | ".join(f"«{t}»" for t in recent)))
+        if query:
+            old = self.memory.search_heard(query, 4, skip_after=time.time() - 3 * 3600)
+            if old:
+                out.append(self.persona.strings["heard_old"].replace("{frases}", " | ".join(f"{stamp(datetime.fromtimestamp(ts))} «{t}»" for ts, t in old)))
+        return out
+
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
+        if cause != "call" and self.hermes_pending:
+            pending, self.hermes_pending = self.hermes_pending, []
+            for line in pending:
+                await self.say_hermes(line)
         if cause == self.quiet_reason:
             return
         if cause is None:
@@ -167,7 +348,7 @@ class Brain:
         self.awaiting = False
 
     def spontaneous_ok(self) -> bool:
-        if self.quiet() or self.awaiting:
+        if not self.config.brain.chatty or self.quiet() or self.awaiting:
             return False
         return self.clock() - self.last_spontaneous >= self.gap
 
@@ -184,7 +365,7 @@ class Brain:
     def build(self, instruction: str | None = None) -> list[dict[str, Any]]:
         personality = self.config.brain.personality
         style = self.style() if personality == "como_yo" and self.style is not None else ""
-        system = self.persona.system_prompt(self.memory.facts(20), datetime.now(), personality, self.activity(), style)
+        system = self.persona.system_prompt(self.memory.facts(20) + self.heard_notes(instruction or ""), datetime.now(), personality, self.activity(), style, self.config.brain.accent)
         messages = [{"role": "system", "content": system}]
         for role, text in self.memory.recent_messages(self.history):
             if role == "user":
@@ -209,7 +390,11 @@ class Brain:
                 break
             facts.append(fact)
             used += len(fact)
-        system = self.persona.chat_prompt(facts, datetime.now(), personality, self.activity(), style, self.avoid())
+        names = self.spotify_names()
+        if names:
+            facts.append(f"En su Spotify tiene (dilo completo si te pregunta): {names[:2500]}")
+        facts.extend(self.heard_notes(instruction))
+        system = self.persona.chat_prompt(facts, datetime.now(), personality, self.activity(), style, self.avoid(), self.config.brain.accent)
         past: list[dict[str, Any]] = []
         used = 0
         for role, text in reversed(self.memory.recent_messages(self.chat_history)):
@@ -270,24 +455,63 @@ class Brain:
                 return self.persona.strings["saved"].replace("{dato}", fact)
         return ""
 
+    def fast(self, text: str) -> list[dict[str, Any]] | None:
+        names = getattr(self.tools, "tools", None)
+        if not self.config.brain.router or names is None:
+            return None
+        return despachar(text, names)
+
     def route(self, text: str) -> str:
-        if memo(text) or forget(text):
+        if memo(text) or forget(text) or library_question(text):
             return "chat"
         if self.tools is not None and wants_clip(text):
             return "clip"
         if arithmetic(text) is not None:
             return "calc"
+        if self.tools is not None and self.fast(text) is not None:
+            return "tools"
         if self.tools is not None and wants_tools(text, self.persona.strings["tool_words"]):
             return "tools"
         return "chat"
 
+    def spotify_names(self) -> str:
+        sp = getattr(self.tools, "spotify", None) if self.tools is not None else None
+        try:
+            return sp.names() if sp is not None else ""
+        except Exception:
+            return ""
+
     def neutral(self, text: str) -> list[dict[str, Any]]:
-        return [{"role": "system", "content": self.tools_prompt}, {"role": "user", "content": text}]
+        names = self.spotify_names()
+        system = self.tools_prompt + (f"\nBiblioteca de Spotify del usuario (para play_music usa el nombre tal cual): {names}" if names else "")
+        return [{"role": "system", "content": system}, {"role": "user", "content": text}]
 
     async def act(self, text: str) -> Done:
         assert self.tools is not None
-        msg = await asyncio.wait_for(self.llm.chat_tools(self.neutral(text), self.tools.specs()), self.llm_timeout)
-        calls = [c for c in msg.get("tool_calls") or [] if (c.get("function") or {}).get("name") in self.tools.tools]
+        song = music(text)
+        knob = control(text)
+        fast = None if song is not None or knob is not None else self.fast(text)
+        if fast is not None:
+            calls = fast
+        elif song is not None:
+            calls = [{"function": {"name": "play_music", "arguments": song}}]
+        elif knob is not None:
+            calls = [{"function": {"name": "media", "arguments": {"action": knob}}}]
+        else:
+            msg = await asyncio.wait_for(self.llm.chat_tools(self.neutral(text), self.tools.specs()), self.llm_timeout)
+            calls = [c for c in msg.get("tool_calls") or [] if (c.get("function") or {}).get("name") in self.tools.tools]
+        said = platform(text)
+        for c in calls:
+            fn = c["function"]
+            if fn["name"] == "play_music":
+                args = fn.get("arguments") or {}
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except ValueError:
+                        args = {}
+                args["where"] = said
+                fn["arguments"] = args
         done: Done = []
         for call in calls[: self.max_calls]:
             fn = call["function"]
@@ -313,6 +537,19 @@ class Brain:
             reason = done[0][1].text.removeprefix("error: ").strip()
             return self.canned("tool_failed", motivo=reason or "algo falló")
         return None
+
+    def confirm(self, done: Done) -> Reply | None:
+        if not done or not all(r.ok for _, r in done) or not all(c["function"]["name"] in ACTION_TOOLS for c, _ in done):
+            return None
+        bits = []
+        for _, r in done:
+            t = r.text.removeprefix("ok:").strip().rstrip(".")
+            if t:
+                bits.append(t)
+        if all(c["function"]["name"] in SILENT_TOOLS for c, _ in done):
+            return Reply("", "happy", "dance")
+        start = self.rng.choice(self.persona.strings["done"])
+        return Reply(clip(f"{start} {'; '.join(bits)}." if bits else start), "happy")
 
     def tool_note(self, done: Done) -> str:
         if not done:
@@ -469,9 +706,15 @@ class Brain:
             messages = self.build(self.noted(text) + (f"\n\n[{note}]" if note else ""))
             self.memory.add_message("user", text)
             reply = await (self.think_tools(text, messages) if kind == "tools" else self.think(messages))
-        if reply is None or not reply.say:
+        if reply is None or (not reply.say and reply.action == "none"):
             reply = self.canned("error")
         return reply
+
+    def ticket(self, text: str) -> int | None:
+        if self.route(text) != "tools":
+            return None
+        self.turns = getattr(self, "turns", 0) + 1
+        return self.turns
 
     def streams(self, text: str) -> bool:
         if getattr(self.llm, "stream", None) is None:
@@ -485,7 +728,7 @@ class Brain:
         factual = asks_fact(text) and kind == "chat" and not note
         if kind == "tools":
             done = await self.attempt(text)
-            verdict = self.verdict(done)
+            verdict = self.verdict(done) or self.confirm(done)
             if verdict is not None:
                 return [], False, verdict
             instruction = f"{instruction}\n\n[{self.tool_note(done)}]"
@@ -544,7 +787,12 @@ class Brain:
     async def respond_stream(self, text: str) -> None:
         hushed = False
         reply = None
+        turn = self.ticket(text)
         async with self.lock:
+            if turn is not None and turn != self.turns:
+                log.info("orden reemplazada por una más nueva: %r", text)
+                self.memory.add_message("user", text)
+                return
             await self.send(thinking(True))
             messages, factual, verdict = await self.compose(text)
             self.memory.add_message("user", text)
@@ -589,6 +837,30 @@ class Brain:
             self.answer(bool(answer))
             if answer is not None:
                 return
+        self.last_heard_chat = self.clock()
+        if asks_hermes_detail(text):
+            self.memory.add_message("user", text)
+            await self.deliver(await self.hermes_detail())
+            return
+        body = for_hermes(text)
+        if body is not None:
+            self.memory.add_message("user", text)
+            await self.deliver(await self.tell_hermes(body))
+            return
+        flip = toggle(text)
+        if flip is not None:
+            self.set_ambient(flip)
+            self.memory.add_message("user", text)
+            await self.deliver(Reply(self.persona.strings["ambient_on" if flip else "ambient_off"], "happy" if flip else "sleepy"))
+            return
+        sp = getattr(self.tools, "spotify", None) if self.tools is not None else None
+        if sp is not None and library_question(text) and getattr(sp, "items", None):
+            from .spotify import summary
+
+            reply = Reply(summary(text, sp.items), "happy")
+            self.memory.add_message("user", text)
+            await self.deliver(reply)
+            return
         if self.streams(text):
             await self.respond_stream(text)
         else:
@@ -614,10 +886,13 @@ class Brain:
             self.changed()
             await self.sync_quiet()
             await self.llm.set_game(False)
-            await self.send(say(self.persona.canned(name, self.rng), self.persona.mood_for(name)))
             return
         if name in INTERACTIONS:
             self.interacted()
+        if not self.config.brain.chatty:
+            if name in QUIET_CROAKS:
+                await self.send(croak(QUIET_CROAKS[name]))
+            return
         if self.quiet() or not self.event_limiter.allow(name):
             return
         spontaneous = name in SPONTANEOUS

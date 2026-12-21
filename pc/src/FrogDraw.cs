@@ -14,7 +14,7 @@ public partial class Frog
 
     Transform2D BaseXf()
     {
-        float breath = _state == State.Sleep ? Mathf.Sin(_time * 1.6f) * 0.035f : Grounded ? Mathf.Sin(_time * 2.4f) * 0.012f : 0f;
+        float breath = _state == State.Sleep ? Mathf.Sin(_time * 1.6f) * 0.035f : Grounded ? Mathf.Sin(_time * 1.9f) * 0.016f : 0f;
         float s = _stretch.V + breath;
         var scale = new Vector2(1f - s * 0.6f, 1f + s);
         float b = _jelly.Bottom;
@@ -24,20 +24,24 @@ public partial class Frog
 
     void Animate(float dt)
     {
-        float st = 0f;
+        UpdateAnim(dt);
+        bool posed = _state is State.Idle or State.Sleep;
+        float st = posed ? _pose.Stretch : 0f;
         if (_state == State.Air) st = Mathf.Clamp(Mathf.Abs(_vel.Y) / 3200f, 0f, 0.16f);
         else if (_state == State.Held) st = Mathf.Clamp(_cursorVel.Length() / 5000f, 0f, 0.12f);
         else if (_state == State.Crouch) st = -0.16f;
         else if (_state == State.Dance) st = -0.08f + 0.16f * DanceBounce;
         _stretch.To(st, 170f, 11f, dt);
 
-        float tl = Mathf.Sin(_time * 0.7f) * 0.02f;
+        float tl = Mathf.Sin(_time * 0.7f) * 0.02f + (posed ? _pose.Tilt : 0f);
         if (_state == State.Air) tl = Mathf.Clamp(_vel.X * 0.00018f, -0.35f, 0.35f);
         else if (_state == State.Held) tl = Mathf.Clamp(_cursorVel.X * 0.00015f, -0.4f, 0.4f);
         else if (_state == State.Dance) tl = Mathf.Sin(_danceT * Mathf.Pi * 0.7f) * 0.16f;
         _tilt.To(tl, 100f, 10f, dt);
 
-        _hop.To(_state == State.Dance ? DanceBounce * R * 0.28f : 0f, 400f, 30f, dt);
+        float hop = _state == State.Dance ? DanceBounce * R * 0.28f : posed ? _pose.Hop : 0f;
+        if (Talking && Grounded) hop += _mouthOpen.V * R * 0.05f;
+        _hop.To(hop, 400f, 30f, dt);
 
         _gazeTimer -= dt;
         var toCursor = Toward(_cursor);
@@ -45,6 +49,7 @@ public partial class Frog
         else if (_state == State.Air) _gazeTarget = new Vector2(Mathf.Sign(_vel.X) * 0.6f, _vel.Y > 0 ? 0.6f : -0.5f);
         else if (_attentT > 0f) _gazeTarget = Vector2.Zero;
         else if (ReactGaze(dt)) { }
+        else if (AnimGaze(out var ag)) _gazeTarget = ag;
         else if (_lookAroundTimer > 0f)
         {
             _lookAroundTimer -= dt;
@@ -70,7 +75,7 @@ public partial class Frog
         }
         _blinkHold -= dt;
         _attentT = Mathf.Max(0f, _attentT - dt);
-        _eyeOpen.To(_blinkHold > 0f ? 0f : _attentT > 0f ? 1.1f : 1f, 1100f, 55f, dt);
+        _eyeOpen.To(_blinkHold > 0f ? 0f : _attentT > 0f ? 1.1f : Mathf.Min(1f, _pose.Open), 1100f, 55f, dt);
 
         float mo = 0f, mr = 0f;
         if (_tonguePhase >= 0) { mo = 1f; mr = 1f; }
@@ -82,9 +87,10 @@ public partial class Frog
             if (_vel.Y > 700f) { mo = 0.7f; mr = 1f; }
             else if (_vel.Y < -300f) mo = 0.45f;
         }
+        if (_pose.Mouth is { } pm && _tonguePhase < 0 && posed) { mo = pm; mr = _pose.Round ?? 0f; }
         ReactMouth(ref mo, ref mr);
         float talk = TalkMouth(dt);
-        if (_speaking && _tonguePhase < 0) { mo = talk; mr = 0f; }
+        if (Talking && _tonguePhase < 0) { mo = _speaking ? talk : ForcedTalk(); mr = 0f; }
         _mouthOpen.To(mo, 320f, 24f, dt);
         _mouthRound.To(mr, 320f, 24f, dt);
 
@@ -120,21 +126,21 @@ public partial class Frog
     {
         var (l, _) = EyeOnSphere(-1);
         var (r, _) = EyeOnSphere(1);
-        return (l, r, R * 0.24f);
+        return (l, r, R * 0.3f);
     }
 
     void UpdateRegion()
     {
-        if (_state is State.Held or State.Air)
-        {
-            if (_region.Length == 0) return;
-            _region = System.Array.Empty<Vector2>();
-            DisplayServer.WindowSetMousePassthrough(_region);
-            return;
-        }
         var xf = BaseXf();
         var pts = new List<Vector2>();
-        foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1)) pts.Add(xf * (p * 1.14f));
+        var sweep = _vel * 0.04f;
+        bool moving = sweep.LengthSquared() > 1f;
+        foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1))
+        {
+            var q = xf * (p * 1.14f);
+            pts.Add(q);
+            if (moving) { pts.Add(q - sweep); pts.Add(q + sweep); }
+        }
         var sh = new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 6f) - Origin;
         pts.Add(sh + new Vector2(-R * 1.15f, 0));
         pts.Add(sh + new Vector2(R * 1.15f, 0));
@@ -144,7 +150,7 @@ public partial class Frog
         AddCircle(pts, xf * r, er + 7f);
         if (_tonguePhase >= 0) AddCircle(pts, _tip - Origin, R * 0.25f);
         var o = _pos - Origin;
-        if (_listening) { AddCircle(pts, o + new Vector2(R * 1.25f, -R * 0.2f), R * 0.8f); AddCircle(pts, o + new Vector2(-R * 1.25f, -R * 0.2f), R * 0.8f); }
+        if (ShowListen) { AddCircle(pts, o + new Vector2(R * 1.25f, -R * 0.2f), R * 0.8f); AddCircle(pts, o + new Vector2(-R * 1.25f, -R * 0.2f), R * 0.8f); }
         if (_state is State.Sleep or State.Dance || _happy > 0f)
         {
             pts.Add(o + new Vector2(R * 2f, -R * 3.4f));
@@ -163,7 +169,19 @@ public partial class Frog
         AddPadRegion(pts);
         AddMenuRegion(pts);
         AddReactionRegion(pts);
-        if (_skin.Accessory != "none") AddCircle(pts, xf * new Vector2(R * 0.5f, -R * 1.35f), R * 0.75f);
+        AddAnimRegion(pts);
+        if (_acc.Id != "none") AddCircle(pts, xf * new Vector2(R * 0.5f, -R * 1.35f), R * 0.75f);
+        var o0 = Origin;
+        FitWindow();
+        var shift = o0 - Origin;
+        if (_state is State.Held)
+        {
+            if (_region.Length == 0) return;
+            _region = System.Array.Empty<Vector2>();
+            DisplayServer.WindowSetMousePassthrough(_region);
+            return;
+        }
+        for (int i = 0; i < pts.Count; i++) pts[i] += shift;
         var hull = Geometry2D.ConvexHull(pts.ToArray());
         if (SameRegion(hull)) return;
         _region = hull;
@@ -205,11 +223,11 @@ public partial class Frog
         DrawSetTransformMatrix(xf);
         DrawSoftBody(_jelly.Outline(Vector2.Zero, Vector2.One, 3));
         DrawAccessory();
-        DrawCheeks();
         DrawEye(xf, -1);
         DrawEye(xf, 1);
+        DrawTear(xf);
+        DrawWearFront(xf);
         DrawSetTransformMatrix(xf);
-        DrawMouth(xf);
         if (_tonguePhase >= 0)
         {
             var tip = xf.AffineInverse() * (_tip - Origin);
@@ -223,6 +241,8 @@ public partial class Frog
         foreach (var n in _notes) DrawNote(n);
         if (_state == State.Sleep) DrawZ(o);
         if (_happy > 0f) DrawHearts(o);
+        DrawLaptop();
+        DrawThinking();
         DrawListening(o);
         DrawReactions();
         DrawBubble();

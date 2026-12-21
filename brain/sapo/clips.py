@@ -1,5 +1,6 @@
 import asyncio
 import collections
+import json
 import logging
 import math
 import os
@@ -935,14 +936,38 @@ def send_combo(vks: list[int]) -> None:
         _fields_ = [("type", wintypes.DWORD), ("u", UNION)]
 
     def key(vk: int, up: bool) -> INPUT:
-        flags = (2 if up else 0) | (1 if vk in EXTENDED else 0)
-        return INPUT(type=1, u=UNION(ki=KEYBDINPUT(wVk=vk, wScan=0, dwFlags=flags, time=0, dwExtraInfo=0)))
+        flags = 8 | (2 if up else 0) | (1 if vk in EXTENDED else 0)
+        return INPUT(type=1, u=UNION(ki=KEYBDINPUT(wVk=vk, wScan=user32.MapVirtualKeyW(vk, 0), dwFlags=flags, time=0, dwExtraInfo=0)))
 
-    events = [key(vk, False) for vk in vks] + [key(vk, True) for vk in reversed(vks)]
-    array = (INPUT * len(events))(*events)
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
-    user32.SendInput(len(events), array, ctypes.sizeof(INPUT))
+    user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+
+    def send(events: list[INPUT]) -> None:
+        array = (INPUT * len(events))(*events)
+        user32.SendInput(len(events), array, ctypes.sizeof(INPUT))
+
+    send([key(vk, False) for vk in vks])
+    time.sleep(0.08)
+    send([key(vk, True) for vk in reversed(vks)])
+
+
+def medal_hotkey(path: Path | None = None) -> str | None:
+    path = path or Path(os.environ.get("APPDATA", "")) / "Medal" / "store" / "settings.json"
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    stack = [found]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            if str(item.get("action", "")).startswith("clip") and item.get("device") == "keyboard" and isinstance(item.get("inputs"), str):
+                return item["inputs"]
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return None
 
 
 def default_videos() -> Path:
@@ -958,6 +983,7 @@ class Clipper:
         recorder: Any,
         videos: Callable[[], Path] = default_videos,
         keys: Callable[[list[int]], None] = send_combo,
+        medal: Callable[[], str | None] = medal_hotkey,
         now: Callable[[], datetime] = datetime.now,
         retry: float = 5.0,
         obs: Any = None,
@@ -969,6 +995,7 @@ class Clipper:
         self.obs = obs
         self.videos = videos
         self.keys = keys
+        self.medal = medal
         self.now = now
         self.retry = retry
         self.backoff = backoff
@@ -1005,7 +1032,7 @@ class Clipper:
         if not conf.enabled:
             return ClipResult("error", reason="off", via=method)
         if method in ("medal", "gamebar"):
-            combo = parse_hotkey(conf.medal_hotkey) if method == "medal" else GAMEBAR
+            combo = (parse_hotkey(self.medal() or "") or parse_hotkey(conf.medal_hotkey)) if method == "medal" else GAMEBAR
             if not combo:
                 return ClipResult("error", reason="hotkey", via=method)
             try:

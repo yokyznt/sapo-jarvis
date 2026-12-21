@@ -47,11 +47,15 @@ class GeminiTts:
         self.http = client or httpx.Client(timeout=timeout)
         self.fallbacks = tuple(fallbacks)
         self.clock = clock
+        self.style = ""
         self.down_until = 0.0
         self.fails = 0
         self.model_down: dict[str, float] = {}
         self.model_fails: dict[str, int] = {}
         self.used = model
+
+    def cache_voice(self) -> str:
+        return f"{self.voice}|{self.style}" if self.style else self.voice
 
     def chain(self) -> list[str]:
         return list(dict.fromkeys(m for m in (self.model, *self.fallbacks) if m))
@@ -143,6 +147,18 @@ LIVE_READER = (
     "Cada mensaje es independiente: lee únicamente el texto de ese mensaje, aunque parezca un pedazo de frase, "
     "y nunca vuelvas a leer mensajes anteriores."
 )
+READER_ACCENTS = {
+    "mexicano": "en español de México",
+    "argentino": "en español rioplatense de Argentina, con acento porteño (la ll y la y suenan como «sh») y entonación argentina",
+    "espanol": "en español de España, con acento castellano (la z y la c suenan como «th»)",
+    "colombiano": "en español de Colombia, con acento paisa cálido y cantadito",
+    "chileno": "en español de Chile, con acento chileno rápido que aspira la s",
+    "neutro": "en español latino neutro, sin acento regional",
+}
+
+
+def reader(accent: str = "mexicano") -> str:
+    return LIVE_READER.replace(READER_ACCENTS["mexicano"], READER_ACCENTS.get(accent, READER_ACCENTS["mexicano"]), 1)
 
 
 def words(text: str) -> list[str]:
@@ -172,6 +188,7 @@ class LiveTts:
         self.timeout = timeout
         self.connect = connect
         self.clock = clock
+        self.reader = LIVE_READER
         self.down_until = 0.0
         self.fails = 0
 
@@ -196,7 +213,7 @@ class LiveTts:
             ws.send(_json.dumps({"setup": {
                 "model": f"models/{self.model}",
                 "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.voice}}}},
-                "systemInstruction": {"parts": [{"text": LIVE_READER}]},
+                "systemInstruction": {"parts": [{"text": self.reader}]},
                 "outputAudioTranscription": {},
             }}))
             first = _json.loads(ws.recv(timeout=self.timeout))
@@ -249,11 +266,11 @@ class LiveTts:
         raise TtsError(last)
 
 
-def live_setup(model: str, voice: str) -> dict:
+def live_setup(model: str, voice: str, prompt: str = LIVE_READER) -> dict:
     return {"setup": {
         "model": f"models/{model}",
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}},
-        "systemInstruction": {"parts": [{"text": LIVE_READER}]},
+        "systemInstruction": {"parts": [{"text": prompt}]},
         "outputAudioTranscription": {},
     }}
 
@@ -271,6 +288,7 @@ class LiveSession:
         timeout: float = 20.0,
         first: float = 6.0,
         settings: Callable[[], tuple[bool, str, str]] | None = None,
+        reader: Callable[[], str] | None = None,
     ) -> None:
         self.key = key
         self.model = model
@@ -282,10 +300,11 @@ class LiveSession:
         self.timeout = timeout
         self.first = first
         self.settings = settings
+        self.reader = reader
         self.enabled = True
         self.ws = None
         self.pending = False
-        self.shape: tuple[str, str] | None = None
+        self.shape: tuple[str, str, str] | None = None
         self.opened = 0.0
         self.opens = 0
         self.down_until = 0.0
@@ -299,6 +318,9 @@ class LiveSession:
         if self.settings is not None:
             self.enabled, self.model, self.voice = self.settings()
 
+    def prompt(self) -> str:
+        return self.reader() if self.reader is not None else LIVE_READER
+
     def available(self) -> bool:
         return self.enabled and bool(self.key()) and self.clock() >= self.down_until
 
@@ -307,7 +329,7 @@ class LiveSession:
         self.down_until = self.clock() + min(600.0, 20.0 * 2 ** (self.fails - 1))
 
     def stale(self) -> bool:
-        return self.ws is None or self.shape != (self.model, self.voice) or self.clock() - self.opened >= self.max_age
+        return self.ws is None or self.shape != (self.model, self.voice, self.prompt()) or self.clock() - self.opened >= self.max_age
 
     def dial(self, key: str):
         if self.connect is not None:
@@ -323,7 +345,8 @@ class LiveSession:
             raise TtsError("sin key")
         ws = self.dial(key)
         try:
-            ws.send(json.dumps(live_setup(self.model, self.voice)))
+            prompt = self.prompt()
+            ws.send(json.dumps(live_setup(self.model, self.voice, prompt)))
             if "setupComplete" not in json.loads(ws.recv(timeout=self.first)):
                 raise TtsError("live sin setup")
         except BaseException:
@@ -331,7 +354,7 @@ class LiveSession:
             raise
         self.ws = ws
         self.pending = False
-        self.shape = (self.model, self.voice)
+        self.shape = (self.model, self.voice, prompt)
         self.opened = self.clock()
         self.opens += 1
 
@@ -591,19 +614,21 @@ class TtsCache:
             tmp = p.with_suffix(".tmp")
             tmp.write_bytes(buf.getvalue())
             tmp.replace(p)
-            self.trim()
+            self.trim(keep=p)
         except OSError as e:
             log.info("no pude guardar en caché: %r", e)
 
     def size(self) -> int:
         return sum(f.stat().st_size for f in self.root.glob("*.wav"))
 
-    def trim(self) -> None:
-        files = sorted(self.root.glob("*.wav"), key=lambda f: f.stat().st_mtime)
+    def trim(self, keep: Path | None = None) -> None:
+        files = sorted(self.root.glob("*.wav"), key=lambda f: f.stat().st_mtime_ns)
         total = sum(f.stat().st_size for f in files)
         for f in files:
             if total <= self.limit:
                 break
+            if keep is not None and f == keep:
+                continue
             total -= f.stat().st_size
             f.unlink(missing_ok=True)
 
@@ -639,7 +664,7 @@ class Voice:
         if not self.human():
             self.last_engine = "local"
             return self.local.synth(text)
-        hit = self.cache.get("gemini", self.gemini.voice, text) if self.cache else None
+        hit = self.cache.get("gemini", self.gemini.cache_voice(), text) if self.cache else None
         if hit is not None:
             self.last_engine = "gemini-cache"
             return hit
@@ -668,6 +693,6 @@ class Voice:
                     waited += wait
                     continue
             if self.cache:
-                self.cache.put("gemini", self.gemini.voice, text, samples, rate)
+                self.cache.put("gemini", self.gemini.cache_voice(), text, samples, rate)
             self.last_engine = engine
             return samples, rate

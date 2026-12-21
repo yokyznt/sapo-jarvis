@@ -6,7 +6,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 LOCAL_VOICES = ["ef_dora", "em_alex", "em_santa"]
-GEMINI_VOICES = ["Kore", "Leda", "Aoede", "Zephyr", "Callirrhoe", "Autonoe", "Puck", "Charon", "Fenrir", "Orus"]
+GEMINI_VOICES = ["Puck", "Zephyr", "Kore", "Charon", "Leda", "Aoede", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Despina", "Enceladus", "Erinome", "Gacrux", "Iapetus", "Laomedeia", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zubenelgenubi"]
 
 
 def resource_root() -> Path:
@@ -15,22 +15,34 @@ def resource_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def skins() -> list[dict]:
+def accessories() -> list[dict]:
     root = resource_root()
     try:
-        items = json.loads((root / "pc" / "skins.json").read_text("utf-8-sig"))
+        items = json.loads((root / "pc" / "accessories.json").read_text("utf-8-sig"))
     except (OSError, ValueError):
         items = []
     out = []
     for s in items:
         if not isinstance(s, dict) or "id" not in s:
             continue
-        svg = root / "assets" / "skins" / f"{s['id']}.svg"
+        svg = root / "assets" / "accessories" / f"{s['id']}.svg"
         try:
             art = svg.read_text("utf-8")
         except OSError:
             art = ""
-        out.append({"id": s["id"], "name": s.get("name", s["id"]), "body": "#" + s.get("body", "b6dc9b"), "cheek": "#" + s.get("cheek", "f7a3a0"), "svg": art})
+        out.append({"id": s["id"], "name": s.get("name", s["id"]), "svg": art})
+    return out
+
+
+def notch_widgets() -> list[dict]:
+    try:
+        items = json.loads((resource_root() / "pc" / "notch_widgets.json").read_text("utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for w in items if isinstance(items, list) else []:
+        if isinstance(w, dict) and isinstance(w.get("id"), str):
+            out.append({"id": w["id"], "name": str(w.get("name", w["id"])), "desc": str(w.get("desc", ""))})
     return out
 
 

@@ -69,6 +69,9 @@ def write_ico(pngs: list[tuple[int, bytes]], out: Path) -> None:
 
 
 def icons(godot: Path) -> None:
+    if not ICON_SVG.exists():
+        print("icono: uso pc/icon.png y pc/icon.ico tal cual")
+        return
     work = BUILD / "icon"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)

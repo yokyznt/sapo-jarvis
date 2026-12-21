@@ -19,17 +19,27 @@ from ..config import LiveConfig, Settings
 from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
 from . import models
-from .engine import END_SILENCE, RATE, WAKE, PreciseStt, Stt, Tts, Vad, WakeMatcher
-from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels
+from .engine import END_SILENCE, RATE, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
+from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels, reader
 
 log = logging.getLogger("sapo.voice")
 
 MIN_COMMAND = 2
+DANGLING = {"y", "de", "del", "en", "la", "el", "los", "las", "una", "un", "que", "con", "para", "a", "al", "pon", "ponme", "abre", "busca", "por", "o", "mi", "tu", "e"}
+
+
+def unfinished(text: str) -> bool:
+    words = normalize(text).split()
+    return bool(words) and words[-1] in DANGLING
 REPLY_WINDOW = 60.0
 
 
 def chat(text: str) -> dict[str, Any]:
     return {"type": "chat", "text": text, "source": "voice"}
+
+
+def heard(text: str) -> dict[str, Any]:
+    return {"type": "heard", "text": text}
 
 
 def listening(on: bool) -> dict[str, Any]:
@@ -47,13 +57,18 @@ class Listener:
         on_event: Callable[[dict[str, Any]], None] | None = None,
         phrase: Callable[[], str] | None = None,
         precise: Callable[[np.ndarray], str] | None = None,
+        kws: Any = None,
     ) -> None:
         self.vad = vad
         self.stt = stt
         self.wake = wake
         self.phrase = phrase
         self.precise = precise
+        self.kws = kws
         self.heard = ""
+        self.prefix = ""
+        self.early: tuple[int, int, Future] | None = None
+        self.woke: int | None = None
         self.timeout = timeout
         self.clock = clock
         self.on_event = on_event
@@ -74,11 +89,28 @@ class Listener:
     def feed(self, samples: np.ndarray) -> list[dict[str, Any]]:
         with self.lock:
             out = []
+            out.extend(self.spot(samples))
             for segment in self.vad.feed(samples):
                 out.extend(self.segment(segment))
+            out.extend(self.peek())
             self.speculate()
             out.extend(self.tick())
             return out
+
+    def spot(self, samples: np.ndarray) -> list[dict[str, Any]]:
+        if self.kws is None:
+            return []
+        try:
+            hit = self.kws.feed(samples)
+        except Exception as e:
+            log.warning("kws falló, lo desactivo: %r", e)
+            self.kws = None
+            return []
+        if not hit or self.armed or self.prefix:
+            return []
+        log.info("palabra clave oída por kws (%.2f)", getattr(self.kws, "score", 0.0))
+        self.armed_until = self.clock() + self.timeout
+        return self.notify(listening(True))
 
     def flush(self) -> list[dict[str, Any]]:
         with self.lock:
@@ -90,7 +122,12 @@ class Listener:
     def tick(self) -> list[dict[str, Any]]:
         if self.armed_until is not None and self.clock() > self.armed_until and not self.vad.speaking():
             self.armed_until = None
-            return [listening(False)]
+            out = [listening(False)]
+            if self.prefix:
+                command, self.prefix = self.prefix, ""
+                self.heard_line(command)
+                out.append(chat(command))
+            return out
         return []
 
     def reset(self) -> None:
@@ -151,6 +188,36 @@ class Listener:
         self.on_event(msg)
         return []
 
+    def peek(self) -> list[dict[str, Any]]:
+        if self.armed or self.prefix:
+            return []
+        part = getattr(self.vad, "partial", None)
+        found = part() if part is not None else None
+        if found is None:
+            return []
+        start, audio = found
+        if self.woke == start:
+            return []
+        out: list[dict[str, Any]] = []
+        if self.early is not None and self.early[2].done():
+            key, _, job = self.early
+            self.early = None
+            try:
+                text = job.result()
+            except Exception:
+                text = ""
+            if key == start and self.wake.match(text).found:
+                self.woke = start
+                log.info("palabra clave oída a media frase: %r", text)
+                return self.notify(listening(True))
+        size = len(audio)
+        if self.early is None and 0.5 * RATE <= size <= 4 * RATE:
+            last = getattr(self, "peeked", (None, 0))
+            if last[0] != start or size - last[1] >= 0.35 * RATE:
+                self.peeked = (start, size)
+                self.early = (start, size, self.pool.submit(self.decode, audio))
+        return out
+
     def refresh(self) -> None:
         if self.phrase is None:
             return
@@ -179,33 +246,95 @@ class Listener:
             return hit.rest
         return text if armed else quick
 
+    def finish(self, command: str, out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        command = " ".join(f"{self.prefix} {command}".split())
+        self.prefix = ""
+        if unfinished(command):
+            self.prefix = command
+            self.armed_until = self.clock() + 3.5
+            log.info("frase a medias, espero el resto: %r", command)
+            return out + [listening(True)]
+        if len(command) >= MIN_COMMAND:
+            self.heard_line(command)
+            out.append(chat(command))
+        return out
+
     def heard_line(self, command: str) -> None:
         self.heard = command
         print(f"oí: {command}", flush=True)
 
     def segment(self, segment: np.ndarray) -> list[dict[str, Any]]:
         self.refresh()
+        woke, self.woke = self.woke, None
+        if self.early is not None:
+            self.early[2].cancel()
+            self.early = None
+        result = self.handle(segment)
+        if woke is not None and not self.armed and not self.prefix and not any(m.get("type") == "chat" for m in result):
+            result = result + [listening(False)]
+        return result
+
+    def handle(self, segment: np.ndarray) -> list[dict[str, Any]]:
         if self.armed:
-            self.armed_until = None
-            out = self.notify(listening(False))
             text = self.transcribe(segment)
             hit = self.wake.match(text)
+            rest = hit.rest if hit.found else " ".join(text.split())
+            if not self.prefix and len(rest) < MIN_COMMAND:
+                self.armed_until = self.clock() + self.timeout
+                log.info("solo oí la palabra clave o ruido, sigo escuchando: %r", text)
+                return []
+            self.armed_until = None
+            out = self.notify(listening(False))
             command = self.better(segment, hit.rest if hit.found else text, True)
-            if len(command) >= MIN_COMMAND:
-                self.heard_line(command)
-                out.append(chat(command))
-            return out
+            return self.finish(command, out)
         text = self.transcribe(segment)
         hit = self.wake.match(text)
         if not hit.found:
-            return []
+            clean = " ".join(text.split())
+            return [heard(clean)] if len(clean) >= 3 else []
         if len(hit.rest) >= MIN_COMMAND:
             out = self.notify(listening(True))
             command = self.better(segment, hit.rest, False)
-            self.heard_line(command)
-            return out + [listening(False), chat(command)]
+            if unfinished(command):
+                return self.finish(command, out)
+            return self.finish(command, out + [listening(False)])
         self.armed_until = self.clock() + self.timeout
         return [listening(True)]
+
+
+class Barge:
+    def __init__(self, wake: Callable[[], WakeMatcher], transcribe: Callable[[np.ndarray], str], window: float = 2.0, step: float = 0.4, floor: float = 0.004) -> None:
+        self.wake = wake
+        self.transcribe = transcribe
+        self.size = int(RATE * window)
+        self.step = int(RATE * step)
+        self.floor = floor
+        self.buf = np.zeros(0, np.float32)
+        self.fresh = 0
+        self.said: list[str] = []
+
+    def reset(self) -> None:
+        self.buf = np.zeros(0, np.float32)
+        self.fresh = 0
+        self.said = []
+
+    def feed(self, samples: np.ndarray) -> bool:
+        self.buf = np.concatenate([self.buf, samples.astype(np.float32)])[-self.size :]
+        self.fresh += samples.size
+        if self.fresh < self.step or self.buf.size < 2 * self.step:
+            return False
+        self.fresh = 0
+        if float(np.sqrt(np.mean(self.buf[-self.step :] ** 2))) < self.floor:
+            return False
+        wake = self.wake()
+        if self.said and wake.match(" ".join(self.said)).found:
+            return False
+        text = self.transcribe(self.buf)
+        if not text or not wake.match(text).found:
+            return False
+        log.info("me interrumpieron: %r", text)
+        self.reset()
+        return True
 
 
 class Mic:
@@ -213,22 +342,23 @@ class Mic:
         import sounddevice as sd
 
         self.queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=200)
+        self.barge: queue.Queue[np.ndarray] = queue.Queue(maxsize=100)
         self.muted = threading.Event()
         self.stream = sd.InputStream(
             samplerate=RATE, channels=1, dtype="float32", blocksize=int(RATE * block), device=device, callback=self.callback
         )
 
     def callback(self, data, frames, info, status) -> None:
-        if self.muted.is_set():
-            return
+        target = self.barge if self.muted.is_set() else self.queue
         try:
-            self.queue.put_nowait(data[:, 0].copy())
+            target.put_nowait(data[:, 0].copy())
         except queue.Full:
             pass
 
     def drain(self) -> None:
-        while not self.queue.empty():
-            self.queue.get_nowait()
+        for q in (self.queue, self.barge):
+            while not q.empty():
+                q.get_nowait()
 
     def __enter__(self) -> "Mic":
         self.stream.start()
@@ -468,7 +598,11 @@ class Speaker:
             self.offer(ready, None, gen)
 
     def voice_name(self) -> str:
-        name = getattr(getattr(self.voice, "gemini", None), "voice", None)
+        sync = getattr(self.voice, "engine", None)
+        if callable(sync):
+            sync()
+        gemini = getattr(self.voice, "gemini", None)
+        name = gemini.cache_voice() if hasattr(gemini, "cache_voice") else None
         return name or (self.live.voice if self.live is not None else "")
 
     def fetch(self, text: str, blocks: queue.Queue, gen: int) -> None:
@@ -542,6 +676,9 @@ def build_voice(args: argparse.Namespace, conf: LiveConfig) -> Voice:
         gemini.voice = conf.voice.gemini_voice
         live.model = conf.voice.live_model
         live.voice = conf.voice.gemini_voice
+        accent = conf.brain.accent
+        gemini.style = "" if accent == "mexicano" else accent
+        live.reader = reader(accent)
         return conf.voice.engine
     return Voice(local, gemini, TtsCache(), engine, live=live)
 
@@ -554,7 +691,21 @@ def build_live(conf: LiveConfig) -> LiveSession:
         v.gemini_voice,
         timeout=v.live_timeout,
         settings=lambda: (conf.voice.live, conf.voice.live_model, conf.voice.gemini_voice),
+        reader=lambda: reader(conf.brain.accent),
     )
+
+
+def build_kws(conf: LiveConfig) -> Any:
+    v = conf.voice
+    if v.wake_engine != "oww":
+        return None
+    try:
+        from .kws import Kws
+
+        return Kws(v.wake_model, v.wake_threshold)
+    except Exception as e:
+        log.warning("no pude cargar el modelo oww (%r), uso activación por texto", e)
+        return None
 
 
 async def run(args: argparse.Namespace) -> None:
@@ -563,7 +714,7 @@ async def run(args: argparse.Namespace) -> None:
     start = time.perf_counter()
     conf = LiveConfig()
     vad, stt = Vad(silence=args.silencio, quick=end_silence(conf, args.silencio_rapido)), Stt()
-    precise = PreciseStt() if conf.voice.stt == "preciso" else None
+    precise = WhisperStt() if conf.voice.stt == "preciso" else None
 
     def phrase() -> str:
         if args.palabra:
@@ -576,7 +727,12 @@ async def run(args: argparse.Namespace) -> None:
             return ""
         return precise.transcribe(samples)
 
-    listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact)
+    listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact, kws=build_kws(conf))
+
+    def barge_text(samples: np.ndarray) -> str:
+        return exact(samples) or stt.transcribe(samples)
+
+    barge = Barge(lambda: listener.wake, barge_text)
     live = build_live(conf)
     live.start()
     speaker = Speaker(build_voice(args, conf), args.salida, live=live)
@@ -588,36 +744,50 @@ async def run(args: argparse.Namespace) -> None:
                 async with connect(args.url) as ws:
                     await ws.send(encode({"type": "hello", "version": VERSION}))
                     print(f"Conectado a {args.url}", flush=True)
-                    await session(ws, loop, mic, listener, speaker, conf)
+                    await session(ws, loop, mic, listener, speaker, conf, barge)
             except (OSError, ConnectionClosed) as e:
                 log.info("sin conexión (%r)", e)
                 print(f"Esperando al cerebro en {args.url}...", flush=True)
                 await asyncio.sleep(3)
 
 
-async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None) -> None:
+async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, barge: Barge | None = None) -> None:
     sayings: asyncio.Queue[tuple[int, str | Utterance]] = asyncio.Queue()
     talks: dict[str, Utterance] = {}
-    state = {"quiet": False, "asked": 0.0}
+    state = {"quiet": False, "asked": 0.0, "barged": False}
+    spoken = getattr(mic, "barge", None) if barge is not None else None
 
     def emit(msg: dict[str, Any]) -> None:
         asyncio.run_coroutine_threadsafe(ws.send(encode(msg)), loop)
 
     speaker.on_mouth = emit
     listener.on_event = emit
-    def next_chunk() -> np.ndarray | None:
+    def next_chunk() -> tuple[bool, np.ndarray | None]:
+        talking = spoken is not None and mic.muted.is_set()
         try:
-            return mic.queue.get(timeout=0.5)
+            return talking, (spoken if talking else mic.queue).get(timeout=0.2 if talking else 0.5)
         except queue.Empty:
-            return None
+            return talking, None
+
+    async def interrupt() -> None:
+        state["barged"] = True
+        print("oí: (me interrumpiste)", flush=True)
+        hush()
+        await ws.send(encode({"type": "hush"}))
 
     async def hear() -> None:
         while True:
-            chunk = await loop.run_in_executor(None, next_chunk)
+            talking, chunk = await loop.run_in_executor(None, next_chunk)
+            if talking:
+                if chunk is not None and not state["barged"] and await loop.run_in_executor(None, barge.feed, chunk):
+                    await interrupt()
+                continue
             if mic.muted.is_set():
                 continue
             msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
             for msg in msgs:
+                if msg["type"] == "listening" and msg["on"]:
+                    await ws.send(encode({"type": "hush"}))
                 if msg["type"] == "chat":
                     state["asked"] = time.monotonic()
                     print(f"tú (voz)> {msg['text']}", flush=True)
@@ -654,6 +824,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     await sayings.put((speaker.gen, talk))
             elif kind == "say_part" and isinstance(msg.get("text"), str) and msg["text"].strip():
                 print(f"sapo> {msg['text']}", flush=True)
+                if barge is not None:
+                    barge.said.append(msg["text"])
                 talk = talks.get(str(msg.get("id")))
                 if talk is not None:
                     talk.add(msg["text"])
@@ -663,7 +835,9 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     talk.end()
             elif kind == "say" and msg.get("text"):
                 print(f"sapo> {msg['text']}", flush=True)
-                if should_speak(state, conf):
+                if barge is not None:
+                    barge.said.append(msg["text"])
+                if should_speak(state, conf, urgent=bool(msg.get("urgent"))):
                     await sayings.put((speaker.gen, msg["text"]))
 
     async def speak() -> None:
@@ -677,11 +851,18 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 else:
                     await loop.run_in_executor(None, speaker.say, item, gen)
             finally:
-                await asyncio.sleep(0.35)
+                if not state["barged"]:
+                    await asyncio.sleep(0.35)
                 mic.drain()
                 listener.reset()
+                if sayings.empty() and barge is not None:
+                    barge.reset()
                 mic.muted.clear()
-            if was_armed and not listener.armed:
+            if state["barged"]:
+                state["barged"] = False
+                listener.armed_until = listener.clock() + listener.timeout
+                await ws.send(encode(listening(True)))
+            elif was_armed and not listener.armed:
                 await ws.send(encode(listening(False)))
 
     tasks = [asyncio.create_task(c()) for c in (hear, receive, speak)]
@@ -694,11 +875,13 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             task.cancel()
 
 
-def should_speak(state: dict[str, Any], conf: LiveConfig | None, now: float | None = None) -> bool:
+def should_speak(state: dict[str, Any], conf: LiveConfig | None, now: float | None = None, urgent: bool = False) -> bool:
     if conf is not None:
         conf.poll()
         if not conf.voice.enabled:
             return False
+    if urgent:
+        return True
     replying = (now if now is not None else time.monotonic()) - state.get("asked", 0.0) < REPLY_WINDOW
     return replying or not state.get("quiet")
 

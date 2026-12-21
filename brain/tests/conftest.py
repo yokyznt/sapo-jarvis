@@ -1,3 +1,4 @@
+import dataclasses
 import asyncio
 import json
 import os
@@ -81,13 +82,15 @@ def outbox():
 
 @pytest.fixture
 def make_brain(memory, persona, outbox, clock):
-    def factory(llm, **kw):
+    def factory(llm, chatty=True, router=False, **kw):
         async def send(msg):
             outbox.append(msg)
 
         kw.setdefault("event_limiter", RateLimiter(per_key=25, max_hits=4, window=60, clock=clock))
         kw.setdefault("auto_limiter", RateLimiter(per_key=60, max_hits=12, window=3600, clock=clock))
         kw.setdefault("clock", clock)
-        return Brain(llm, memory, persona, send, rng=random.Random(1), **kw)
+        brain = Brain(llm, memory, persona, send, rng=random.Random(1), **kw)
+        brain.config.brain = dataclasses.replace(brain.config.brain, chatty=chatty, router=router)
+        return brain
 
     return factory

@@ -41,4 +41,4 @@ Variables de entorno:
 uv run python build.py
 ```
 
-Genera el icono con Pillow y crea `dist/SapoPreferencias/SapoPreferencias.exe` con PyInstaller, en modo carpeta y sin consola. Incluye `pc/skins.json` y `assets/skins/*.svg`.
+Genera el icono con Pillow y crea `dist/SapoPreferencias/SapoPreferencias.exe` con PyInstaller, en modo carpeta y sin consola. Incluye `pc/accessories.json` y `assets/accessories/*.svg`.

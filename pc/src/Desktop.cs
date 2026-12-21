@@ -34,6 +34,8 @@ public sealed class Desktop
     public readonly List<Platform> Platforms = new();
     public readonly List<Platform> Bars = new();
     public bool GameRunning { get; private set; }
+    public static (int Mon, float From, float To)? FakeGame;
+    static readonly long Born = System.Environment.TickCount64;
     public Rect2I? GameMonitor { get; private set; }
     readonly uint _selfPid;
 
@@ -52,10 +54,51 @@ public sealed class Desktop
         {
             var info = new Win32.MONITORINFO { cbSize = Marshal.SizeOf<Win32.MONITORINFO>() };
             if (Win32.GetMonitorInfo(h, ref info))
-                list.Add(new MonitorArea(ToRect(info.rcMonitor), ToRect(info.rcWork), (info.dwFlags & 1) != 0));
+                list.Add(new MonitorArea(ToRect(info.rcMonitor), SafeArea(info.rcMonitor, info.rcWork), (info.dwFlags & 1) != 0));
             return true;
         }, IntPtr.Zero);
         return list;
+    }
+
+    public static Rect2I SafeArea(Win32.RECT mon, Win32.RECT work)
+    {
+        var w = work;
+        for (uint edge = 0; edge < 4; edge++)
+        {
+            var d = new Win32.APPBARDATA { cbSize = Marshal.SizeOf<Win32.APPBARDATA>(), uEdge = edge, rc = mon };
+            if (Win32.SHAppBarMessage(0xB, ref d) == IntPtr.Zero) continue;
+            if (edge == 0) w.Left = Math.Max(w.Left, mon.Left + 2);
+            if (edge == 1) w.Top = Math.Max(w.Top, mon.Top + 2);
+            if (edge == 2) w.Right = Math.Min(w.Right, mon.Right - 2);
+            if (edge == 3) w.Bottom = Math.Min(w.Bottom, mon.Bottom - 2);
+        }
+        return ToRect(w);
+    }
+
+    public bool AutoBarShown()
+    {
+        foreach (var b in Bars)
+            foreach (var a in Areas)
+                if (a.Monitor.End.Y - a.Work.End.Y <= 2 && b.X0 >= a.Monitor.Position.X && b.X0 < a.Monitor.End.X && b.Y > a.Monitor.Position.Y && b.Y < a.Monitor.End.Y) return true;
+        return false;
+    }
+
+    public static Rect2I Reach(MonitorArea a)
+    {
+        var m = a.Monitor;
+        var w = a.Work;
+        int l = w.Position.X - m.Position.X <= 2 ? w.Position.X : m.Position.X;
+        int t = w.Position.Y - m.Position.Y <= 2 ? w.Position.Y : m.Position.Y;
+        int r = m.End.X - w.End.X <= 2 ? w.End.X : m.End.X;
+        int b = m.End.Y - w.End.Y <= 2 ? w.End.Y : m.End.Y;
+        return new Rect2I(l, t, r - l, b - t);
+    }
+
+    public bool InBarStrip(Vector2I p)
+    {
+        foreach (var a in Areas)
+            if (a.Monitor.HasPoint(p)) return !a.Work.HasPoint(p);
+        return false;
     }
 
     public bool SyncMonitors()
@@ -95,6 +138,20 @@ public sealed class Desktop
     }
 
     public bool Allowed(MonitorArea a) => Bounds.Encloses(a.Work);
+
+    public bool FullscreenOn(Rect2I mon)
+    {
+        foreach (var w in Windows)
+        {
+            if (!w.Rect.Intersects(mon)) continue;
+            if (w.Maximized) return false;
+            var r = w.Rect;
+            bool covers = r.Position.X <= mon.Position.X && r.Position.Y <= mon.Position.Y && r.End.X >= mon.End.X && r.End.Y >= mon.End.Y;
+            int overhang = Math.Max(Math.Max(mon.Position.X - r.Position.X, mon.Position.Y - r.Position.Y), Math.Max(r.End.X - mon.End.X, r.End.Y - mon.End.Y));
+            if (covers && overhang <= 2) return true;
+        }
+        return false;
+    }
 
     public MonitorArea AreaAt(Vector2 p)
     {
@@ -234,6 +291,16 @@ public sealed class Desktop
     {
         GameRunning = false;
         GameMonitor = null;
+        if (FakeGame is { } fk)
+        {
+            float t = (System.Environment.TickCount64 - Born) / 1000f;
+            if (t >= fk.From && t < fk.To && fk.Mon < Areas.Count)
+            {
+                GameRunning = true;
+                GameMonitor = Areas[fk.Mon].Monitor;
+            }
+            return;
+        }
         var fg = Win32.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == Self) return;
         if (ShellClasses.Contains(ClassOf(fg))) return;
@@ -243,7 +310,13 @@ public sealed class Desktop
         bool known = GameProcesses.Contains(ProcessName(fg));
         bool fullscreen = false;
         if (Win32.GetWindowRect(fg, out var r))
-            fullscreen = !Win32.IsZoomed(fg) && r.Left <= info.rcMonitor.Left && r.Top <= info.rcMonitor.Top && r.Right >= info.rcMonitor.Right && r.Bottom >= info.rcMonitor.Bottom;
+        {
+            var m = info.rcMonitor;
+            bool covers = r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
+            int overhang = Math.Max(Math.Max(m.Left - r.Left, m.Top - r.Top), Math.Max(r.Right - m.Right, r.Bottom - m.Bottom));
+            fullscreen = !Win32.IsZoomed(fg) && covers && overhang <= 2;
+        }
+        fullscreen = fullscreen || Win32.FullscreenState();
         if (!known && !fullscreen) return;
         GameRunning = true;
         GameMonitor = ToRect(info.rcMonitor);

@@ -15,7 +15,7 @@ public partial class Frog
 
     (Vector2 p, Vector2 f) EyeOnSphere(int side)
     {
-        var p = new Vector2(side * R * 48f * Jelly.Unit, -R * 55f * Jelly.Unit) + Look;
+        var p = new Vector2(side * R * 50f * Jelly.Unit, -R * 57f * Jelly.Unit) + Look;
         float fx = Mathf.Clamp(1f - Mathf.Abs(Mathf.Sin(Yaw)) * 0.35f * (Mathf.Sign(Yaw) == side ? 1.3f : 0.7f), 0.6f, 1f);
         return (p, new Vector2(fx, 1f));
     }
@@ -32,9 +32,12 @@ public partial class Frog
         float t = Mathf.Clamp(0.5f + v.Dot(GradDir) / (R * 2.1f), 0f, 1f);
         var c = top.Lerp(bottom, t);
         c = c.Lerp(rim, Mathf.SmoothStep(0.72f, 1f, s) * 0.42f);
+        c = c.Lerp(rim, Mathf.SmoothStep(0.35f, 1f, v.Y / Ry) * 0.16f);
         var h = new Vector2(R * 0.48f, -R * 0.47f);
         float hl = Mathf.Max(0f, 1f - v.DistanceTo(h) / (R * 0.34f));
         c = c.Lerp(Colors.White, 0.45f * hl * hl);
+        float sheen = Mathf.Max(0f, 1f - v.DistanceTo(new Vector2(R * 0.15f, -R * 0.62f)) / (R * 0.9f));
+        c = c.Lerp(Colors.White, 0.1f * sheen * sheen);
         c.A = 1f;
         return c;
     }
@@ -74,38 +77,54 @@ public partial class Frog
                 ind.Add(a); ind.Add(d); ind.Add(b);
             }
         RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), ind.ToArray(), pts, cols);
+        DrawBelly(outline);
         var edge = new Vector2[n + 1];
         for (int i = 0; i <= n; i++) edge[i] = outline[i % n];
-        DrawPolyline(edge, Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.25f), Skin.V * 0.62f), 2f, true);
+        var line = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.25f), Skin.V * 0.62f);
+        DrawPolyline(edge, new Color(line, 0.08f), 7f, true);
+        DrawPolyline(edge, new Color(line, 0.12f), 4.5f, true);
+        DrawPolyline(edge, line, 2f, true);
+        DrawSetTransformMatrix(BaseXf() * new Transform2D(-0.6f, new Vector2(1f, 0.55f), 0f, new Vector2(R * 0.62f, -R * 0.6f)));
+        DrawCircle(Vector2.Zero, R * 0.07f, new Color(1f, 1f, 1f, 0.5f), true, -1f, true);
+        DrawCircle(Vector2.Zero, R * 0.1f, new Color(1f, 1f, 1f, 0.12f), true, -1f, true);
+        DrawSetTransformMatrix(BaseXf() * new Transform2D(-0.35f, new Vector2(1f, 0.55f), 0f, new Vector2(-R * 0.3f, -R * 0.92f)));
+        DrawCircle(Vector2.Zero, R * 0.06f, new Color(1f, 1f, 1f, 0.45f), true, -1f, true);
+        DrawSetTransformMatrix(BaseXf());
+    }
+
+    void DrawBelly(Vector2[] outline)
+    {
+        float u = R * Jelly.Unit;
+        var c = new Vector2(0f, 30f * u);
+        var e = new Vector2[40];
+        for (int i = 0; i < e.Length; i++)
+        {
+            float a = Mathf.Tau * i / e.Length;
+            e[i] = c + new Vector2(Mathf.Cos(a) * 66f * u, Mathf.Sin(a) * 38f * u);
+        }
+        var b = Largest(Geometry2D.IntersectPolygons(e, outline));
+        if (b == null) return;
+        var col = Color.FromHsv(Skin.H, Skin.S * 0.42f, Mathf.Min(1f, Skin.V * 1.1f + 0.06f));
+        DrawColoredPolygon(b, col);
+        var loop = new Vector2[b.Length + 1];
+        b.CopyTo(loop, 0);
+        loop[^1] = b[0];
+        DrawPolyline(loop, col, 1.5f, true);
     }
 
     void DrawShadow()
     {
         if (_state is State.Air or State.Held) return;
         var c = new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 6f) - Origin;
-        float w = R * 1.0f * (1f + _stretch.V * -0.5f);
-        for (int i = 0; i < 4; i++)
+        float lift = Mathf.Clamp(_hop.V / (R * 1.2f), 0f, 1f);
+        float w = R * 1.0f * (1f + _stretch.V * -0.5f) * (1f - 0.3f * lift);
+        DrawSetTransformMatrix(new Transform2D(0f, new Vector2(1f, 0.16f), 0f, c));
+        for (int i = 0; i < 7; i++)
         {
-            float k = 1f - i * 0.22f;
-            DrawSetTransformMatrix(new Transform2D(0f, new Vector2(1f, 0.16f), 0f, c));
-            DrawCircle(Vector2.Zero, w * k, new Color(0f, 0f, 0f, 0.05f), true, -1f, true);
+            float k = 1.08f - i * 0.12f;
+            DrawCircle(Vector2.Zero, w * k, new Color(0f, 0f, 0f, 0.034f * (1f - 0.5f * lift)), true, -1f, true);
         }
         DrawSetTransformMatrix(Transform2D.Identity);
-    }
-
-    void DrawCheeks()
-    {
-        var look = Look;
-        for (int s = -1; s <= 1; s += 2)
-        {
-            var c = new Vector2(s * R * 0.64f, -R * 0.125f) + look * 0.9f;
-            float sq = Mathf.Clamp(1f - Mathf.Abs(Mathf.Sin(Yaw)) * (Mathf.Sign(Yaw) == s ? 0.5f : 0.1f), 0.4f, 1f);
-            DrawSetTransformMatrix(BaseXf() * new Transform2D(0f, new Vector2(sq * 0.19f / 0.106f, 1f), 0f, c));
-            float ry = R * 0.106f;
-            DrawCircle(Vector2.Zero, ry * 1.12f, new Color(Cheek, 0.35f), true, -1f, true);
-            DrawCircle(Vector2.Zero, ry, new Color(Cheek, 0.86f), true, -1f, true);
-        }
-        DrawSetTransformMatrix(BaseXf());
     }
 
     void DrawCapsule(float w, float h, Color col)
@@ -126,25 +145,28 @@ public partial class Frog
     void DrawEye(Transform2D xf, int side)
     {
         var (p, f) = EyeOnSphere(side);
-        float w = R * 30f * Jelly.Unit * EyeScale, h = R * 46f * Jelly.Unit * EyeScale;
+        float big = EyeScale * (1f + 0.1f * _eyeWide.V);
+        float w = R * 39f * Jelly.Unit * big, h = R * 57f * Jelly.Unit * big * (1f - 0.1f * _eyeSad.V);
         bool closed = _scare <= 0f && (_state == State.Sleep || _eyeOpen.V < 0.3f);
-        bool happy = !closed && _scare <= 0f && _eatT < 0f && (_happy > 0f || (_state == State.Dance && DanceBounce > 0.5f));
+        bool happy = !closed && _scare <= 0f && _eatT < 0f && (_happy > 0f || _eyeJoy.V > 0.5f || (_state == State.Dance && DanceBounce > 0.5f));
         DrawSetTransformMatrix(xf * new Transform2D(0f, f, 0f, p));
         if (closed)
         {
-            DrawArc(new Vector2(0, -h * 0.2f), w * 0.62f, 0.18f * Mathf.Pi, 0.82f * Mathf.Pi, 12, Ink, 3.6f, true);
+            DrawArc(new Vector2(0, -h * 0.2f), w * 0.58f, 0.18f * Mathf.Pi, 0.82f * Mathf.Pi, 14, Ink, 4.4f, true);
             return;
         }
         if (happy)
         {
-            DrawArc(new Vector2(0, h * 0.25f), w * 0.62f, 1.18f * Mathf.Pi, 1.82f * Mathf.Pi, 12, Ink, 3.6f, true);
+            DrawArc(new Vector2(0, h * 0.25f), w * 0.58f, 1.18f * Mathf.Pi, 1.82f * Mathf.Pi, 14, Ink, 4.4f, true);
             return;
         }
-        float k = Mathf.Clamp(_eyeOpen.V, 0.25f, 1.05f);
-        DrawSetTransformMatrix(xf * new Transform2D(0f, new Vector2(f.X, f.Y * k), 0f, p));
+        float k = Mathf.Clamp(_eyeOpen.V, 0.25f, 1.05f) * (1f - 0.3f * Mathf.Clamp(_eyeJoy.V * 2f, 0f, 1f)) * (Talking ? 1f - 0.14f * Mathf.Clamp(_mouthOpen.V, 0f, 1f) : 1f);
+        DrawSetTransformMatrix(xf * new Transform2D(side * 0.14f * _eyeSad.V, new Vector2(f.X, f.Y * k), 0f, p));
         DrawCapsule(w, h, Ink);
         float u = w / 30f;
-        DrawCircle(new Vector2(4f * u, -11f * u), 6f * u * (_scare > 0f ? 1.4f : 1f), Colors.White, true, -1f, true);
+        DrawCircle(new Vector2(4.5f * u, -10.5f * u), 6.8f * u * (_scare > 0f ? 1.4f : 1f) * (1f + 0.3f * _eyeSad.V), Colors.White, true, -1f, true);
+        DrawCircle(new Vector2(-2f * u, -2.5f * u), 2.2f * u, new Color(1f, 1f, 1f, 0.8f), true, -1f, true);
+        DrawCircle(new Vector2(-4.5f * u, h * 0.22f), 2.6f * u * (1f + 0.5f * _eyeSad.V), new Color(1f, 1f, 1f, 0.45f + 0.35f * _eyeSad.V), true, -1f, true);
         if (_flash > 0f) DrawCircle(new Vector2(-w * 0.1f, -h * 0.12f), h * 0.32f * (_flash / 0.55f), new Color(1f, 1f, 1f, _flash / 0.55f), true, -1f, true);
         DrawSetTransformMatrix(xf);
     }
@@ -156,7 +178,7 @@ public partial class Frog
         float open = _mouthOpen.V;
         float sx = Mathf.Max(0.35f, Mathf.Cos(Yaw));
         DrawSetTransformMatrix(xf * new Transform2D(0f, new Vector2(sx, 1f), 0f, m));
-        if (_speaking && _tonguePhase < 0 && open >= 0.08f)
+        if (Talking && _tonguePhase < 0 && open >= 0.08f)
         {
             float o = Mathf.Clamp(open, 0f, 1f);
             float ew = r * (0.62f - 0.12f * o), eh = r * (0.18f + 0.62f * o);
@@ -173,7 +195,8 @@ public partial class Frog
         else if (open < 0.08f && _happy <= 0f && _state != State.Dance)
         {
             float ar = R * 18f * Jelly.Unit;
-            DrawSetTransformMatrix(xf * new Transform2D(0f, new Vector2(sx, 14f / 18f), 0f, m));
+            float fy = Mathf.Lerp(1f, -0.75f, _frown.V);
+            DrawSetTransformMatrix(xf * new Transform2D(0f, new Vector2(sx, 14f / 18f * fy), 0f, m + new Vector2(0f, ar * 0.75f * _frown.V)));
             DrawArc(Vector2.Zero, ar, Mathf.DegToRad(20f), Mathf.DegToRad(160f), 16, MouthColor, R * 7f * Jelly.Unit * 18f / 14f, true);
         }
         else

@@ -14,6 +14,8 @@ public partial class Frog
     string _bubble = "";
     float _bubbleT = 99f, _bubbleLife;
     bool _thinking, _listening, _streaming;
+    float _listenFrom;
+    static readonly Color Ear = new("38d9ff");
     string _sayId, _hushedId;
     float _thinkWait, _attentT;
     string _confirmId, _confirmText;
@@ -74,7 +76,11 @@ public partial class Frog
         if (_wsOpen) _ws.SendText(JsonSerializer.Serialize(msg));
     }
 
-    void SendEvent(string name) => Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = name, ["boredom"] = _boredom });
+    void SendEvent(string name)
+    {
+        _pet?.On(name);
+        Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = name, ["boredom"] = _boredom });
+    }
 
     void Handle(string raw)
     {
@@ -119,8 +125,16 @@ public partial class Frog
                 case "listening":
                     bool was = _listening;
                     _listening = root.GetProperty("on").GetBoolean();
-                    if (_listening) { _gazeTarget = Vector2.Zero; _gazeTimer = 1f; }
-                    else if (was) React();
+                    if (_listening && !was)
+                    {
+                        _gazeTarget = Vector2.Zero;
+                        _gazeTimer = 1f;
+                        _listenFrom = _time;
+                        _attentT = 1.1f;
+                        _blinkHold = 0f;
+                        if (Grounded) _hop.Vel += R * 4f;
+                    }
+                    else if (was) React(3f);
                     break;
                 case "confirm":
                     _confirmId = root.GetProperty("id").GetString();
@@ -141,7 +155,13 @@ public partial class Frog
                     if (_quiet) _player?.Stop();
                     break;
                 case "croak":
-                    Croak(root.GetProperty("kind").GetString() ?? "corto");
+                    var ck = root.GetProperty("kind").GetString() ?? "corto";
+                    ApplyCroakMood(ck);
+                    Croak(ck);
+                    break;
+                case "hermes_done":
+                case "hermes_task":
+                    NotchHermes(root);
                     break;
                 case "confirm_reply":
                 case "confirm_done":
@@ -161,7 +181,14 @@ public partial class Frog
 
     void ApplyMood(JsonElement root)
     {
-        if (root.TryGetProperty("mood", out var mood) && mood.ValueKind == JsonValueKind.String && mood.GetString() == "happy") _happy = 1.2f;
+        if (!root.TryGetProperty("mood", out var mood) || mood.ValueKind != JsonValueKind.String) return;
+        switch (mood.GetString())
+        {
+            case "happy": _happy = 1.2f; break;
+            case "sad": _sadT = 3f; break;
+            case "annoyed": _madT = 3f; break;
+            case "laugh": _laughT = 1.8f; break;
+        }
     }
 
     void StartSay(string id, JsonElement root)
@@ -191,7 +218,7 @@ public partial class Frog
         _bubbleLife = _bubble.Length == 0 ? Mathf.Min(_bubbleLife, _bubbleT) : _bubbleT + BubbleLife(_bubble);
     }
 
-    void React()
+    void React(float wait = 12f)
     {
         _attentT = 1.1f;
         _blinkHold = 0f;
@@ -202,7 +229,7 @@ public partial class Frog
         if (_confirmId == null) _bubbleLife = Mathf.Min(_bubbleLife, _bubbleT);
         if (!_wsOpen) return;
         _thinking = true;
-        _thinkWait = 12f;
+        _thinkWait = wait;
     }
 
     void Hush()
@@ -229,6 +256,7 @@ public partial class Frog
         alpha = 0f;
         if (_hidden || _chatOpen) return false;
         bool confirm = _confirmId != null;
+        if (!confirm && NotchTalks) return false;
         if (confirm)
         {
             text = _confirmText;
@@ -241,11 +269,6 @@ public partial class Frog
             float fadeIn = Mathf.Clamp(_bubbleT / 0.18f, 0f, 1f);
             float fadeOut = Mathf.Clamp((_bubbleLife - _bubbleT) / 0.2f, 0f, 1f);
             alpha = Mathf.Min(1f - (1f - fadeIn) * (1f - fadeIn), fadeOut);
-        }
-        else if (_thinking)
-        {
-            text = Dots;
-            alpha = 1f;
         }
         else return false;
         var font = ThemeDB.FallbackFont;
@@ -292,14 +315,29 @@ public partial class Frog
 
     void DrawListening(Vector2 o)
     {
-        if (!_listening || _hidden) return;
+        if (!ShowListen || _hidden) return;
+        var body = o + new Vector2(0f, -_hop.V - R * 0.1f);
+        float pop = Mathf.Clamp((_time - _listenFrom) / 0.35f, 0f, 1f);
+        float grow = 1f - Mathf.Pow(1f - pop, 3f);
+        float beat = 0.5f + 0.5f * Mathf.Sin((_time - _listenFrom) * 2.4f);
+        float rr = R * (1.22f + 0.06f * beat) * grow;
+        DrawCircle(body, rr, new Color(Ear, 0.07f + 0.05f * beat), true, -1f, true);
+        for (int i = 3; i >= 1; i--) DrawArc(body, rr, 0f, Mathf.Tau, 64, new Color(Ear, (0.07f + 0.05f * beat) / i), 4f + i * 4f, true);
+        DrawArc(body, rr, 0f, Mathf.Tau, 64, new Color(Ear, 0.9f), 3.5f, true);
+        DrawArc(body, rr - 2.5f, Mathf.Pi * 1.1f, Mathf.Pi * 1.45f, 16, new Color(1f, 1f, 1f, 0.55f * grow), 2f, true);
+        for (int i = 0; i < 2; i++)
+        {
+            float t = Mathf.PosMod((_time - _listenFrom) * 0.55f + i * 0.5f, 1f);
+            float e = t * (2f - t);
+            DrawArc(body, rr + R * e * 0.75f, 0f, Mathf.Tau, 64, new Color(Ear, (1f - t) * (1f - t) * 0.6f), 3f, true);
+        }
         for (int s = -1; s <= 1; s += 2)
             for (int i = 0; i < 3; i++)
             {
-                float t = Mathf.PosMod(_time * 1.5f + i / 3f, 1f);
-                var c = o + new Vector2(s * R * 1.25f, -R * 0.2f - _hop.V);
+                float t = Mathf.PosMod(_time * 1.1f + i / 3f, 1f);
+                var c = body + new Vector2(s * R * 1.3f, -R * 0.1f);
                 float a0 = s > 0 ? -0.3f * Mathf.Pi : 0.7f * Mathf.Pi;
-                DrawArc(c, R * (0.25f + t * 0.45f), a0, a0 + 0.6f * Mathf.Pi, 10, new Color(Ink, 1f - t), 3.5f, true);
+                DrawArc(c, R * (0.3f + t * 0.6f), a0, a0 + 0.6f * Mathf.Pi, 12, new Color(Ear, (1f - t) * Mathf.Min(1f, t * 5f)), 4f, true);
             }
     }
 

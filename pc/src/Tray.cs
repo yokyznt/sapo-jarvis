@@ -24,8 +24,8 @@ public partial class Frog
 
     bool AlreadyRunning()
     {
-        if (!Exported) return false;
-        _single = new System.Threading.Mutex(true, "Local\\SapoJarvisPc", out var created);
+        if (!Exported && OS.GetCmdlineUserArgs().Length > 0) return false;
+        _single = new System.Threading.Mutex(true, Exported ? "Local\\SapoJarvisPc" : "Local\\SapoJarvisDev", out var created);
         if (created) return false;
         GD.Print("ya hay un Sapo corriendo, salgo");
         return true;
@@ -35,7 +35,9 @@ public partial class Frog
     {
         foreach (var a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--tray=")) { _trayTest = a[7..]; _trayTestT = 4f; }
-        if (Exported) Config.EnsureStartupCommand($"\"{OS.GetExecutablePath().Replace('/', '\\')}\"");
+        var exe = OS.GetExecutablePath().Replace('/', '\\');
+        var run = Config.SyncStartup(Exported ? $"\"{exe}\"" : Config.Launcher(exe, ProjectSettings.GlobalizePath("res://").Replace('/', '\\'), System.Environment.GetEnvironmentVariable("SAPO_BIN")));
+        GD.Print($"inicio con Windows: {run ?? "apagado"}");
         _core = new Core(BrainUrl);
     }
 
@@ -98,8 +100,13 @@ public partial class Frog
         {
             case "prefs":
                 var prefs = Path.Combine(ExeDir, "SapoPreferencias.exe");
-                if (!File.Exists(prefs)) { GD.Print("bandeja: no encuentro " + prefs); break; }
-                try { Process.Start(new ProcessStartInfo(prefs) { UseShellExecute = true, WorkingDirectory = ExeDir }); }
+                var src = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "settings"));
+                var py = Path.Combine(src, ".venv", "Scripts", "pythonw.exe");
+                ProcessStartInfo info = null;
+                if (File.Exists(prefs)) info = new ProcessStartInfo(prefs) { UseShellExecute = true, WorkingDirectory = ExeDir };
+                else if (File.Exists(py) && File.Exists(Path.Combine(src, "run.py"))) info = new ProcessStartInfo(py, "run.py") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = src };
+                if (info == null) { GD.Print("bandeja: no encuentro " + prefs); break; }
+                try { Process.Start(info); }
                 catch (Exception e) { GD.Print("bandeja: no pude abrir Preferencias: " + e.Message); }
                 break;
             case "energy":

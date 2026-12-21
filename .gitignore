@@ -13,3 +13,9 @@ brain/models/
 /build/
 /dist/
 graphify-out/
+tools/wake/voces/
+tools/wake/.venv/
+tools/wake/salida/
+tools/freefall/.venv/
+__pycache__/
+brain/tests/audio/real/
