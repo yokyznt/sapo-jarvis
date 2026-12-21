@@ -7,6 +7,7 @@
 <style>{{CSS}}</style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="frog" viewBox="0 0 120 100"><ellipse cx="60" cy="95" rx="40" ry="4.5" fill="#000" opacity=".28"/><ellipse cx="33" cy="90" rx="14" ry="6" fill="#3f9a4f"/><ellipse cx="87" cy="90" rx="14" ry="6" fill="#3f9a4f"/><circle cx="36" cy="36" r="19" fill="#5cc46a"/><circle cx="84" cy="36" r="19" fill="#5cc46a"/><ellipse cx="60" cy="64" rx="47" ry="30" fill="#5cc46a"/><ellipse cx="60" cy="74" rx="28" ry="15" fill="#93dd8d"/><rect x="29" y="23" width="14" height="23" rx="7" fill="#101510"/><rect x="77" y="23" width="14" height="23" rx="7" fill="#101510"/><circle cx="38" cy="29" r="3" fill="#fff"/><circle cx="86" cy="29" r="3" fill="#fff"/></symbol></defs></svg>
 <header class="bar" id="bar">
   <div class="bar-brand"><img id="brand-img" alt=""><span>Preferencias</span><b id="bar-tab">Sapo</b></div>
   <div class="bar-win">
@@ -21,21 +22,22 @@
 <aside class="side">
   <nav role="tablist" aria-label="Secciones">
     <span class="nav-mark" aria-hidden="true"></span>
-    <button role="tab" data-tab="sapo" aria-selected="true"><i>01</i>Sapo</button>
-    <button role="tab" data-tab="oido"><i>02</i>Oído</button>
-    <button role="tab" data-tab="voz"><i>03</i>Voz</button>
-    <button role="tab" data-tab="cerebro"><i>04</i>Cerebro</button>
-    <button role="tab" data-tab="clips"><i>05</i>Clips</button>
-    <button role="tab" data-tab="celular"><i>06</i>Celular</button>
-    <button role="tab" data-tab="inicio"><i>07</i>Inicio</button>
-    <button role="tab" data-tab="acerca"><i>08</i>Acerca de</button>
+    <button role="tab" data-tab="sapo" aria-selected="true"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><path d="M3 14c0 4 4 6 9 6s9-2 9-6"/></svg>Sapo</button>
+    <button role="tab" data-tab="notch"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4h6v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/></svg>Notch</button>
+    <button role="tab" data-tab="oido"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-5 2"/><path d="M10 10a2 2 0 0 1 4 0"/></svg>Oído</button>
+    <button role="tab" data-tab="voz"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-4 4v-4H4z"/></svg>Voz</button>
+    <button role="tab" data-tab="cerebro"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9V16h-7v-2.1A6 6 0 0 1 12 3z"/></svg>Cerebro</button>
+    <button role="tab" data-tab="clips"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/></svg>Clips</button>
+    <button role="tab" data-tab="celular"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Celular</button>
+    <button role="tab" data-tab="inicio"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M7 6a7 7 0 1 0 10 0"/></svg>Inicio</button>
+    <button role="tab" data-tab="acerca"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Acerca de</button>
   </nav>
   <p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
 </aside>
 
 <main id="main">
   <section id="tab-sapo" class="tab" role="tabpanel">
-    <h1>Sapo</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="30" y="24" width="100" height="83"/><path d="M136 18l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ffd45c"/><circle cx="22" cy="30" r="3" fill="#ffd45c" opacity=".7"/></svg><div><h1>Sapo</h1><p>Así se ve y se porta tu sapo.</p></div></div>
     <div class="hero">
       <div class="stage" id="stage">
         <div class="stage-frog" id="stage-frog"><img id="preview" alt="Vista previa del sapo"></div>
@@ -45,10 +47,9 @@
     </div>
     <div class="group">
       <h2>Comportamiento</h2>
-      <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg" data-bind="pc.size" data-type="int"><button data-v="0">Chico</button><button data-v="1">Mediano</button><button data-v="2">Grande</button></div></div>
+      <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg pics" data-bind="pc.size" data-type="int"><button data-v="0"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="21.0" y="12.666666666666668" width="22" height="18.3"/></svg>Chico</button><button data-v="1"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="17.0" y="6.0" width="30" height="25.0"/></svg>Mediano</button><button data-v="2"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="13.0" y="-0.6666666666666679" width="38" height="31.7"/></svg>Grande</button></div></div>
       <div class="row"><div class="lbl"><h3>Energía</h3><p id="energy-hint" class="hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
       <div class="row"><div class="lbl"><h3>Pantalla</h3><p class="hint">Dónde vive el sapo.</p></div><select id="monitor" data-bind="pc.monitor" data-type="monitor"></select></div>
-      <div class="row"><div class="lbl"><h3>Notch</h3><p id="notch-hint" class="hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
       <div class="row"><div class="lbl"><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar</button></div>
     </div>
     <div class="group">
@@ -58,8 +59,36 @@
     </div>
   </section>
 
+  <section id="tab-notch" class="tab" role="tabpanel" hidden>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><rect x="8" y="4" width="144" height="94" rx="10" fill="#1b3350"/><rect x="45" y="4" width="70" height="16" rx="8" fill="#000"/><circle cx="56" cy="12" r="3" fill="#d71921"/><rect x="64" y="10" width="38" height="4" rx="2" fill="#fff" opacity=".85"/><use href="#frog" x="44" y="52" width="72" height="60"/><rect x="8" y="98" width="144" height="8" rx="3" fill="#2a2f3a"/></svg><div><h1>Notch</h1><p>La isla de arriba de la pantalla.</p></div></div>
+    <div class="npre" id="npre" aria-hidden="true">
+      <div class="nshape" id="nshape"><i class="ndot"></i><span class="ndate" id="ndate"></span><b class="nclock" id="nclock"></b><span class="nstats" id="nstats"><em>CPU</em> 12% <em>GPU</em> 8% <em>RAM</em> 46%</span><span class="ngear"></span></div>
+      <p class="npre-tip">Pasa el mouse para verlo abierto</p>
+    </div>
+    <div class="group">
+      <h2>Pantalla</h2>
+      <div class="row"><div class="lbl"><h3>Monitor</h3><p id="notch-hint" class="hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
+      <div class="row"><div class="lbl"><h3>Siempre en pantalla</h3><p class="hint">También encima de juegos, videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Siempre en pantalla"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>En reposo</h3><p class="hint" id="rest-hint"></p></div><div class="seg pics" data-bind="pc.notch_reposo"><button data-v="barra"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="22" y="4" width="20" height="3" rx="1.5" fill="#ddd"/></svg>Barra</button><button data-v="mini"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="18" y="1" width="28" height="10" rx="5" fill="#000"/><rect x="25" y="5" width="14" height="2" rx="1" fill="#fff"/></svg>Reloj</button><button data-v="abierto"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="5" y="1" width="54" height="13" rx="5" fill="#000"/><circle cx="11" cy="7.5" r="1.6" fill="#d71921"/><rect x="15" y="6.5" width="14" height="2" rx="1" fill="#fff"/><rect x="40" y="6.5" width="14" height="2" rx="1" fill="#888"/></svg>Abierto</button></div></div>
+      <div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
+    </div>
+    <div class="group">
+      <h2>Estilo</h2>
+      <div class="row"><div class="lbl"><h3>Color</h3><p class="hint">Acento de luces, avisos y arrastre.</p></div><div class="seg swatch" data-bind="pc.notch_color"><button data-v="rojo" style="--c:#d71921" title="Rojo" aria-label="Rojo"></button><button data-v="blanco" style="--c:#ededed" title="Blanco" aria-label="Blanco"></button><button data-v="verde" style="--c:#3ddc84" title="Verde" aria-label="Verde"></button><button data-v="azul" style="--c:#38a3ff" title="Azul" aria-label="Azul"></button><button data-v="ambar" style="--c:#ffb020" title="Ámbar" aria-label="Ámbar"></button><button data-v="morado" style="--c:#a970ff" title="Morado" aria-label="Morado"></button></div></div>
+      <div class="row"><div class="lbl"><h3>Trama de puntos</h3><p class="hint">Fondo punteado al abrirse.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_puntos" aria-label="Trama de puntos"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
+    </div>
+    <div class="group">
+      <h2>Información</h2>
+      <div class="row"><div class="lbl"><h3>Reloj</h3></div><div class="seg" data-bind="pc.notch_reloj"><button data-v="12">12 h</button><button data-v="24">24 h</button></div></div>
+      <div class="row"><div class="lbl"><h3>Segundos</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Fecha</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_fecha" aria-label="Fecha"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Uso de la PC</h3><p class="hint">CPU, GPU, RAM y batería. Apagado no mide nada.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_stats" aria-label="Uso de la PC"><span></span></label></div>
+    </div>
+  </section>
+
   <section id="tab-oido" class="tab" role="tabpanel" hidden>
-    <h1>Oído</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="30" y="24" width="100" height="83"/><path d="M20 52a26 26 0 0 1 0 30M11 44a38 38 0 0 1 0 46" stroke="#ffd45c" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M140 52a26 26 0 0 0 0 30M149 44a38 38 0 0 0 0 46" stroke="#ffd45c" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0 0)"/></svg><div><h1>Oído</h1><p>Cuándo te escucha y con qué micrófono.</p></div></div>
     <div class="group">
       <h2>Escucha</h2>
       <div class="row"><div class="lbl"><h3>Modo</h3><p id="listen-hint" class="hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="apagado">Apagado</button></div></div>
@@ -80,7 +109,7 @@
   </section>
 
   <section id="tab-voz" class="tab" role="tabpanel" hidden>
-    <h1>Voz</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="18" y="30" width="100" height="83"/><path d="M104 8h46a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8h-30l-12 10 2-10h-6a8 8 0 0 1-8-8V16a8 8 0 0 1 8-8z" fill="#eef3e6"/><circle cx="114" cy="28" r="3.5" fill="#1d3b2e"/><circle cx="126" cy="28" r="3.5" fill="#1d3b2e"/><circle cx="138" cy="28" r="3.5" fill="#1d3b2e"/></svg><div><h1>Voz</h1><p>Cómo suena cuando te contesta.</p></div></div>
     <div class="group">
       <h2>Habla</h2>
       <div class="row"><div class="lbl"><h3>Hablar en voz alta</h3><p class="hint">Apagado contesta solo con globos.</p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
@@ -96,7 +125,7 @@
   </section>
 
   <section id="tab-cerebro" class="tab" role="tabpanel" hidden>
-    <h1>Cerebro</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="18" y="30" width="100" height="83"/><circle cx="104" cy="38" r="4" fill="#eef3e6"/><circle cx="114" cy="26" r="6" fill="#eef3e6"/><ellipse cx="136" cy="16" rx="20" ry="14" fill="#eef3e6"/><path d="M136 7a7 7 0 0 1 4 12.6V23h-8v-3.4A7 7 0 0 1 136 7z" fill="#ffd45c"/><rect x="132" y="24" width="8" height="3" rx="1.5" fill="#1d3b2e"/></svg><div><h1>Cerebro</h1><p>Con qué piensa y de qué platica.</p></div></div>
     <div class="group">
       <h2>Charla</h2>
       <div class="row"><div class="lbl"><h3>Órdenes rápidas</h3><p class="hint">Entiende órdenes comunes al instante sin preguntarle a la IA.</p></div><label class="switch"><input type="checkbox" data-bind="brain.router" aria-label="Órdenes rápidas"><span></span></label></div>
@@ -133,7 +162,7 @@
   </section>
 
   <section id="tab-clips" class="tab" role="tabpanel" hidden>
-    <h1>Clips</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="14" y="30" width="100" height="83"/><rect x="104" y="40" width="44" height="30" rx="6" fill="#eef3e6"/><circle cx="126" cy="55" r="9" fill="#1d3b2e"/><circle cx="126" cy="55" r="4" fill="#5cc46a"/><rect x="110" y="34" width="12" height="7" rx="2" fill="#eef3e6"/><circle cx="141" cy="46" r="2.5" fill="#d71921"/></svg><div><h1>Clips</h1><p>Guarda las mejores jugadas.</p></div></div>
     <div class="group">
       <h2>Grabación</h2>
       <div class="row"><div class="lbl"><h3>Clips</h3><p class="hint">Di «sapo, clipea eso». Apagado no consume nada.</p></div><label class="switch"><input type="checkbox" data-bind="clips.enabled" aria-label="Clips"><span></span></label></div>
@@ -144,7 +173,7 @@
   </section>
 
   <section id="tab-celular" class="tab" role="tabpanel" hidden>
-    <h1>Celular</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="10" y="30" width="100" height="83"/><rect x="108" y="10" width="40" height="72" rx="8" fill="#eef3e6"/><rect x="112" y="18" width="32" height="56" rx="3" fill="#1d3b2e"/><use href="#frog" x="116" y="40" width="24" height="20"/><rect x="122" y="13" width="12" height="2" rx="1" fill="#1d3b2e"/></svg><div><h1>Celular</h1><p>Tu sapo también en el teléfono.</p></div></div>
     <div class="group">
       <h2>Enlace</h2>
       <div class="row"><div class="lbl"><h3>Enlace con el celular</h3><p class="hint">Puerto 8766 solo en tu red local. Si el firewall de Windows pregunta, acepta solo «Redes privadas».</p></div><label class="switch"><input type="checkbox" data-bind="phone.enabled" id="phone-on" aria-label="Enlace con el celular"><span></span></label></div>
@@ -165,7 +194,7 @@
   </section>
 
   <section id="tab-inicio" class="tab" role="tabpanel" hidden>
-    <h1>Inicio</h1>
+    <div class="hero"><svg class="hero-art" viewBox="0 0 160 124" aria-hidden="true"><circle cx="80" cy="96" r="44" fill="#ffd45c" opacity=".18"/><circle cx="80" cy="96" r="28" fill="#ffd45c" opacity=".35"/><ellipse cx="80" cy="112" rx="66" ry="10" fill="#2c6b46"/><path d="M80 112 L146 108 A66 10 0 0 1 140 116 Z" fill="#163a2a"/><use href="#frog" x="30" y="24" width="100" height="83"/><path d="M80 6v10M44 18l6 8M116 18l-6 8" stroke="#ffd45c" stroke-width="4" stroke-linecap="round"/></svg><div><h1>Inicio</h1><p>Que despierte junto con Windows.</p></div></div>
     <div class="group">
       <h2>Windows</h2>
       <div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto" aria-label="Arrancar con Windows"><span></span></label></div>

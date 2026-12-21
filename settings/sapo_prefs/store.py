@@ -6,7 +6,7 @@ from pathlib import Path
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "pin": None, "sounds": True, "volume": 0.6},
+    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_puntos": True, "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
@@ -164,6 +164,16 @@ SCHEMA = {
         "size": _size,
         "monitor": _monitor,
         "notch": _choice("principal", "arriba", "apagado"),
+        "notch_siempre": _bool,
+        "notch_reposo": _choice("barra", "mini", "abierto"),
+        "notch_hover": _bool,
+        "notch_color": _choice("rojo", "blanco", "verde", "azul", "ambar", "morado"),
+        "notch_puntos": _bool,
+        "notch_anim": _choice("suave", "rebote", "rapida"),
+        "notch_reloj": _choice("12", "24"),
+        "notch_segundos": _bool,
+        "notch_fecha": _bool,
+        "notch_stats": _bool,
         "sounds": _bool,
         "volume": _number(0, 1),
     },

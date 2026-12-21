@@ -89,6 +89,7 @@ function render() {
   $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
   $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
+  renderNotch();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
   $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.skin));
@@ -109,6 +110,37 @@ function render() {
   renderStartup();
   renderPhone();
 }
+
+const REST = { barra: "Una línea fina; se abre al acercarte.", mini: "Pastilla chica con la hora.", abierto: "Siempre abierto con toda la información." };
+const ACCENT = { rojo: "#d71921", blanco: "#ededed", verde: "#3ddc84", azul: "#38a3ff", ambar: "#ffb020", morado: "#a970ff" };
+
+function clockText(d, p) {
+  const s = p.notch_segundos ? ":" + String(d.getSeconds()).padStart(2, "0") : "";
+  const m = String(d.getMinutes()).padStart(2, "0");
+  if (p.notch_reloj === "24") return String(d.getHours()).padStart(2, "0") + ":" + m + s;
+  const h = d.getHours() % 12 || 12;
+  return String(h).padStart(2, "0") + ":" + m + s + (d.getHours() < 12 ? " a. m." : " p. m.");
+}
+
+function renderNotch() {
+  const p = S.config.pc, n = $("#npre");
+  if (!n) return;
+  const d = new Date();
+  n.dataset.rest = p.notch_reposo;
+  n.classList.toggle("off", p.notch === "apagado");
+  n.classList.toggle("nodots", !p.notch_puntos);
+  n.classList.toggle("nostats", !p.notch_stats);
+  n.classList.toggle("nodate", !p.notch_fecha);
+  n.style.setProperty("--acc", ACCENT[p.notch_color] || ACCENT.rojo);
+  n.style.setProperty("--spring", p.notch_anim === "suave" ? "cubic-bezier(0.4, 0, 0.2, 1)" : p.notch_anim === "rapida" ? "cubic-bezier(0.2, 1.2, 0.4, 1)" : "cubic-bezier(0.3, 1.5, 0.5, 1)");
+  n.style.setProperty("--dur", p.notch_anim === "rapida" ? "0.28s" : p.notch_anim === "suave" ? "0.55s" : "0.45s");
+  $("#nclock").textContent = clockText(d, p);
+  $("#ndate").textContent = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
+  $("#rest-hint").textContent = REST[p.notch_reposo] || "";
+  $$("#tab-notch .row").forEach(r => r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")));
+}
+
+setInterval(() => { if (S.config && !$("#tab-notch").hidden) renderNotch(); }, 1000);
 
 function renderListen() {
   const v = S.config.voice;

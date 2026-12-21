@@ -26,7 +26,54 @@ public sealed class Notch
     const int W = 460, H = 112, Row = 30, SlotW = 40;
     static readonly Vector2 BarSize = new(72, 6);
     const float BarY = 5f;
-    static readonly Color Red = new("d71921");
+    Color Red = new("d71921");
+    static readonly Dictionary<string, Color> Accents = new()
+    {
+        ["rojo"] = new("d71921"), ["blanco"] = new("ededed"), ["verde"] = new("3ddc84"), ["azul"] = new("38a3ff"), ["ambar"] = new("ffb020"), ["morado"] = new("a970ff"),
+    };
+    bool _always = true, _dotsOn = true, _hoverOpen = true, _secs, _h24, _statsOn = true, _dateOn = true;
+    string _rest = "mini";
+    float _springK = 1f, _bounce = 0.68f, _optT;
+    bool _clickOpen;
+
+    bool MiniNow => _kind == NotchKind.Idle && !_hover && !_in.Docked && !Peek && _rest == "mini";
+
+    void ReadOptions()
+    {
+        _always = Config.GetBool("notch_siempre", true);
+        _rest = Config.GetString("notch_reposo", "mini");
+        Red = Accents.TryGetValue(Config.GetString("notch_color", "rojo"), out var ac) ? ac : Accents["rojo"];
+        _dotsOn = Config.GetBool("notch_puntos", true);
+        _hoverOpen = Config.GetBool("notch_hover", true);
+        _h24 = Config.GetString("notch_reloj", "12") == "24";
+        _secs = Config.GetBool("notch_segundos", false);
+        _statsOn = Config.GetBool("notch_stats", true);
+        _dateOn = Config.GetBool("notch_fecha", true);
+        (_springK, _bounce) = Config.GetString("notch_anim", "rebote") switch
+        {
+            "suave" => (0.8f, 1f),
+            "rapida" => (1.6f, 0.82f),
+            _ => (1f, 0.68f),
+        };
+    }
+
+    string Clock(DateTime n)
+    {
+        var s = _secs ? ":" + n.Second.ToString("00") : "";
+        if (_h24) return n.Hour.ToString("00") + ":" + n.Minute.ToString("00") + s;
+        int h = n.Hour % 12 == 0 ? 12 : n.Hour % 12;
+        return h.ToString("00") + ":" + n.Minute.ToString("00") + s + (n.Hour < 12 ? " a. m." : " p. m.");
+    }
+
+    void PaintMini(Rect2 r, float a)
+    {
+        var clock = Clock(DateTime.Now);
+        float w = Width(clock, 12) + 12f;
+        float cy = r.Position.Y + r.Size.Y * 0.5f;
+        float x = r.Position.X + (r.Size.X - w) * 0.5f;
+        _c.DrawCircle(new Vector2(x + 3f, cy), 3f, new Color(_in.Connected ? Red : Grey, a * (0.6f + 0.4f * Mathf.Sin(_time * 1.6f))), true, -1f, true);
+        Text(new Vector2(x + 12f, cy + 4.5f), clock, new Color(Colors.White, a), 12);
+    }
     static readonly Color Ear = new("38d9ff");
     static readonly Color Grey = new("8c8c8c");
     static readonly Color Dim = new("3a3a3a");
@@ -161,10 +208,16 @@ public sealed class Notch
     {
         dt = Mathf.Min(dt, 0.1f);
         _time += dt;
+        _optT -= dt;
+        if (_optT <= 0f)
+        {
+            _optT = 0.5f;
+            ReadOptions();
+        }
         var mode = Config.GetString("notch", "principal").Trim().ToLowerInvariant();
         _enabled = mode is not ("apagado" or "off" or "no");
         var mon = PickMonitor(desk.Areas, mode);
-        bool off = !_enabled || hide || mon.Size.X == 0 || desk.FullscreenOn(mon) || desk.GameRunning && desk.GameMonitor == mon;
+        bool off = !_enabled || mon.Size.X == 0 || !_always && (hide || desk.FullscreenOn(mon) || desk.GameRunning && desk.GameMonitor == mon);
         if (off)
         {
             if (_shown) Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
@@ -218,14 +271,14 @@ public sealed class Notch
         _since += dt;
         var txt = (input.Text ?? "").Replace('\n', ' ').Trim();
         if (txt != _text) _text = txt;
-        _openTarget = _kind != NotchKind.Idle || _hover || Peek ? 1f : 0f;
-        if (_openTarget > 0f) SysStats.Want();
+        _openTarget = _kind != NotchKind.Idle || _hover || Peek || _rest != "barra" || _in.Docked ? 1f : 0f;
+        if (_openTarget > 0f && _statsOn && !MiniNow) SysStats.Want();
         _target = Layout();
         bool opening = _openTarget > _open;
-        Spring(ref _open, ref _openV, _openTarget, opening ? 3.4f : 4.2f, opening ? 0.68f : 1f, dt);
+        Spring(ref _open, ref _openV, _openTarget, (opening ? 3.4f : 4.2f) * _springK, opening ? _bounce : 1f, dt);
         _open = Mathf.Clamp(_open, 0f, 1.06f);
-        Spring(ref _size.X, ref _sizeV.X, _target.X, 3.8f, 0.7f, dt);
-        Spring(ref _size.Y, ref _sizeV.Y, _target.Y, 3.2f, 0.78f, dt);
+        Spring(ref _size.X, ref _sizeV.X, _target.X, 3.8f * _springK, Mathf.Max(_bounce, 0.7f), dt);
+        Spring(ref _size.Y, ref _sizeV.Y, _target.Y, 3.2f * _springK, Mathf.Min(1f, Mathf.Max(_bounce, 0.7f) + 0.08f), dt);
         _size = _size.Clamp(BarSize, new Vector2(W - 4f, H - 4f));
         Spring(ref _pre, ref _preV, _preGoal, 5f, 0.55f, dt);
         UpdateRects();
@@ -245,13 +298,14 @@ public sealed class Notch
         if (_open < 0.5f) zone = local.Y >= 0f && local.Y < 18f && Mathf.Abs(local.X - W * 0.5f) < 80f;
         else zone = local.Y >= 0f && Shape(1f).Grow(14f).HasPoint(local);
         if (dragging) zone = false;
-        if (zone && lmb && !_hover && !_pressFrog) zone = false;
+        _clickOpen = zone && lmb && !_prevLmb;
+        if (zone && lmb && !_hover && !_pressFrog && _hoverOpen) zone = false;
         _preGoal = zone && _openTarget <= 0f ? 1f : 0f;
         if (zone)
         {
             _leaveT = 0f;
             _hoverT += dt;
-            if (_hoverT > 0.12f) _hover = true;
+            if (_hoverOpen ? _hoverT > 0.12f : _clickOpen) _hover = true;
         }
         else
         {
@@ -266,7 +320,7 @@ public sealed class Notch
     {
         switch (_kind)
         {
-            case NotchKind.Idle: return new Vector2(440, Row);
+            case NotchKind.Idle: return MiniNow ? new Vector2(Mathf.Ceil(Width(Clock(DateTime.Now), 12)) + 36f, 22f) : new Vector2(440, Row);
             case NotchKind.Detail: return new Vector2(440, Row + 66);
             case NotchKind.Listening: return new Vector2(220, Row);
             case NotchKind.Thinking: return new Vector2(200, Row);
@@ -380,7 +434,7 @@ public sealed class Notch
         float e = _open;
         var r = Shape(e);
         float ec = Mathf.Clamp(e, 0f, 1f);
-        float topR = Mathf.Lerp(3f, 0f, ec), botR = Mathf.Lerp(3f, 14f, ec);
+        float topR = Mathf.Lerp(3f, 0f, ec), botR = Mathf.Min(Mathf.Lerp(3f, 14f, ec), r.Size.Y * 0.5f);
         var bar = _in.Docked ? new Color(_in.Body, 0.97f) : BarFill;
         if (_in.Dragging && _open < 0.5f) bar = bar.Lerp(Red, 0.5f + 0.5f * Mathf.Sin(_time * 6f));
         _box.BgColor = bar.Lerp(new Color(0f, 0f, 0f, 0.97f), Mathf.Clamp(e * 1.6f, 0f, 1f));
@@ -392,11 +446,14 @@ public sealed class Notch
         _box.CornerRadiusBottomLeft = _box.CornerRadiusBottomRight = Mathf.RoundToInt(botR);
         _c.DrawStyleBox(_box, r);
         if (e < 0.6f) return;
-        var dot = new Color(1f, 1f, 1f, 0.12f * e);
-        var inner = r.Grow(-5f);
-        float body = Mathf.Max(0f, inner.End.Y - 8f);
-        _c.DrawTextureRect(_dots, new Rect2(inner.Position.X, 2f, inner.Size.X, body), true, dot);
-        _c.DrawTextureRect(_dots, new Rect2(inner.Position.X + 6f, 2f + body, Mathf.Max(0f, inner.Size.X - 12f), Mathf.Max(0f, inner.End.Y - 2f - body)), true, dot);
+        if (_dotsOn && r.Size.Y > 26f)
+        {
+            var dot = new Color(1f, 1f, 1f, 0.12f * e);
+            var inner = r.Grow(-5f);
+            float body = Mathf.Max(0f, inner.End.Y - 8f);
+            _c.DrawTextureRect(_dots, new Rect2(inner.Position.X, 2f, inner.Size.X, body), true, dot);
+            _c.DrawTextureRect(_dots, new Rect2(inner.Position.X + 6f, 2f + body, Mathf.Max(0f, inner.Size.X - 12f), Mathf.Max(0f, inner.End.Y - 2f - body)), true, dot);
+        }
         float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 90f, 0f, 1f);
         if (a <= 0.01f) return;
         var o = Open(_size);
@@ -404,7 +461,7 @@ public sealed class Notch
         _c.DrawSetTransform(new Vector2(0f, (1f - Ease(_alpha)) * 6f));
         switch (_kind)
         {
-            case NotchKind.Idle: PaintInfo(o, a); break;
+            case NotchKind.Idle: if (MiniNow) PaintMini(o, a); else PaintInfo(o, a); break;
             case NotchKind.Detail: PaintInfo(o, a); PaintDetail(o, a); break;
             case NotchKind.Listening: PaintListening(o, c, a); break;
             case NotchKind.Thinking: PaintThinking(o, c, a); break;
@@ -432,11 +489,13 @@ public sealed class Notch
         SlotIcon(new Vector2(_slot.GetCenter().X, Row * 0.5f), a);
         var now = DateTime.Now;
         var date = Days[(int)now.DayOfWeek] + " " + now.Day + " " + Months[now.Month - 1];
-        int h12 = now.Hour % 12 == 0 ? 12 : now.Hour % 12;
-        var clock = h12.ToString("00") + ":" + now.Minute.ToString("00") + (now.Hour < 12 ? " a. m." : " p. m.");
+        var clock = Clock(now);
         float x = _slot.End.X;
-        Text(new Vector2(x, y), date, new Color(Grey, a), 11);
-        x += Width(date, 11) + 8f;
+        if (_dateOn)
+        {
+            Text(new Vector2(x, y), date, new Color(Grey, a), 11);
+            x += Width(date, 11) + 8f;
+        }
         Text(new Vector2(x, y), clock, new Color(Colors.White, a), 12);
         float rx = _gear.Position.X - 6f;
         var stats = new List<(string, int, bool)>();
@@ -444,6 +503,7 @@ public sealed class Notch
         stats.Add(("RAM", SysStats.Ram, SysStats.Ram > 85));
         stats.Add(("GPU", SysStats.Gpu, SysStats.Gpu > 90));
         stats.Add(("CPU", SysStats.Cpu, SysStats.Cpu > 90));
+        if (!_statsOn) stats.Clear();
         foreach (var (name, v, warn) in stats)
         {
             var val = v < 0 ? "--" : v + "%";

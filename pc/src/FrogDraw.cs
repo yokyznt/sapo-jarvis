@@ -133,7 +133,14 @@ public partial class Frog
     {
         var xf = BaseXf();
         var pts = new List<Vector2>();
-        foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1)) pts.Add(xf * (p * 1.14f));
+        var sweep = _vel * 0.04f;
+        bool moving = sweep.LengthSquared() > 1f;
+        foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1))
+        {
+            var q = xf * (p * 1.14f);
+            pts.Add(q);
+            if (moving) { pts.Add(q - sweep); pts.Add(q + sweep); }
+        }
         var sh = new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 6f) - Origin;
         pts.Add(sh + new Vector2(-R * 1.15f, 0));
         pts.Add(sh + new Vector2(R * 1.15f, 0));
