@@ -376,3 +376,15 @@ def test_style_store_cleans_and_caches(tmp_path):
     text = store.describe()
     assert text.startswith("uno dos x") and len(text) == 2000
     assert StyleStore(tmp_path / "s.json").describe() == text
+
+
+def test_every_personality_and_accent_fills_both_prompts(persona):
+    from sapo.config import ACCENTS, PERSONALITIES
+    for accent in ACCENTS:
+        for personality in PERSONALITIES:
+            for text in (persona.system_prompt([], personality=personality, accent=accent), persona.chat_prompt([], personality=personality, accent=accent)):
+                assert not any(k in text for k in ("{acento}", "{vulgar}", "{personalidad}", "{estilo}"))
+                assert persona.strings["accents"][accent]["habla"] in text
+                assert (persona.strings["accents"][accent]["groserias"] in text) == (personality == "grosero")
+                assert (persona.strings["clean"] in text) == (personality != "grosero")
+    assert "ironía mexicana" not in json.dumps(persona.strings, ensure_ascii=False)

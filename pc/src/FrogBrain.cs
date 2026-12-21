@@ -186,6 +186,7 @@ public partial class Frog
         {
             case "happy": _happy = 1.2f; break;
             case "sad": _sadT = 3f; break;
+            case "annoyed": _madT = 3f; break;
             case "laugh": _laughT = 1.8f; break;
         }
     }

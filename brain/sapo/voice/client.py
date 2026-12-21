@@ -20,7 +20,7 @@ from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
 from . import models
 from .engine import END_SILENCE, RATE, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
-from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels
+from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels, reader
 
 log = logging.getLogger("sapo.voice")
 
@@ -598,7 +598,11 @@ class Speaker:
             self.offer(ready, None, gen)
 
     def voice_name(self) -> str:
-        name = getattr(getattr(self.voice, "gemini", None), "voice", None)
+        sync = getattr(self.voice, "engine", None)
+        if callable(sync):
+            sync()
+        gemini = getattr(self.voice, "gemini", None)
+        name = gemini.cache_voice() if hasattr(gemini, "cache_voice") else None
         return name or (self.live.voice if self.live is not None else "")
 
     def fetch(self, text: str, blocks: queue.Queue, gen: int) -> None:
@@ -672,6 +676,9 @@ def build_voice(args: argparse.Namespace, conf: LiveConfig) -> Voice:
         gemini.voice = conf.voice.gemini_voice
         live.model = conf.voice.live_model
         live.voice = conf.voice.gemini_voice
+        accent = conf.brain.accent
+        gemini.style = "" if accent == "mexicano" else accent
+        live.reader = reader(accent)
         return conf.voice.engine
     return Voice(local, gemini, TtsCache(), engine, live=live)
 
@@ -684,6 +691,7 @@ def build_live(conf: LiveConfig) -> LiveSession:
         v.gemini_voice,
         timeout=v.live_timeout,
         settings=lambda: (conf.voice.live, conf.voice.live_model, conf.voice.gemini_voice),
+        reader=lambda: reader(conf.brain.accent),
     )
 
 

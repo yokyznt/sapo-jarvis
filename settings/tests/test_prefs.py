@@ -39,7 +39,7 @@ def test_home_uses_env(sapo_home):
 
 def test_update_preserves_unknown_keys_and_sections(sapo_home):
     write_config(sapo_home, {
-        "pc": {"skin": "menta", "pin": {"x": 960, "y": -250}, "futuro": 1},
+        "pc": {"accessory": "lentes", "pin": {"x": 960, "y": -250}, "futuro": 1},
         "brain": {"gemini_model": "gemini-flash-latest", "ollama_model": "qwen3.5:4b"},
         "otra": {"a": [1, 2]},
     })
@@ -47,7 +47,7 @@ def test_update_preserves_unknown_keys_and_sections(sapo_home):
     store.update("brain", "personality", "tierno")
     store.update("voice", "pitch", 3)
     data = read_config(sapo_home)
-    assert data["pc"] == {"skin": "menta", "pin": {"x": 960, "y": -250}, "futuro": 1, "energy": "Zen"}
+    assert data["pc"] == {"accessory": "lentes", "pin": {"x": 960, "y": -250}, "futuro": 1, "energy": "Zen"}
     assert data["brain"] == {"gemini_model": "gemini-flash-latest", "ollama_model": "qwen3.5:4b", "personality": "tierno"}
     assert data["otra"] == {"a": [1, 2]}
     assert data["voice"]["pitch"] == 3.0
@@ -63,8 +63,8 @@ def test_corrupt_config_gives_defaults_and_is_rewritten(sapo_home):
     (sapo_home / "config.json").write_text("{no es json", "utf-8")
     eff = store.effective()
     assert eff == {k: {kk: (list(vv) if isinstance(vv, list) else vv) for kk, vv in v.items()} for k, v in store.DEFAULTS.items()}
-    store.update("pc", "skin", "rosa")
-    assert read_config(sapo_home) == {"pc": {"skin": "rosa"}}
+    store.update("pc", "accessory", "corona")
+    assert read_config(sapo_home) == {"pc": {"accessory": "corona"}}
 
 
 def test_effective_replaces_invalid_values(sapo_home):
@@ -86,7 +86,7 @@ def test_effective_replaces_invalid_values(sapo_home):
     ("pc", "energy", "zen"),
     ("pc", "volume", 1.5),
     ("pc", "volume", "nan"),
-    ("pc", "skin", "../evil"),
+    ("pc", "accessory", "../evil"),
     ("pc", "monitor", -1),
     ("pc", "sounds", 1),
     ("brain", "provider", "openai"),
@@ -114,9 +114,9 @@ def test_blacklist_normalized():
 
 
 def test_remove_pin_keeps_rest(sapo_home):
-    write_config(sapo_home, {"pc": {"skin": "noche", "pin": {"x": 1, "y": 2}}, "brain": {"vision": False}})
+    write_config(sapo_home, {"pc": {"accessory": "moon", "pin": {"x": 1, "y": 2}}, "brain": {"vision": False}})
     Api().unpin()
-    assert read_config(sapo_home) == {"pc": {"skin": "noche"}, "brain": {"vision": False}}
+    assert read_config(sapo_home) == {"pc": {"accessory": "moon"}, "brain": {"vision": False}}
 
 
 def test_api_set_reports_errors(sapo_home):
@@ -215,3 +215,13 @@ def test_autostart_falls_back_to_launcher_script(tmp_path, monkeypatch):
     assert cmd == f'wscript.exe "{vbs}"'
     assert autostart.command_ok(cmd) and autostart.found()
     assert not autostart.command_ok(f'wscript.exe "{tmp_path / "no.vbs"}"')
+
+
+def test_accent_and_new_personalities(sapo_home):
+    store.update("brain", "accent", "colombiano")
+    store.update("brain", "personality", "grosero")
+    data = read_config(sapo_home)
+    assert data["brain"] == {"accent": "colombiano", "personality": "grosero"}
+    assert store.effective()["brain"]["accent"] == "colombiano"
+    with pytest.raises(ValueError):
+        store.update("brain", "accent", "ruso")

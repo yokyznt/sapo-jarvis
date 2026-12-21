@@ -220,21 +220,26 @@ class Persona:
         self.chat = chat.read_text(encoding="utf-8") if chat.is_file() else self.system
         self.strings = json.loads((root / f"{lang}.json").read_text(encoding="utf-8"))
 
-    def chat_prompt(self, facts: list[str], now: datetime | None = None, personality: str = "sarcastico", activity: str = "", style: str = "", avoid: str = "") -> str:
-        return self.fill(self.chat, facts, now, personality, activity, style).replace("{evita}", avoid or self.strings["no_avoid"])
+    def chat_prompt(self, facts: list[str], now: datetime | None = None, personality: str = "sarcastico", activity: str = "", style: str = "", avoid: str = "", accent: str = "mexicano") -> str:
+        return self.fill(self.chat, facts, now, personality, activity, style, accent).replace("{evita}", avoid or self.strings["no_avoid"])
 
-    def system_prompt(self, facts: list[str], now: datetime | None = None, personality: str = "sarcastico", activity: str = "", style: str = "") -> str:
-        return self.fill(self.system, facts, now, personality, activity, style)
+    def system_prompt(self, facts: list[str], now: datetime | None = None, personality: str = "sarcastico", activity: str = "", style: str = "", accent: str = "mexicano") -> str:
+        return self.fill(self.system, facts, now, personality, activity, style, accent)
 
-    def fill(self, template: str, facts: list[str], now: datetime | None, personality: str, activity: str, style: str) -> str:
+    def fill(self, template: str, facts: list[str], now: datetime | None, personality: str, activity: str, style: str, accent: str = "mexicano") -> str:
         now = now or datetime.now()
         listed = "\n".join(f"- {f}" for f in facts) or self.strings["no_facts"]
         tones = self.strings["personalities"]
         tone = tones.get(personality, tones["sarcastico"])
         if personality == "como_yo":
             tone = tone.replace("{estilo}", style.strip() or self.strings["no_style"])
+        accents = self.strings["accents"]
+        speech = accents.get(accent, accents["mexicano"])
+        vulgar = speech["groserias"] if personality == "grosero" else self.strings["clean"]
         return (
             template.replace("{hechos}", listed)
+            .replace("{acento}", speech["habla"])
+            .replace("{vulgar}", vulgar)
             .replace("{personalidad}", tone)
             .replace("{actividad}", activity or self.strings["no_activity"])
             .replace("{hora}", f"{self.strings['days'][now.weekday()]} {now:%H:%M}")

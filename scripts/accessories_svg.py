@@ -4,8 +4,9 @@ import math
 import pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
-skins = json.loads((root / "pc" / "skins.json").read_text(encoding="utf-8-sig"))
-out = root / "assets" / "skins"
+items = json.loads((root / "pc" / "accessories.json").read_text(encoding="utf-8-sig"))
+out = root / "assets" / "accessories"
+BODY, INK = "7fd86a", "15110f"
 out.mkdir(parents=True, exist_ok=True)
 
 R = 100.0
@@ -76,8 +77,58 @@ def accessory(kind, a, d, pre):
     return ""
 
 
+def poly(pts, fill, edge, w=4):
+    return f'<path d="M{" L".join(f"{x:.1f} {y:.1f}" for x, y in pts)}Z" fill="{fill}" stroke="{edge}" stroke-width="{w}" stroke-linejoin="round"/>'
+
+
+def back(kind, a, pre):
+    ink = "#" + INK
+    if kind == "gorro":
+        c, s = math.cos(0.12), math.sin(0.12)
+        t = lambda x, y: (R * 0.02 + x * c - y * s, -R * 0.8 + x * s + y * c)
+        dots = "".join(f'<circle cx="{t((i - 1) * R * 0.09 * (1 - k), -R * 0.72 * k)[0]:.1f}" cy="{t((i - 1) * R * 0.09 * (1 - k), -R * 0.72 * k)[1]:.1f}" r="{R * 0.045:.1f}" fill="#fff"/>' for i, k in ((i, 0.25 + i * 0.22) for i in range(3)))
+        (x0, y0), (x1, y1), (px, py) = t(-R * 0.34, 0), t(R * 0.34, 0), t(R * 0.02, -R * 0.74)
+        return (poly([t(-R * 0.34, 0), t(R * 0.02, -R * 0.72), t(R * 0.34, 0)], a, ink) + dots
+                + f'<path d="M{x0:.1f} {y0:.1f} L{x1:.1f} {y1:.1f}" stroke="#fff" stroke-width="{R * 0.08:.1f}" stroke-linecap="round"/>'
+                + f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{R * 0.1:.1f}" fill="#fff" stroke="{ink}" stroke-width="3.2"/>')
+    if kind == "corona":
+        o = -R * 0.8
+        pts = [(-R * 0.34, o), (-R * 0.38, o - R * 0.36), (-R * 0.17, o - R * 0.17), (0, o - R * 0.44), (R * 0.17, o - R * 0.17), (R * 0.38, o - R * 0.36), (R * 0.34, o)]
+        tips = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{R * 0.045:.1f}" fill="{hsv(a[1:], 0.6, 1.2, 0.1)}"/>' for x, y in (pts[1], pts[3], pts[5]))
+        gems = (f'<circle cx="0" cy="{o - R * 0.12:.1f}" r="{R * 0.06:.1f}" fill="#d71921"/>'
+                f'<circle cx="{-R * 0.2:.1f}" cy="{o - R * 0.08:.1f}" r="{R * 0.035:.1f}" fill="#4fb3ff"/><circle cx="{R * 0.2:.1f}" cy="{o - R * 0.08:.1f}" r="{R * 0.035:.1f}" fill="#4fb3ff"/>')
+        return poly(pts, a, hsv(a[1:], 1.1, 0.55)) + tips + gems
+    if kind == "mono":
+        kx, ky = R * 0.66, -R * 1.0
+        d = hsv(a[1:], 1.1, 0.6)
+        return (poly([(kx, ky), (kx - R * 0.3, ky - R * 0.17), (kx - R * 0.3, ky + R * 0.17)], a, d)
+                + poly([(kx, ky), (kx + R * 0.3, ky - R * 0.17), (kx + R * 0.3, ky + R * 0.17)], a, d)
+                + f'<circle cx="{kx:.1f}" cy="{ky:.1f}" r="{R * 0.08:.1f}" fill="{hsv(a[1:], 1, 0.9)}" stroke="{d}" stroke-width="4"/>')
+    if kind == "audifonos":
+        rx, ry, cy = R * 0.74 * 1.32, R * 0.74, -R * 0.42
+        a0, a1 = math.pi * 1.06, math.pi * 1.94
+        band = f'<path d="M{math.cos(a0) * rx:.1f} {cy + math.sin(a0) * ry:.1f} A{rx:.1f} {ry:.1f} 0 0 1 {math.cos(a1) * rx:.1f} {cy + math.sin(a1) * ry:.1f}" fill="none" stroke="#2b2b2b" stroke-width="{R * 0.08:.1f}" stroke-linecap="round"/>'
+        cups = "".join(f'<ellipse cx="{s * R * 0.98:.1f}" cy="{cy:.1f}" rx="{R * 0.14:.1f}" ry="{R * 0.22:.1f}" fill="{a}" stroke="{ink}" stroke-width="4"/>'
+                       f'<circle cx="{s * R * 0.95:.1f}" cy="{cy - R * 0.06:.1f}" r="{R * 0.04:.1f}" fill="#fff" opacity=".55"/>' for s in (-1, 1))
+        return band + cups
+    return accessory(kind, a, hsv(a[1:], 1.1, 0.7), pre)
+
+
+def front(kind, a):
+    if kind != "lentes":
+        return ""
+    rr, th, ey, ex = R * 0.27, R * 0.06, -57 * K, 50 * K
+    out = ""
+    for e in (-ex, ex):
+        out += (f'<circle cx="{e:.1f}" cy="{ey:.1f}" r="{rr:.1f}" fill="#fff" fill-opacity=".14" stroke="{a}" stroke-width="{th:.1f}"/>'
+                f'<path d="M{e - rr * 0.45:.1f} {ey - rr * 0.55:.1f} L{e - rr * 0.1:.1f} {ey - rr * 0.7:.1f}" stroke="#fff" stroke-opacity=".7" stroke-width="{th * 0.6:.1f}" stroke-linecap="round"/>')
+    out += f'<path d="M{-ex + rr:.1f} {ey:.1f} L0 {ey - rr * 0.25:.1f} L{ex - rr:.1f} {ey:.1f}" fill="none" stroke="{a}" stroke-width="{th:.1f}" stroke-linejoin="round"/>'
+    out += f'<path d="M{-ex - rr:.1f} {ey:.1f} L{-ex - rr * 1.9:.1f} {ey + rr * 0.15:.1f} M{ex + rr:.1f} {ey:.1f} L{ex + rr * 1.9:.1f} {ey + rr * 0.15:.1f}" stroke="{a}" stroke-width="{th:.1f}" stroke-linecap="round"/>'
+    return out
+
+
 def frog(s, pre):
-    b, ink = s["body"], "#" + s["outline"]
+    b, ink = BODY, "#" + INK
     top, bottom, rim = hsv(b, 0.85, 1.08), hsv(b, 1.15, 0.8), hsv(b, 1.25, 0.62)
     belly = hsv(b, 0.42, 1.1, 0.06)
     path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in outline()) + "Z"
@@ -93,7 +144,7 @@ def frog(s, pre):
                  f'<circle cx="{ex - 4.5 * q:.1f}" cy="{ey + eh * 0.22:.1f}" r="{2.6 * q:.1f}" fill="#fff" opacity=".45"/>')
     glints = (f'<ellipse cx="0" cy="0" rx="{R * 0.07:.1f}" ry="{R * 0.04:.1f}" fill="#fff" opacity=".55" transform="translate({R * 0.62:.1f} {-R * 0.6:.1f}) rotate(-34)"/>'
               f'<ellipse cx="0" cy="0" rx="{R * 0.06:.1f}" ry="{R * 0.032:.1f}" fill="#fff" opacity=".45" transform="translate({-R * 0.3:.1f} {-R * 0.92:.1f}) rotate(-20)"/>')
-    acc = accessory(s.get("accessory", "none"), "#" + s["accent"], hsv(s["accent"], 1.1, 0.7), pre)
+    acc = back(s["id"], "#" + s.get("accent", "ffffff"), pre)
     defs = (f'<linearGradient id="{pre}g" x1=".8" y1="0" x2=".2" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>'
             f'<radialGradient id="{pre}h" gradientUnits="userSpaceOnUse" cx="{R * 0.48:.1f}" cy="{-R * 0.47:.1f}" r="{R * 0.34:.1f}"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
             f'<radialGradient id="{pre}r" gradientUnits="userSpaceOnUse" cx="0" cy="{-R * 0.1:.1f}" r="{R * 1.25:.1f}"><stop offset=".72" stop-color="{rim}" stop-opacity="0"/><stop offset="1" stop-color="{rim}" stop-opacity=".42"/></radialGradient>'
@@ -101,13 +152,13 @@ def frog(s, pre):
     body = (f'<ellipse cx="0" cy="{88 * u:.1f}" rx="{R * 0.95:.1f}" ry="{R * 0.13:.1f}" fill="#000" opacity=".16"/>'
             f'<path d="{path}" fill="url(#{pre}g)"/>'
             f'<g clip-path="url(#{pre}c)"><ellipse cx="0" cy="{30 * u:.1f}" rx="{66 * u:.1f}" ry="{38 * u:.1f}" fill="{belly}"/><path d="{path}" fill="url(#{pre}r)"/><path d="{path}" fill="url(#{pre}h)"/></g>'
-            f'<path d="{path}" fill="none" stroke="{rim}" stroke-width="2.5"/>{glints}{acc}{eyes}')
+            f'<path d="{path}" fill="none" stroke="{rim}" stroke-width="2.5"/>{glints}{acc}{eyes}{front(s["id"], "#" + s.get("accent", "ffffff"))}')
     return defs, body
 
 
 for old in out.glob("*.svg"):
     old.unlink()
-for s in skins:
+for s in items:
     defs, body = frog(s, "")
     w, h = (float(v) for v in BOX.split()[2:])
     (out / f"{s['id']}.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{BOX}" width="{w:.0f}" height="{h:.0f}"><defs>{defs}</defs>{body}</svg>\n', encoding="utf-8")

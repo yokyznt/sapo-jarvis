@@ -43,7 +43,7 @@
         <div class="stage-frog" id="stage-frog"><img id="preview" alt="Vista previa del sapo"></div>
         <div class="stage-meta"><strong id="stage-name"></strong><span id="stage-size"></span></div>
       </div>
-      <div class="skins" id="skins" role="radiogroup" aria-label="Diseño"></div>
+      <div class="skins" id="accs" role="radiogroup" aria-label="Accesorio"></div>
     </div>
     <div class="group">
       <h2>Comportamiento</h2>
@@ -139,7 +139,8 @@
       <div class="row"><div class="lbl"><h3>Órdenes rápidas</h3><p class="hint">Entiende órdenes comunes al instante sin preguntarle a la IA.</p></div><label class="switch"><input type="checkbox" data-bind="brain.router" aria-label="Órdenes rápidas"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>Hablar por su cuenta</h3><p class="hint">Comenta lo que pasa sin que le hables.</p></div><label class="switch"><input type="checkbox" data-bind="brain.chatty" aria-label="Hablar por su cuenta"><span></span></label></div>
       <div class="row" id="comment-row"><div class="lbl"><h3>Cada cuánto</h3><p class="hint">Minutos entre comentarios.</p></div><div class="range"><input type="range" min="1" max="60" step="1" data-bind="brain.comment_minutes" data-type="int" data-fmt="min" aria-label="Cada cuánto comenta"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Personalidad</h3><p class="hint">«Como yo» habla como tú escribes; lo aprende la app del celular.</p></div><div class="seg" data-bind="brain.personality"><button data-v="sarcastico">Sarcástico</button><button data-v="tierno">Tierno</button><button data-v="tranquilo">Tranquilo</button><button data-v="como_yo">Como yo</button></div></div>
+      <div class="row"><div class="lbl"><h3>Personalidad</h3><p class="hint">«Como yo» habla como tú escribes; lo aprende la app del celular.</p></div><div class="seg" data-bind="brain.personality"><button data-v="sarcastico">Sarcástico</button><button data-v="tierno">Amable</button><button data-v="tranquilo">Tranquilo</button><button data-v="chistoso">Chistoso</button><button data-v="grosero">Grosero</button><button data-v="como_yo">Como yo</button></div></div>
+      <div class="row"><div class="lbl"><h3>Acento</h3><p class="hint">Cómo habla y cómo suena su voz.</p></div><div class="seg" data-bind="brain.accent"><button data-v="mexicano">Mexicano</button><button data-v="argentino">Argentino</button><button data-v="espanol">Español</button><button data-v="colombiano">Colombiano</button><button data-v="chileno">Chileno</button><button data-v="neutro">Neutro</button></div></div>
       <div class="row"><div class="lbl"><h3>Atención</h3><p class="hint">Se da cuenta si lo ignoras o si estás ocupado.</p></div><label class="switch"><input type="checkbox" data-bind="brain.attention" aria-label="Atención"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>Visión</h3><p class="hint">Puede mirar tu pantalla para comentar.</p></div><label class="switch"><input type="checkbox" data-bind="brain.vision" aria-label="Visión"><span></span></label></div>
     </div>

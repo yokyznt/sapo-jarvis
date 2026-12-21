@@ -18,7 +18,7 @@ class Api:
         cfg = store.effective()
         return {
             "config": cfg,
-            "skins": system.skins(),
+            "accessories": system.accessories(),
             "monitors": system.monitors(),
             "devices": system.audio_devices(),
             "voices": {"local": system.LOCAL_VOICES, "gemini": system.GEMINI_VOICES},
@@ -100,6 +100,9 @@ class Api:
             return {"ok": False, "message": "Primero pega una key."}
         ok, message = gemini.test_key(key)
         return {"ok": ok, "message": message.replace(key, "•••")}
+
+    def check_command(self, command: str) -> bool:
+        return isinstance(command, str) and autostart.command_ok(command)
 
     def set_autostart(self, enabled: bool, command: str) -> dict:
         try:
