@@ -221,6 +221,7 @@ public partial class Frog
         DrawSetTransformMatrix(Transform2D.Identity);
         DrawShadow();
         DrawSetTransformMatrix(xf);
+        DrawFeet();
         DrawSoftBody(_jelly.Outline(Vector2.Zero, Vector2.One, 3));
         DrawAccessory();
         DrawEye(xf, -1);

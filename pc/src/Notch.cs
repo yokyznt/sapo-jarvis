@@ -439,9 +439,9 @@ public sealed class Notch
         if (_in.Dragging && _open < 0.5f) bar = bar.Lerp(Red, 0.5f + 0.5f * Mathf.Sin(_time * 6f));
         _box.BgColor = bar.Lerp(new Color(0f, 0f, 0f, 0.97f), Mathf.Clamp(e * 1.6f, 0f, 1f));
         bool dock = _kind == NotchKind.Dock && e > 0.5f;
-        _box.BorderColor = dock ? new Color(Red, 0.9f) : new Color(0f, 0f, 0f, 0.55f).Lerp(new Color(1f, 1f, 1f, 0.1f), e);
-        _box.SetBorderWidthAll(dock ? 2 : 1);
-        _box.BorderWidthTop = e > 0.6f ? 0 : 1;
+        _box.BorderColor = dock ? new Color(Red, 0.9f) : new Color(0f, 0f, 0f, 0f);
+        _box.SetBorderWidthAll(dock ? 2 : 0);
+        _box.BorderWidthTop = 0;
         _box.CornerRadiusTopLeft = _box.CornerRadiusTopRight = Mathf.RoundToInt(topR);
         _box.CornerRadiusBottomLeft = _box.CornerRadiusBottomRight = Mathf.RoundToInt(botR);
         _c.DrawStyleBox(_box, r);
@@ -687,6 +687,10 @@ public sealed class Notch
         _c.DrawStyleBox(sb, b);
         _c.DrawCircle(hl, 5f, body, true, -1f, true);
         _c.DrawCircle(hr, 5f, body, true, -1f, true);
+        sb.BgColor = new Color(Color.FromHsv(_in.Body.H, _in.Body.S * 0.42f, Mathf.Min(1f, _in.Body.V * 1.1f + 0.06f)), a);
+        sb.SetCornerRadiusAll(4);
+        _c.DrawStyleBox(sb, new Rect2(c + new Vector2(-7f, 1.5f), new Vector2(14f, 6.5f)));
+        sb.SetCornerRadiusAll(7);
         var eye = new Color(0.04f, 0.04f, 0.04f, a);
         foreach (var e in new[] { hl, hr })
         {

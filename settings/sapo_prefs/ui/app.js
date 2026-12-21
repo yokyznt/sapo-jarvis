@@ -175,7 +175,12 @@ function renderStage() {
   $("#stage-name").textContent = skin.name;
   if (frog.dataset.skin !== skin.id) {
     frog.dataset.skin = skin.id;
-    if (skin.svg) $("#preview").src = svgUrl(skin.svg);
+    if (skin.svg) {
+      $("#preview").src = svgUrl(skin.svg);
+      const sym = $("#frog");
+      sym.setAttribute("viewBox", (skin.svg.match(/viewBox="([^"]+)"/) || [])[1] || "-135 -158 270 262");
+      sym.innerHTML = skin.svg.slice(skin.svg.indexOf(">") + 1, skin.svg.lastIndexOf("</svg>")).replace(/id="(\w)"/g, 'id="sk$1"').replace(/url\(#(\w)\)/g, "url(#sk$1)");
+    }
     frog.classList.remove("pop");
     void frog.offsetWidth;
     frog.classList.add("pop");

@@ -77,6 +77,7 @@ public partial class Frog
                 ind.Add(a); ind.Add(d); ind.Add(b);
             }
         RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), ind.ToArray(), pts, cols);
+        DrawBelly(outline);
         var edge = new Vector2[n + 1];
         for (int i = 0; i <= n; i++) edge[i] = outline[i % n];
         var line = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.25f), Skin.V * 0.62f);
@@ -86,7 +87,47 @@ public partial class Frog
         DrawSetTransformMatrix(BaseXf() * new Transform2D(-0.6f, new Vector2(1f, 0.55f), 0f, new Vector2(R * 0.62f, -R * 0.6f)));
         DrawCircle(Vector2.Zero, R * 0.07f, new Color(1f, 1f, 1f, 0.5f), true, -1f, true);
         DrawCircle(Vector2.Zero, R * 0.1f, new Color(1f, 1f, 1f, 0.12f), true, -1f, true);
+        DrawSetTransformMatrix(BaseXf() * new Transform2D(-0.35f, new Vector2(1f, 0.55f), 0f, new Vector2(-R * 0.3f, -R * 0.92f)));
+        DrawCircle(Vector2.Zero, R * 0.06f, new Color(1f, 1f, 1f, 0.45f), true, -1f, true);
         DrawSetTransformMatrix(BaseXf());
+    }
+
+    void DrawBelly(Vector2[] outline)
+    {
+        float u = R * Jelly.Unit;
+        var c = new Vector2(0f, 30f * u);
+        var e = new Vector2[40];
+        for (int i = 0; i < e.Length; i++)
+        {
+            float a = Mathf.Tau * i / e.Length;
+            e[i] = c + new Vector2(Mathf.Cos(a) * 66f * u, Mathf.Sin(a) * 38f * u);
+        }
+        var b = Largest(Geometry2D.IntersectPolygons(e, outline));
+        if (b == null) return;
+        var col = Color.FromHsv(Skin.H, Skin.S * 0.42f, Mathf.Min(1f, Skin.V * 1.1f + 0.06f));
+        DrawColoredPolygon(b, col);
+        var loop = new Vector2[b.Length + 1];
+        b.CopyTo(loop, 0);
+        loop[^1] = b[0];
+        DrawPolyline(loop, col, 1.5f, true);
+    }
+
+    void DrawFeet()
+    {
+        float u = R * Jelly.Unit;
+        var col = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.15f), Skin.V * 0.74f);
+        var line = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.25f), Skin.V * 0.62f);
+        var xf = BaseXf();
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float ang = side > 0 ? 0.73f : Mathf.Pi - 0.73f;
+            var at = _jelly.At(ang);
+            var c = at * 0.9f + new Vector2(side * 4f * u, 4f * u);
+            DrawSetTransformMatrix(xf * new Transform2D(0f, new Vector2(1f, 0.42f), 0f, c));
+            DrawCircle(Vector2.Zero, 31f * u, col, true, -1f, true);
+            DrawArc(Vector2.Zero, 31f * u, 0f, Mathf.Tau, 32, line, 4f, true);
+        }
+        DrawSetTransformMatrix(xf);
     }
 
     void DrawShadow()
