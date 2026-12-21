@@ -91,6 +91,9 @@ function render() {
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
   $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
   renderNotch();
+  renderLayout();
+  renderPos();
+  renderIa();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
   $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
@@ -158,10 +161,22 @@ function renderNotch() {
   const d = new Date();
   n.dataset.rest = p.notch_reposo;
   n.classList.toggle("off", p.notch === "apagado");
-  n.classList.toggle("nodots", !p.notch_puntos);
   n.classList.toggle("nostats", !p.notch_stats);
-  n.classList.toggle("nodate", !p.notch_fecha);
-  n.dataset.pos = p.notch_pos || "centro";
+  n.classList.toggle("nodate", !p.notch_fecha || !(p.notch_layout || DEFAULT_LAYOUT).izq.concat((p.notch_layout || DEFAULT_LAYOUT).der).includes("fecha"));
+  n.dataset.pos = "centro";
+  const L = p.notch_layout || DEFAULT_LAYOUT, top = L.izq.concat(L.der);
+  n.querySelector(".ndot").hidden = !top.includes("sapo");
+  n.querySelector(".nfrog").hidden = !top.includes("sapo");
+  $("#nclock").hidden = !top.includes("reloj");
+  n.querySelector(".nbat").hidden = true;
+  const usage = ((S.ia || {}).usage || []).map(u => u.five_hour).filter(v => typeof v === "number");
+  const sample = { cpu: ["CPU", "12%"], gpu: ["GPU", "8%"], ram: ["RAM", "46%"], bateria: ["BAT", "87%"], disco: ["DISCO", "63%"], ia: ["IA", usage.length ? Math.round(Math.max(...usage)) + "%" : "--"], animo: ["ÁNIMO", "80%"], energia: ["ENERGÍA", "64%"], hambre: ["HAMBRE", "20%"], cerebro: ["CEREBRO", "conectado"], encendida: ["ENCENDIDA", "3h 12m"], semana: ["SEMANA", "51"], sonido: ["CROACS", "sí"], temporizador: ["TIMER", ""] };
+  const st = $("#nstats");
+  st.replaceChildren();
+  L.der.filter(id => sample[id] && (p.notch_stats || !["cpu", "gpu", "ram", "bateria", "disco"].includes(id))).forEach(id => { const em = document.createElement("em"); em.textContent = sample[id][0]; st.append(em, " " + sample[id][1] + " "); });
+  const shape = $("#nshape");
+  shape.style.outline = p.notch_borde ? "1px solid " + (ACCENT[p.notch_color] || ACCENT.rojo) : "";
+  shape.style.borderRadius = p.notch_redondez === "cuadrado" ? "0 0 5px 5px" : p.notch_redondez === "redondo" ? "0 0 22px 22px" : "";
   n.dataset.fill = p.notch_fondo || "negro";
   n.dataset.mini = p.notch_mini || "hora";
   n.classList.toggle("notimer", !p.notch_timer);
@@ -688,6 +703,277 @@ function gallery() {
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
 }
 
+const ZONE_NAMES = ["izq", "der", "abajo"];
+const WIDGET_MAX = 12;
+const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["ia", "cpu", "gpu", "ram", "bateria"], abajo: ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"] };
+let picked = null;
+let dragId = null;
+
+function cloneLayout(l) {
+  return { izq: [...l.izq], der: [...l.der], abajo: [...l.abajo] };
+}
+
+function widgetName(id) {
+  const w = (S.notch_widgets || []).find(x => x.id === id);
+  return w ? w.name : id;
+}
+
+function layoutWith(id, zone, index) {
+  const next = cloneLayout(S.config.pc.notch_layout);
+  for (const z of ZONE_NAMES) next[z] = next[z].filter(v => v !== id);
+  if (zone) {
+    if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " widgets por zona."); return null; }
+    next[zone].splice(Math.max(0, Math.min(index ?? next[zone].length, next[zone].length)), 0, id);
+  }
+  return next;
+}
+
+async function saveLayout(next) {
+  if (!next) return;
+  const prev = S.config.pc.notch_layout;
+  S.config.pc.notch_layout = next;
+  picked = null;
+  renderLayout();
+  const ok = await put("pc.notch_layout", next);
+  if (!ok) { S.config.pc.notch_layout = prev; renderLayout(); }
+}
+
+function wchip(id, opts = {}) {
+  const el = document.createElement("div");
+  el.className = "wchip";
+  el.dataset.id = id;
+  el.setAttribute("role", "listitem");
+  el.tabIndex = 0;
+  el.draggable = true;
+  el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || "";
+  el.textContent = widgetName(id);
+  el.setAttribute("aria-pressed", String(picked === id));
+  if (opts.used) el.classList.add("used");
+  el.ondragstart = e => {
+    dragId = id;
+    picked = null;
+    e.dataTransfer.setData("text/plain", id);
+    e.dataTransfer.effectAllowed = "move";
+    requestAnimationFrame(() => el.classList.add("drag"));
+  };
+  el.ondragend = () => { dragId = null; el.classList.remove("drag"); clearMarks(); };
+  el.onclick = e => {
+    e.stopPropagation();
+    if (picked && picked !== id && el.parentElement.parentElement.dataset.zone) {
+      const zone = el.parentElement.parentElement.dataset.zone;
+      const idx = [...el.parentElement.children].indexOf(el);
+      saveLayout(layoutWith(picked, zone, idx));
+      return;
+    }
+    picked = picked === id ? null : id;
+    renderLayout();
+    const again = $(`#notch-editor .wchip[data-id="${id}"]`);
+    if (again) again.focus();
+  };
+  el.onkeydown = e => chipKey(e, el, id);
+  return el;
+}
+
+function locate(id) {
+  const l = S.config.pc.notch_layout;
+  for (const z of ZONE_NAMES) { const i = l[z].indexOf(id); if (i >= 0) return [z, i]; }
+  return [null, -1];
+}
+
+function chipKey(e, el, id) {
+  const [zone, idx] = locate(id);
+  const moveTo = (z, i) => { saveLayout(layoutWith(id, z, i)).then(() => { const n = $(`#notch-editor .wchip[data-id="${id}"]`); if (n) n.focus(); }); };
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.onclick(e); return; }
+  if (!zone) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const to = idx + (e.key === "ArrowLeft" ? -1 : 1);
+    if (to >= 0 && to < S.config.pc.notch_layout[zone].length) moveTo(zone, to);
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const order = e.key === "ArrowDown" ? { izq: "abajo", der: "abajo", abajo: "abajo" } : { abajo: "izq", izq: "izq", der: "der" };
+    if (order[zone] !== zone) moveTo(order[zone], undefined);
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    e.preventDefault();
+    saveLayout(layoutWith(id, null));
+  }
+}
+
+function clearMarks() {
+  $$("#notch-editor .over, #notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("over", "before", "tail-mark"));
+}
+
+function dropIndex(box, x, y) {
+  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  for (let i = 0; i < kids.length; i++) {
+    const r = kids[i].getBoundingClientRect();
+    if (y < r.top) return i;
+    if (y <= r.bottom && x < r.left + r.width / 2) return i;
+  }
+  return kids.length;
+}
+
+function markDrop(box, idx) {
+  $$("#notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("before", "tail-mark"));
+  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  if (idx < kids.length) kids[idx].classList.add("before");
+  else box.classList.add("tail-mark");
+}
+
+function renderLayout() {
+  const l = S.config.pc.notch_layout;
+  const used = new Set(ZONE_NAMES.flatMap(z => l[z]));
+  ZONE_NAMES.forEach(z => {
+    const box = $(`#nmock .zone[data-zone="${z}"] .zitems`);
+    const kids = l[z].map(id => wchip(id));
+    if (!kids.length) { const e = document.createElement("span"); e.className = "zempty"; e.textContent = "VACÍA"; kids.push(e); }
+    box.replaceChildren(...kids);
+    box.parentElement.classList.toggle("armed", !!picked);
+  });
+  const pal = $("#npalette");
+  const catalog = S.notch_widgets || [];
+  const extra = [...used].filter(id => !catalog.some(w => w.id === id));
+  pal.replaceChildren(...[...catalog.map(w => w.id), ...extra].map(id => wchip(id, { used: used.has(id) })));
+  $("#npalette-empty").hidden = catalog.length > 0;
+  pal.classList.toggle("armed", !!picked && used.has(picked));
+}
+
+function initLayout() {
+  $$("#notch-editor .zone").forEach(zone => {
+    const box = $(".zitems", zone);
+    const z = zone.dataset.zone;
+    zone.ondragover = e => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; zone.classList.add("over"); markDrop(box, dropIndex(box, e.clientX, e.clientY)); };
+    zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) clearMarks(); };
+    zone.ondrop = e => {
+      e.preventDefault();
+      const id = dragId || e.dataTransfer.getData("text/plain");
+      const idx = dropIndex(box, e.clientX, e.clientY);
+      clearMarks();
+      if (id) saveLayout(layoutWith(id, z, idx));
+    };
+    zone.onclick = () => { if (picked) saveLayout(layoutWith(picked, z, undefined)); };
+    zone.onkeydown = e => { if (e.target === zone && (e.key === "Enter" || e.key === " ") && picked) { e.preventDefault(); saveLayout(layoutWith(picked, z, undefined)); } };
+  });
+  const pal = $("#npalette");
+  pal.ondragover = e => { if (!dragId) return; e.preventDefault(); pal.classList.add("over"); };
+  pal.ondragleave = () => pal.classList.remove("over");
+  pal.ondrop = e => { e.preventDefault(); pal.classList.remove("over"); const id = dragId || e.dataTransfer.getData("text/plain"); if (id) saveLayout(layoutWith(id, null)); };
+  pal.onclick = () => { if (picked && locate(picked)[0]) saveLayout(layoutWith(picked, null)); };
+  $("#nlayout-reset").onclick = () => saveLayout(cloneLayout(DEFAULT_LAYOUT));
+  $("#npos-center").onclick = async () => { if (await put("pc.notch_pos", "auto")) renderPos(); };
+}
+
+function renderPos() {
+  const p = S.config.pc.notch_pos;
+  $("#npos-hint").textContent = p === "auto" ? "Automática: centrada arriba." : "Personalizada: " + Math.round(p.x * 100) + "% horizontal, " + Math.round(p.y * 100) + "% vertical.";
+  $("#npos-center").disabled = p === "auto";
+}
+
+const IA_NAMES = { claude: "Claude", codex: "Codex" };
+
+function iaBar(label, v) {
+  const d = document.createElement("div");
+  d.className = "ia-bar";
+  const b = document.createElement("b");
+  b.textContent = v == null ? "--" : Math.round(v) + "%";
+  d.append(label + " ", b);
+  const i = document.createElement("i");
+  const e = document.createElement("em");
+  e.style.width = (v == null ? 0 : Math.max(0, Math.min(100, v))) + "%";
+  i.append(e);
+  d.append(i);
+  return d;
+}
+
+function resetText(iso) {
+  const t = Date.parse(iso || "");
+  if (!t) return "";
+  const m = Math.max(0, Math.round((t - Date.now()) / 60000));
+  return " · reinicia en " + (m >= 1440 ? Math.floor(m / 1440) + " d" : m >= 60 ? Math.floor(m / 60) + " h" : m + " min");
+}
+
+function renderIa() {
+  const ia = S.ia || { remote: [], usage: [] };
+  const rows = [];
+  const claimed = new Set();
+  ia.usage.forEach(u => {
+    const r = ia.remote.find(x => x.name === u.name && x.provider === u.provider);
+    if (r) claimed.add(r.id);
+    rows.push({ name: u.name, provider: u.provider, usage: u, remote: r });
+  });
+  ia.remote.filter(r => !claimed.has(r.id)).forEach(r => rows.push({ name: r.name, provider: r.provider, usage: null, remote: r }));
+  const items = rows.map(r => {
+    const el = document.createElement("div");
+    el.className = "ia-item";
+    const head = document.createElement("div");
+    const h = document.createElement("h3");
+    h.textContent = r.name;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = (IA_NAMES[r.provider] || r.provider) + (r.remote ? " · otra compu" : " · esta PC") + (r.usage ? resetText(r.usage.resets_at) : " · sin datos");
+    head.append(h, meta);
+    el.append(head);
+    if (r.remote) {
+      const x = document.createElement("button");
+      x.className = "btn danger";
+      x.textContent = "Quitar";
+      x.onclick = async () => {
+        const res = await pywebview.api.ia_remove(r.remote.id);
+        if (res.ok) { S.ia = res.ia; renderIa(); } else toast(res.error);
+      };
+      el.append(x);
+    }
+    const bars = document.createElement("div");
+    bars.className = "ia-bars";
+    bars.append(iaBar("5 h", r.usage ? r.usage.five_hour : null), iaBar("7 d", r.usage ? r.usage.seven_day : null));
+    el.append(bars);
+    return el;
+  });
+  $("#ia-list").replaceChildren(...items);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  const t = document.createElement("textarea");
+  t.value = text;
+  t.style.position = "fixed";
+  t.style.opacity = "0";
+  document.body.append(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  t.remove();
+  return ok;
+}
+
+function initIa() {
+  ["claude", "codex"].forEach(p => {
+    $("#ia-cmd-" + p).onclick = async () => {
+      const r = await pywebview.api.ia_command(p);
+      if (r.ok && await copyText(r.command)) toast("Comando copiado. Pégalo en PowerShell de la otra compu.");
+      else toast(r.ok ? "No pude copiar al portapapeles." : r.error);
+    };
+  });
+  const add = async () => {
+    const inp = $("#ia-code");
+    const code = inp.value.trim();
+    if (!code) return;
+    const r = await pywebview.api.ia_add(code);
+    inp.value = "";
+    const res = $("#ia-result");
+    res.className = "result " + (r.ok ? "ok" : "bad");
+    res.textContent = r.ok ? "Cuenta agregada." : r.error;
+    if (r.ok) { S.ia = r.ia; renderIa(); }
+  };
+  $("#ia-add").onclick = add;
+  $("#ia-code").onkeydown = e => { if (e.key === "Enter") add(); };
+  setInterval(async () => {
+    if ($("#tab-cerebro").hidden) return;
+    const r = await pywebview.api.ia_state();
+    if (r.ok) { S.ia = r.ia; renderIa(); }
+  }, 30000);
+}
+
 async function start() {
   S = await pywebview.api.state();
   document.body.classList.toggle("max", !!S.maximized);
@@ -695,6 +981,8 @@ async function start() {
   $("#home").textContent = S.about.home;
   gallery();
   bind();
+  initLayout();
+  initIa();
   render();
   const first = (START_TAB && $(`nav button[data-tab="${START_TAB}"]`)) || $("nav button");
   showTab(first);

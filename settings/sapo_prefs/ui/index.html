@@ -66,19 +66,43 @@
       <div class="nshape" id="nshape"><i class="ndot"></i><i class="nfrog"></i><span class="ndate" id="ndate"></span><b class="nclock" id="nclock"></b><span class="nbat">87%</span><span class="nstats" id="nstats"><em>CPU</em> 12% <em>GPU</em> 8% <em>RAM</em> 46%</span><span class="ngear"></span><div class="nchips"><span>5 min</span><span>15 min</span><span>25 min</span><span class="nsnd">Croacs: sí</span></div></div>
       <p class="npre-tip">Pasa el mouse para verlo abierto</p>
     </div>
+    <div class="group" id="notch-editor">
+      <h2>Distribución</h2>
+      <p class="hint">Arrastra un widget de la lista a una zona, reordénalo dentro de ella o suéltalo en la lista para quitarlo. Con toque o teclado: elige un widget (Enter) y luego toca o pulsa Enter en la zona. Flechas lo mueven; Supr lo quita.</p>
+      <div class="nmock" id="nmock">
+        <div class="nmock-top">
+          <div class="zone" data-zone="izq" tabindex="0" role="list" aria-label="Zona izquierda"><h4>Izquierda</h4><div class="zitems"></div></div>
+          <div class="nmock-cam" aria-hidden="true"></div>
+          <div class="zone" data-zone="der" tabindex="0" role="list" aria-label="Zona derecha"><h4>Derecha</h4><div class="zitems"></div></div>
+        </div>
+        <div class="zone zone-low" data-zone="abajo" tabindex="0" role="list" aria-label="Zona de abajo"><h4>Abajo (al abrir)</h4><div class="zitems"></div></div>
+      </div>
+      <h4 class="sub">Widgets</h4>
+      <div class="palette" id="npalette" data-zone="paleta" role="list" aria-label="Widgets disponibles"></div>
+      <p class="hint" id="npalette-empty" hidden>La lista de widgets aún no está disponible.</p>
+      <div class="keyline"><span class="grow"></span><button class="btn" id="nlayout-reset">Restaurar distribución</button></div>
+    </div>
+    <div class="group">
+      <h2>Ventana</h2>
+      <div class="row"><div class="lbl"><h3>Posición</h3><p class="hint" id="npos-hint"></p></div><button class="btn" id="npos-center">Recentrar</button></div>
+      <div class="row"><div class="lbl"><h3>Pegar al borde</h3><p class="hint">Al arrastrarlo se pega solo a la orilla de arriba.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_pegar" aria-label="Pegar al borde"><span></span></label></div>
+      <div class="row"><div class="lbl"><h3>Opacidad</h3></div><div class="range"><input type="range" min="0.3" max="1" step="0.05" data-bind="pc.notch_opacidad" data-type="float" data-fmt="pct" aria-label="Opacidad"><output></output></div></div>
+      <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="range"><input type="range" min="0.8" max="1.5" step="0.05" data-bind="pc.notch_escala" data-type="float" data-fmt="x" aria-label="Tamaño"><output></output></div></div>
+      <div class="row"><div class="lbl"><h3>Auto-ocultar</h3><p class="hint">Se esconde cuando no lo usas y reaparece al acercar el mouse.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_auto_ocultar" aria-label="Auto-ocultar"><span></span></label></div>
+    </div>
     <div class="group">
       <h2>Pantalla</h2>
       <div class="row"><div class="lbl"><h3>Monitor</h3><p id="notch-hint" class="hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
       <div class="row"><div class="lbl"><h3>Siempre en pantalla</h3><p class="hint">También encima de juegos, videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Siempre en pantalla"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>En reposo</h3><p class="hint" id="rest-hint"></p></div><div class="seg pics" data-bind="pc.notch_reposo"><button data-v="barra"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="22" y="4" width="20" height="3" rx="1.5" fill="#ddd"/></svg>Barra</button><button data-v="mini"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="18" y="1" width="28" height="10" rx="5" fill="#000"/><rect x="25" y="5" width="14" height="2" rx="1" fill="#fff"/></svg>Reloj</button><button data-v="abierto"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="5" y="1" width="54" height="13" rx="5" fill="#000"/><circle cx="11" cy="7.5" r="1.6" fill="#d71921"/><rect x="15" y="6.5" width="14" height="2" rx="1" fill="#fff"/><rect x="40" y="6.5" width="14" height="2" rx="1" fill="#888"/></svg>Abierto</button></div></div>
-      <div class="row"><div class="lbl"><h3>Posición</h3><p class="hint">Dónde vive en la orilla de arriba.</p></div><div class="seg" data-bind="pc.notch_pos"><button data-v="izquierda">Izquierda</button><button data-v="centro">Centro</button><button data-v="derecha">Derecha</button></div></div>
       <div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
     </div>
     <div class="group">
       <h2>Estilo</h2>
       <div class="row"><div class="lbl"><h3>Color</h3><p class="hint">Acento de luces, avisos y arrastre.</p></div><div class="seg swatch" data-bind="pc.notch_color"><button data-v="rojo" style="--c:#d71921" title="Rojo" aria-label="Rojo"></button><button data-v="blanco" style="--c:#ededed" title="Blanco" aria-label="Blanco"></button><button data-v="verde" style="--c:#3ddc84" title="Verde" aria-label="Verde"></button><button data-v="azul" style="--c:#38a3ff" title="Azul" aria-label="Azul"></button><button data-v="ambar" style="--c:#ffb020" title="Ámbar" aria-label="Ámbar"></button><button data-v="morado" style="--c:#a970ff" title="Morado" aria-label="Morado"></button></div></div>
-      <div class="row"><div class="lbl"><h3>Trama de puntos</h3><p class="hint">Fondo punteado al abrirse.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_puntos" aria-label="Trama de puntos"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>Fondo</h3><p class="hint">Vidrio deja ver un poco lo de atrás.</p></div><div class="seg fills" data-bind="pc.notch_fondo"><button data-v="negro"><i style="--f:#000"></i>Negro</button><button data-v="vidrio"><i style="--f:rgba(20,26,30,.6)"></i>Vidrio</button><button data-v="sapo"><i style="--f:#163a20"></i>Del sapo</button></div></div>
+      <div class="row"><div class="lbl"><h3>Esquinas</h3></div><div class="seg" data-bind="pc.notch_redondez"><button data-v="cuadrado">Rectas</button><button data-v="normal">Normales</button><button data-v="redondo">Redondas</button></div></div>
+      <div class="row"><div class="lbl"><h3>Borde de color</h3><p class="hint">Una línea fina del color de acento al abrirse.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_borde" aria-label="Borde de color"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
     </div>
     <div class="group">
@@ -87,7 +111,7 @@
       <div class="row"><div class="lbl"><h3>Segundos</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>Fecha</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_fecha" aria-label="Fecha"><span></span></label></div>
       <div class="row"><div class="lbl"><h3>Uso de la PC</h3><p class="hint">CPU, GPU, RAM y batería. Apagado no mide nada.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_stats" aria-label="Uso de la PC"><span></span></label></div>
-      <div class="row"><div class="lbl"><h3>En la pastilla</h3><p class="hint">Lo que se ve con el notch en reposo.</p></div><div class="seg" data-bind="pc.notch_mini"><button data-v="hora">Hora</button><button data-v="sapo">Sapo y hora</button><button data-v="bateria">Hora y batería</button></div></div>
+      <div class="row"><div class="lbl"><h3>En la pastilla</h3><p class="hint">Lo que se ve con el notch en reposo.</p></div><div class="seg" data-bind="pc.notch_mini"><button data-v="hora">Hora</button><button data-v="sapo">Sapo y hora</button><button data-v="bateria">Hora y batería</button><button data-v="ia">Hora e IA</button></div></div>
     </div>
     <div class="group">
       <h2>Funciones</h2>
@@ -163,6 +187,24 @@
           <button class="btn danger" id="key-del">Borrar</button>
         </div>
         <p class="result" id="key-result" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="group" id="ia-group">
+      <h2>Uso de IA</h2>
+      <div class="row"><div class="lbl"><h3>Medir mi uso</h3><p class="hint">Cada 5 min revisa cuánto te queda en Claude Code y Codex. Basta con tener la sesión iniciada en esta PC (claude o codex login); para otra compu usa el comando de abajo. Ponlo en el notch con el widget «Uso de IA».</p></div><label class="switch"><input type="checkbox" data-bind="brain.ia_usage" aria-label="Medir uso de IA"><span></span></label></div>
+      <div class="ia-list" id="ia-list"></div>
+      <div class="keybox">
+        <div class="row"><div class="lbl"><h3>Cuenta de otra compu</h3><p class="hint ia-warn">Solo con permiso del dueño de la cuenta. El token se guarda cifrado con tu usuario de Windows, nunca en config.json.</p></div></div>
+        <div class="keyline">
+          <button class="btn" id="ia-cmd-claude">Copiar comando Claude</button>
+          <button class="btn" id="ia-cmd-codex">Copiar comando Codex</button>
+        </div>
+        <p class="hint">Pega el comando en PowerShell de la otra compu; imprime un código sapo-ia:… que pegas aquí.</p>
+        <div class="keyline">
+          <input type="password" id="ia-code" class="field" placeholder="sapo-ia:…" autocomplete="off" spellcheck="false" aria-label="Código de cuenta">
+          <button class="btn primary" id="ia-add">Agregar</button>
+        </div>
+        <p class="result" id="ia-result" aria-live="polite"></p>
       </div>
     </div>
     <div class="group">

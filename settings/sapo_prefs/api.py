@@ -1,7 +1,7 @@
 import os
 import threading
 
-from . import __version__, autostart, gemini, mic, phone, secrets, store, system, voicetest
+from . import __version__, autostart, gemini, ia, mic, phone, secrets, store, system, voicetest
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -17,10 +17,16 @@ class Api:
         self._frame = None
 
     def state(self) -> dict:
+        try:
+            store.drop_legacy()
+        except OSError:
+            pass
         cfg = {**store.effective(), **store.lists()}
         return {
             "config": cfg,
             "accessories": system.accessories(),
+            "notch_widgets": system.notch_widgets(),
+            "ia": ia.state(),
             "monitors": system.monitors(),
             "devices": system.audio_devices(),
             "voices": {"local": system.LOCAL_VOICES, "gemini": system.GEMINI_VOICES},
@@ -56,6 +62,33 @@ class Api:
             return {"ok": False, "error": str(e).strip("'")}
         except OSError:
             return {"ok": False, "error": "No pude guardar el archivo de configuración."}
+
+    def ia_add(self, code: str) -> dict:
+        try:
+            with self._lock:
+                ia.add(code or "")
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        except OSError:
+            return {"ok": False, "error": "Windows no pudo cifrar o guardar la cuenta."}
+        return {"ok": True, "ia": ia.state()}
+
+    def ia_remove(self, account_id: str) -> dict:
+        try:
+            with self._lock:
+                ia.remove(account_id or "")
+        except OSError:
+            return {"ok": False, "error": "No pude quitar la cuenta."}
+        return {"ok": True, "ia": ia.state()}
+
+    def ia_state(self) -> dict:
+        return {"ok": True, "ia": ia.state()}
+
+    def ia_command(self, provider: str) -> dict:
+        try:
+            return {"ok": True, "command": ia.command(provider)}
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
 
     def set_listen(self, mode: str) -> dict:
         if mode not in LISTEN:

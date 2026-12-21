@@ -36,6 +36,18 @@ def accessories() -> list[dict]:
     return out
 
 
+def notch_widgets() -> list[dict]:
+    try:
+        items = json.loads((resource_root() / "pc" / "notch_widgets.json").read_text("utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for w in items if isinstance(items, list) else []:
+        if isinstance(w, dict) and isinstance(w.get("id"), str):
+            out.append({"id": w["id"], "name": str(w.get("name", w["id"])), "desc": str(w.get("desc", ""))})
+    return out
+
+
 class _MonitorInfo(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
 
