@@ -17,6 +17,7 @@ from sapo.clips import (
     Recorder,
     assemble,
     find_ffmpeg,
+    medal_hotkey,
     parse_hotkey,
     pick_output,
     select,
@@ -237,7 +238,7 @@ def test_live_config_reads_clips(tmp_path):
 def clipper_with(method, keys, recorder=None, enabled=True, folder=""):
     conf = static_config()
     conf.clips = ClipsConfig(enabled=enabled, method=method, medal_hotkey="Ctrl+Alt+F10" if method == "medal" else "F8", folder=folder)
-    return Clipper(conf, recorder, videos=lambda: Path("C:/Videos"), keys=keys)
+    return Clipper(conf, recorder, videos=lambda: Path("C:/Videos"), keys=keys, medal=lambda: None)
 
 
 async def test_medal_and_gamebar_send_hotkeys_mocked():
@@ -249,6 +250,17 @@ async def test_medal_and_gamebar_send_hotkeys_mocked():
     assert r.state == "saved" and sent[-1] == GAMEBAR
     assert parse_hotkey("F8") == [0x77]
     assert parse_hotkey("Ctrl++") is None
+
+
+async def test_medal_uses_the_hotkey_set_in_medal(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"x": {"triggerHotkeys": [{"action": "segment_toggle", "device": "keyboard", "inputs": "ALT + F7"}, {"action": "clip;length=30", "device": "keyboard", "type": "short_press", "inputs": "ALT + SHIFT + F9"}]}}), encoding="utf-8")
+    assert medal_hotkey(path) == "ALT + SHIFT + F9"
+    assert medal_hotkey(tmp_path / "nada.json") is None
+    sent = []
+    clipper = clipper_with("medal", sent.append)
+    clipper.medal = lambda: medal_hotkey(path)
+    assert (await clipper.save()).state == "saved" and sent == [[0x12, 0x10, 0x78]]
 
 
 async def test_native_never_sends_keys(tmp_path):

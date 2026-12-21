@@ -333,27 +333,63 @@ class Listener:
         return [listening(True)]
 
 
+class Barge:
+    def __init__(self, wake: Callable[[], WakeMatcher], transcribe: Callable[[np.ndarray], str], window: float = 2.0, step: float = 0.4, floor: float = 0.004) -> None:
+        self.wake = wake
+        self.transcribe = transcribe
+        self.size = int(RATE * window)
+        self.step = int(RATE * step)
+        self.floor = floor
+        self.buf = np.zeros(0, np.float32)
+        self.fresh = 0
+        self.said: list[str] = []
+
+    def reset(self) -> None:
+        self.buf = np.zeros(0, np.float32)
+        self.fresh = 0
+        self.said = []
+
+    def feed(self, samples: np.ndarray) -> bool:
+        self.buf = np.concatenate([self.buf, samples.astype(np.float32)])[-self.size :]
+        self.fresh += samples.size
+        if self.fresh < self.step or self.buf.size < 2 * self.step:
+            return False
+        self.fresh = 0
+        if float(np.sqrt(np.mean(self.buf[-self.step :] ** 2))) < self.floor:
+            return False
+        wake = self.wake()
+        if self.said and wake.match(" ".join(self.said)).found:
+            return False
+        text = self.transcribe(self.buf)
+        if not text or not wake.match(text).found:
+            return False
+        log.info("me interrumpieron: %r", text)
+        self.reset()
+        return True
+
+
 class Mic:
     def __init__(self, device: int | str | None = None, block: float = 0.1) -> None:
         import sounddevice as sd
 
         self.queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=200)
+        self.barge: queue.Queue[np.ndarray] = queue.Queue(maxsize=100)
         self.muted = threading.Event()
         self.stream = sd.InputStream(
             samplerate=RATE, channels=1, dtype="float32", blocksize=int(RATE * block), device=device, callback=self.callback
         )
 
     def callback(self, data, frames, info, status) -> None:
-        if self.muted.is_set():
-            return
+        target = self.barge if self.muted.is_set() else self.queue
         try:
-            self.queue.put_nowait(data[:, 0].copy())
+            target.put_nowait(data[:, 0].copy())
         except queue.Full:
             pass
 
     def drain(self) -> None:
-        while not self.queue.empty():
-            self.queue.get_nowait()
+        for q in (self.queue, self.barge):
+            while not q.empty():
+                q.get_nowait()
 
     def __enter__(self) -> "Mic":
         self.stream.start()
@@ -717,6 +753,11 @@ async def run(args: argparse.Namespace) -> None:
         return precise.transcribe(samples)
 
     listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact, kws=build_kws(conf))
+
+    def barge_text(samples: np.ndarray) -> str:
+        return exact(samples) or stt.transcribe(samples)
+
+    barge = Barge(lambda: listener.wake, barge_text)
     live = build_live(conf)
     live.start()
     speaker = Speaker(build_voice(args, conf), args.salida, live=live)
@@ -730,17 +771,18 @@ async def run(args: argparse.Namespace) -> None:
                 async with connect(args.url) as ws:
                     await ws.send(encode({"type": "hello", "version": VERSION}))
                     print(f"Conectado a {args.url}", flush=True)
-                    await session(ws, loop, mic, listener, speaker, conf, ptt)
+                    await session(ws, loop, mic, listener, speaker, conf, ptt, barge)
             except (OSError, ConnectionClosed) as e:
                 log.info("sin conexión (%r)", e)
                 print(f"Esperando al cerebro en {args.url}...", flush=True)
                 await asyncio.sleep(3)
 
 
-async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, ptt: Ptt | None = None) -> None:
+async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, ptt: Ptt | None = None, barge: Barge | None = None) -> None:
     sayings: asyncio.Queue[tuple[int, str | Utterance]] = asyncio.Queue()
     talks: dict[str, Utterance] = {}
-    state = {"quiet": False, "asked": 0.0}
+    state = {"quiet": False, "asked": 0.0, "barged": False}
+    spoken = getattr(mic, "barge", None) if barge is not None else None
 
     def emit(msg: dict[str, Any]) -> None:
         asyncio.run_coroutine_threadsafe(ws.send(encode(msg)), loop)
@@ -748,15 +790,27 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
     speaker.on_mouth = emit
     listener.on_event = emit
     gate = Gate(conf, listener, ptt.pressed if ptt is not None else lambda: False) if conf is not None else None
-    def next_chunk() -> np.ndarray | None:
+
+    def next_chunk() -> tuple[bool, np.ndarray | None]:
+        talking = spoken is not None and mic.muted.is_set()
         try:
-            return mic.queue.get(timeout=0.5)
+            return talking, (spoken if talking else mic.queue).get(timeout=0.2 if talking else 0.5)
         except queue.Empty:
-            return None
+            return talking, None
+
+    async def interrupt() -> None:
+        state["barged"] = True
+        print("oí: (me interrumpiste)", flush=True)
+        hush()
+        await ws.send(encode({"type": "hush"}))
 
     async def hear() -> None:
         while True:
-            chunk = await loop.run_in_executor(None, next_chunk)
+            talking, chunk = await loop.run_in_executor(None, next_chunk)
+            if talking:
+                if chunk is not None and not state["barged"] and await loop.run_in_executor(None, barge.feed, chunk):
+                    await interrupt()
+                continue
             if mic.muted.is_set():
                 continue
             if gate is not None:
@@ -764,6 +818,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             else:
                 msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
             for msg in msgs:
+                if msg["type"] == "listening" and msg["on"]:
+                    await ws.send(encode({"type": "hush"}))
                 if msg["type"] == "chat":
                     state["asked"] = time.monotonic()
                     print(f"tú (voz)> {msg['text']}", flush=True)
@@ -800,6 +856,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     await sayings.put((speaker.gen, talk))
             elif kind == "say_part" and isinstance(msg.get("text"), str) and msg["text"].strip():
                 print(f"sapo> {msg['text']}", flush=True)
+                if barge is not None:
+                    barge.said.append(msg["text"])
                 talk = talks.get(str(msg.get("id")))
                 if talk is not None:
                     talk.add(msg["text"])
@@ -809,6 +867,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     talk.end()
             elif kind == "say" and msg.get("text"):
                 print(f"sapo> {msg['text']}", flush=True)
+                if barge is not None:
+                    barge.said.append(msg["text"])
                 if should_speak(state, conf, urgent=bool(msg.get("urgent"))):
                     await sayings.put((speaker.gen, msg["text"]))
 
@@ -823,11 +883,18 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 else:
                     await loop.run_in_executor(None, speaker.say, item, gen)
             finally:
-                await asyncio.sleep(0.35)
+                if not state["barged"]:
+                    await asyncio.sleep(0.35)
                 mic.drain()
                 listener.reset()
+                if sayings.empty() and barge is not None:
+                    barge.reset()
                 mic.muted.clear()
-            if was_armed and not listener.armed:
+            if state["barged"]:
+                state["barged"] = False
+                listener.armed_until = listener.clock() + listener.timeout
+                await ws.send(encode(listening(True)))
+            elif was_armed and not listener.armed:
                 await ws.send(encode(listening(False)))
 
     tasks = [asyncio.create_task(c()) for c in (hear, receive, speak)]
