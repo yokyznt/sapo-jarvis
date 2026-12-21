@@ -117,8 +117,7 @@ public partial class Frog
     string _testDrop;
     LineEdit _chat;
     bool _chatOpen;
-    float _chatT, _lastClickT = -10f;
-    Vector2 _lastClickPos;
+    float _chatT;
     IntPtr _chatPrevFg;
 
     bool Reactive => !_quiet && !_calm && !_hidden && !_desk.GameRunning && _state != State.Sleep;
@@ -550,20 +549,6 @@ public partial class Frog
         }
     }
 
-    bool DoubleClick(Vector2 c) => _time - _lastClickT < 0.4f && c.DistanceTo(_lastClickPos) < 24f;
-
-    bool RegisterClick(Vector2 c)
-    {
-        if (DoubleClick(c))
-        {
-            _lastClickT = -10f;
-            OpenChat();
-            return true;
-        }
-        _lastClickT = _time;
-        _lastClickPos = c;
-        return false;
-    }
 
     void SetupChat()
     {

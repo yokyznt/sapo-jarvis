@@ -193,6 +193,7 @@ public partial class Frog
         _menuOpen = true;
         _menuT = 0f;
         _menuIdle = 0f;
+        Add("talk", "Hablarle");
         Add("pin", _pinned ? "Soltar" : "Fijar aquí");
         Add("sleep", _calm ? "Despertar" : "Dormir");
         Add("accessory", "Accesorio: " + _acc.Name);
@@ -282,6 +283,10 @@ public partial class Frog
     {
         switch (id)
         {
+            case "talk":
+                CloseMenu();
+                OpenChat();
+                return;
             case "pin":
                 CloseMenu();
                 if (_pinned) Unpin();
