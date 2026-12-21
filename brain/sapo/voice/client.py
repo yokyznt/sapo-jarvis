@@ -22,7 +22,7 @@ from ..vault import KeyStore
 from . import models
 from .gate import Gate
 from .ptt import Ptt
-from .engine import END_SILENCE, RATE, WAKE, PreciseStt, Stt, Tts, Vad, WakeMatcher, normalize
+from .engine import END_SILENCE, RATE, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
 from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels
 
 log = logging.getLogger("sapo.voice")
@@ -703,7 +703,7 @@ async def run(args: argparse.Namespace) -> None:
     start = time.perf_counter()
     conf = LiveConfig()
     vad, stt = Vad(silence=args.silencio, quick=end_silence(conf, args.silencio_rapido)), Stt()
-    precise = PreciseStt() if conf.voice.stt == "preciso" else None
+    precise = WhisperStt() if conf.voice.stt == "preciso" else None
 
     def phrase() -> str:
         if args.palabra:
