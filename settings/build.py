@@ -27,6 +27,9 @@ def frog(size: int = 1024) -> Image.Image:
     ImageDraw.Draw(shadow).ellipse([40 * s, 214 * s, 216 * s, 240 * s], fill=(0, 0, 0, 50))
     img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(6 * s)))
     img.paste(color, (0, 0), body)
+    belly = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(belly).ellipse([62 * s, 140 * s, 194 * s, 216 * s], fill=255)
+    img.paste((214, 240, 200), (0, 0), Image.composite(belly, Image.new("L", (size, size), 0), body))
     rim = body.filter(ImageFilter.GaussianBlur(14 * s))
     edge = Image.new("RGBA", (size, size), (47, 138, 28, 0))
     edge.putalpha(Image.eval(Image.composite(Image.eval(rim, lambda v: 255 - v), Image.new("L", (size, size), 0), body), lambda v: min(150, v)))
@@ -36,9 +39,8 @@ def frog(size: int = 1024) -> Image.Image:
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(10 * s)))
     d = ImageDraw.Draw(img)
     for cx in (80, 176):
-        d.rounded_rectangle([(cx - 19.5) * s, 62.5 * s, (cx + 19.5) * s, 119.5 * s], radius=19.5 * s, fill=(26, 20, 18, 255))
-        d.ellipse([(cx - 2) * s, 70.5 * s, (cx + 13) * s, 85.5 * s], fill=(255, 255, 255, 255))
-        d.ellipse([(cx - 5.5) * s, 85.5 * s, (cx + 0.5) * s, 91.5 * s], fill=(255, 255, 255, 205))
+        d.rounded_rectangle([(cx - 15) * s, 70 * s, (cx + 15) * s, 116 * s], radius=15 * s, fill=(26, 20, 18, 255))
+        d.ellipse([(cx - 2) * s, 76 * s, (cx + 10) * s, 88 * s], fill=(255, 255, 255, 255))
     return img
 
 

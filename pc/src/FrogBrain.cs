@@ -134,7 +134,7 @@ public partial class Frog
                         _blinkHold = 0f;
                         if (Grounded) _hop.Vel += R * 4f;
                     }
-                    else if (was) React();
+                    else if (was) React(3f);
                     break;
                 case "confirm":
                     _confirmId = root.GetProperty("id").GetString();
@@ -217,7 +217,7 @@ public partial class Frog
         _bubbleLife = _bubble.Length == 0 ? Mathf.Min(_bubbleLife, _bubbleT) : _bubbleT + BubbleLife(_bubble);
     }
 
-    void React()
+    void React(float wait = 12f)
     {
         _attentT = 1.1f;
         _blinkHold = 0f;
@@ -228,7 +228,7 @@ public partial class Frog
         if (_confirmId == null) _bubbleLife = Mathf.Min(_bubbleLife, _bubbleT);
         if (!_wsOpen) return;
         _thinking = true;
-        _thinkWait = 12f;
+        _thinkWait = wait;
     }
 
     void Hush()

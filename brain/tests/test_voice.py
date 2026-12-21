@@ -374,7 +374,7 @@ def test_speculative_stt_dropped_when_more_audio_arrives():
     assert stt.calls == 2 and not lis.last_reused
 
 
-def test_listening_off_is_sent_before_transcribing():
+def test_listening_stays_on_until_there_is_a_command():
     events = []
     vad = FakeVad()
 
@@ -387,7 +387,7 @@ def test_listening_off_is_sent_before_transcribing():
     lis.armed_until = lis.clock() + 5
     vad.segments = [np.zeros(10)]
     out = lis.feed(np.zeros(10))
-    assert events[0] == listening(False) and events[1] == "stt"
+    assert events[0] == "stt" and events[1] == listening(False)
     assert out == [chat("pon música")]
 
 

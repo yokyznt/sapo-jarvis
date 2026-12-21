@@ -307,10 +307,15 @@ class Listener:
             command = self.better(segment, hit.rest if hit.found else text, True)
             return self.finish(command, [])
         if self.armed:
-            self.armed_until = None
-            out = self.notify(listening(False))
             text = self.transcribe(segment)
             hit = self.wake.match(text)
+            rest = hit.rest if hit.found else " ".join(text.split())
+            if not self.prefix and len(rest) < MIN_COMMAND:
+                self.armed_until = self.clock() + self.timeout
+                log.info("solo oí la palabra clave o ruido, sigo escuchando: %r", text)
+                return []
+            self.armed_until = None
+            out = self.notify(listening(False))
             command = self.better(segment, hit.rest if hit.found else text, True)
             return self.finish(command, out)
         text = self.transcribe(segment)

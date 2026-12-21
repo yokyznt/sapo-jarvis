@@ -11,7 +11,7 @@ from . import system
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_puntos": True, "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "pin": None, "sounds": True, "volume": 0.6},
+    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_puntos": True, "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "centro", "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
@@ -271,6 +271,11 @@ SCHEMA = {
         "notch_segundos": _bool,
         "notch_fecha": _bool,
         "notch_stats": _bool,
+        "notch_pos": _choice("izquierda", "centro", "derecha"),
+        "notch_fondo": _choice("negro", "vidrio", "sapo"),
+        "notch_mini": _choice("hora", "sapo", "bateria"),
+        "notch_timer": _bool,
+        "notch_sonido": _bool,
         "sounds": _bool,
         "volume": _number(0, 1),
     },

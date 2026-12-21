@@ -161,6 +161,11 @@ function renderNotch() {
   n.classList.toggle("nodots", !p.notch_puntos);
   n.classList.toggle("nostats", !p.notch_stats);
   n.classList.toggle("nodate", !p.notch_fecha);
+  n.dataset.pos = p.notch_pos || "centro";
+  n.dataset.fill = p.notch_fondo || "negro";
+  n.dataset.mini = p.notch_mini || "hora";
+  n.classList.toggle("notimer", !p.notch_timer);
+  n.classList.toggle("nosnd", !p.notch_sonido);
   n.style.setProperty("--acc", ACCENT[p.notch_color] || ACCENT.rojo);
   n.style.setProperty("--spring", p.notch_anim === "suave" ? "cubic-bezier(0.4, 0, 0.2, 1)" : p.notch_anim === "rapida" ? "cubic-bezier(0.2, 1.2, 0.4, 1)" : "cubic-bezier(0.3, 1.5, 0.5, 1)");
   n.style.setProperty("--dur", p.notch_anim === "rapida" ? "0.28s" : p.notch_anim === "suave" ? "0.55s" : "0.45s");
@@ -206,7 +211,12 @@ function renderStage() {
   $("#stage-name").textContent = skin.name;
   if (frog.dataset.skin !== skin.id) {
     frog.dataset.skin = skin.id;
-    if (skin.svg) $("#preview").src = svgUrl(skin.svg);
+    if (skin.svg) {
+      $("#preview").src = svgUrl(skin.svg);
+      const sym = $("#frog");
+      sym.setAttribute("viewBox", (skin.svg.match(/viewBox="([^"]+)"/) || [])[1] || "-135 -158 270 262");
+      sym.innerHTML = skin.svg.slice(skin.svg.indexOf(">") + 1, skin.svg.lastIndexOf("</svg>")).replace(/id="(\w)"/g, 'id="sk$1"').replace(/url\(#(\w)\)/g, "url(#sk$1)");
+    }
     frog.classList.remove("pop");
     void frog.offsetWidth;
     frog.classList.add("pop");
