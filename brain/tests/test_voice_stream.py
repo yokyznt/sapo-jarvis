@@ -524,7 +524,7 @@ async def test_session_wake_word_interrupts_and_listens_again():
     async with serve(brain, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         async with connect(f"ws://127.0.0.1:{port}") as ws:
-            task = asyncio.create_task(session(ws, asyncio.get_running_loop(), mic, lis, spk, None, barge))
+            task = asyncio.create_task(session(ws, asyncio.get_running_loop(), mic, lis, spk, barge=barge))
             for _ in range(100):
                 await asyncio.sleep(0.02)
                 if out.writes:
