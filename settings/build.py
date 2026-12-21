@@ -26,10 +26,6 @@ def frog(size: int = 1024) -> Image.Image:
     shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     ImageDraw.Draw(shadow).ellipse([40 * s, 214 * s, 216 * s, 240 * s], fill=(0, 0, 0, 50))
     img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(6 * s)))
-    rim_c = tuple(int(v * 0.62) for v in bottom)
-    for cx in (52, 204):
-        d0 = ImageDraw.Draw(img)
-        d0.ellipse([(cx - 31) * s, 205 * s, (cx + 31) * s, 231 * s], fill=(80, 160, 56, 255), outline=rim_c + (255,), width=int(2 * s))
     img.paste(color, (0, 0), body)
     belly = Image.new("L", (size, size), 0)
     ImageDraw.Draw(belly).ellipse([62 * s, 140 * s, 194 * s, 216 * s], fill=255)

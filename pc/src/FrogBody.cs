@@ -112,24 +112,6 @@ public partial class Frog
         DrawPolyline(loop, col, 1.5f, true);
     }
 
-    void DrawFeet()
-    {
-        float u = R * Jelly.Unit;
-        var col = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.15f), Skin.V * 0.74f);
-        var line = Color.FromHsv(Skin.H, Mathf.Min(1f, Skin.S * 1.25f), Skin.V * 0.62f);
-        var xf = BaseXf();
-        for (int side = -1; side <= 1; side += 2)
-        {
-            float ang = side > 0 ? 0.73f : Mathf.Pi - 0.73f;
-            var at = _jelly.At(ang);
-            var c = at * 0.9f + new Vector2(side * 4f * u, 4f * u);
-            DrawSetTransformMatrix(xf * new Transform2D(0f, new Vector2(1f, 0.42f), 0f, c));
-            DrawCircle(Vector2.Zero, 31f * u, col, true, -1f, true);
-            DrawArc(Vector2.Zero, 31f * u, 0f, Mathf.Tau, 32, line, 4f, true);
-        }
-        DrawSetTransformMatrix(xf);
-    }
-
     void DrawShadow()
     {
         if (_state is State.Air or State.Held) return;

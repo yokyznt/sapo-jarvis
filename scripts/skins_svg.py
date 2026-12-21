@@ -79,10 +79,9 @@ def accessory(kind, a, d, pre):
 def frog(s, pre):
     b, ink = s["body"], "#" + s["outline"]
     top, bottom, rim = hsv(b, 0.85, 1.08), hsv(b, 1.15, 0.8), hsv(b, 1.25, 0.62)
-    belly, foot = hsv(b, 0.42, 1.1, 0.06), hsv(b, 1.15, 0.74)
+    belly = hsv(b, 0.42, 1.1, 0.06)
     path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in outline()) + "Z"
     u = K
-    feet = "".join(f'<ellipse cx="{side * 76 * u:.1f}" cy="{70 * u:.1f}" rx="{31 * u:.1f}" ry="{13 * u:.1f}" fill="{foot}" stroke="{rim}" stroke-width="2"/>' for side in (-1, 1))
     ew, eh = 39 * u, 57 * u
     eyes = ""
     for side in (-1, 1):
@@ -99,7 +98,7 @@ def frog(s, pre):
             f'<radialGradient id="{pre}h" gradientUnits="userSpaceOnUse" cx="{R * 0.48:.1f}" cy="{-R * 0.47:.1f}" r="{R * 0.34:.1f}"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
             f'<radialGradient id="{pre}r" gradientUnits="userSpaceOnUse" cx="0" cy="{-R * 0.1:.1f}" r="{R * 1.25:.1f}"><stop offset=".72" stop-color="{rim}" stop-opacity="0"/><stop offset="1" stop-color="{rim}" stop-opacity=".42"/></radialGradient>'
             f'<clipPath id="{pre}c"><path d="{path}"/></clipPath>')
-    body = (f'<ellipse cx="0" cy="{88 * u:.1f}" rx="{R * 0.95:.1f}" ry="{R * 0.13:.1f}" fill="#000" opacity=".16"/>{feet}'
+    body = (f'<ellipse cx="0" cy="{88 * u:.1f}" rx="{R * 0.95:.1f}" ry="{R * 0.13:.1f}" fill="#000" opacity=".16"/>'
             f'<path d="{path}" fill="url(#{pre}g)"/>'
             f'<g clip-path="url(#{pre}c)"><ellipse cx="0" cy="{30 * u:.1f}" rx="{66 * u:.1f}" ry="{38 * u:.1f}" fill="{belly}"/><path d="{path}" fill="url(#{pre}r)"/><path d="{path}" fill="url(#{pre}h)"/></g>'
             f'<path d="{path}" fill="none" stroke="{rim}" stroke-width="2.5"/>{glints}{acc}{eyes}')
