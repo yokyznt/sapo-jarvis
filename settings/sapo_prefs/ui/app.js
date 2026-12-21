@@ -131,6 +131,11 @@ function renderNotch() {
   n.classList.toggle("nodots", !p.notch_puntos);
   n.classList.toggle("nostats", !p.notch_stats);
   n.classList.toggle("nodate", !p.notch_fecha);
+  n.dataset.pos = p.notch_pos || "centro";
+  n.dataset.fill = p.notch_fondo || "negro";
+  n.dataset.mini = p.notch_mini || "hora";
+  n.classList.toggle("notimer", !p.notch_timer);
+  n.classList.toggle("nosnd", !p.notch_sonido);
   n.style.setProperty("--acc", ACCENT[p.notch_color] || ACCENT.rojo);
   n.style.setProperty("--spring", p.notch_anim === "suave" ? "cubic-bezier(0.4, 0, 0.2, 1)" : p.notch_anim === "rapida" ? "cubic-bezier(0.2, 1.2, 0.4, 1)" : "cubic-bezier(0.3, 1.5, 0.5, 1)");
   n.style.setProperty("--dur", p.notch_anim === "rapida" ? "0.28s" : p.notch_anim === "suave" ? "0.55s" : "0.45s");

@@ -143,6 +143,7 @@ public partial class Frog : Node2D
         var area = idx >= 0 && idx < mons.Count ? mons[idx] : mons.Find(m => m.Primary);
         _hwnd = (IntPtr)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle);
         Win32.SetClassLongPtr(_hwnd, -10, IntPtr.Zero);
+        Win32.NoFrame(_hwnd);
         _desk = new Desktop(_hwnd, mons);
         _baseR = 36f * Mathf.Max(0.75f, area.Monitor.Size.Y / 1080f);
         LoadPrefs();
@@ -330,7 +331,7 @@ public partial class Frog : Node2D
         Win32.ShowWindow(_hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOWNOACTIVATE);
         if (!hide) Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
         _lowered = false;
-        Sleep(hide && _desk.GameRunning);
+        Sleep(hide && !_docked && _desk.GameRunning);
     }
 
     void UpdateZ()

@@ -1,4 +1,5 @@
 import ctypes
+from pathlib import Path
 from ctypes import wintypes
 
 WM_GETMINMAXINFO = 0x0024
@@ -59,6 +60,9 @@ def _libs():
     comctl32.RemoveWindowSubclass.argtypes = [wintypes.HWND, SUBCLASSPROC, ctypes.c_size_t]
     comctl32.DefSubclassProc.restype = LRESULT
     comctl32.DefSubclassProc.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.LoadImageW.restype = wintypes.HANDLE
+    user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     dwmapi = ctypes.WinDLL("dwmapi")
     return user32, comctl32, dwmapi
 
@@ -97,6 +101,12 @@ class Frame:
         for attr, value in ((33, 2), (34, 0x00222222)):
             v = ctypes.c_int(value)
             DWMAPI.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+        icon = Path(__file__).resolve().parent / "ui" / "icon.ico"
+        if icon.exists():
+            for which, size in ((1, 256), (0, 32)):
+                h = user32.LoadImageW(None, str(icon), 1, size, size, 0x10)
+                if h:
+                    user32.SendMessageW(hwnd, 0x80, which, h)
         self._proc = SUBCLASSPROC(self._subclass)
         COMCTL32.SetWindowSubclass(hwnd, self._proc, 1, 0)
         user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FLAGS)

@@ -126,3 +126,53 @@ def test_listener_survives_kws_error():
     lis = Listener(Quiet(), None, None, kws=Boom())
     assert lis.feed(np.zeros(1600, np.float32)) == []
     assert lis.kws is None
+
+
+class Words:
+    def __init__(self, segments):
+        self.segments = list(segments)
+
+    def feed(self, samples):
+        return [self.segments.pop(0)] if self.segments else []
+
+    def speaking(self):
+        return False
+
+    def flush(self):
+        return []
+
+    def reset(self):
+        pass
+
+
+class Said:
+    def __init__(self, texts):
+        self.texts = list(texts)
+
+    def transcribe(self, samples):
+        return self.texts.pop(0)
+
+
+def test_wake_only_segment_keeps_listening():
+    from sapo.voice.engine import WakeMatcher
+    t = [0.0]
+    seg = np.zeros(8000, np.float32)
+    lis = Listener(Words([seg, seg]), Said(["oye sapo", "oye sapo qué hora es"]), WakeMatcher(), clock=lambda: t[0], kws=Fake([True]))
+    first = lis.feed(np.zeros(1600, np.float32))
+    assert first == [{"type": "listening", "on": True}]
+    assert lis.armed
+    t[0] = 1.0
+    out = lis.feed(np.zeros(1600, np.float32))
+    assert {"type": "listening", "on": False} in out
+    assert any(m.get("type") == "chat" and "hora" in m["text"] for m in out)
+
+
+def test_noise_while_armed_keeps_listening():
+    from sapo.voice.engine import WakeMatcher
+    t = [0.0]
+    seg = np.zeros(8000, np.float32)
+    lis = Listener(Words([seg]), Said([""]), WakeMatcher(), clock=lambda: t[0], kws=Fake([True]))
+    lis.feed(np.zeros(1600, np.float32))
+    t[0] = 1.0
+    lis.feed(np.zeros(1600, np.float32))
+    assert lis.armed

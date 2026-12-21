@@ -37,6 +37,12 @@ def page() -> str:
 
 
 def main() -> None:
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Yokis.SapoJarvis.Preferencias")
+    except (AttributeError, OSError):
+        pass
     api = Api()
     extra = {}
     pos = os.environ.get("SAPO_PREFS_POS")
