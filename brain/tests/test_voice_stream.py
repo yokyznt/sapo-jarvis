@@ -540,3 +540,19 @@ async def test_session_wake_word_interrupts_and_listens_again():
     assert got.index({"type": "hush"}) < got.index({"type": "listening", "on": True})
     assert lis.armed and not mic.muted.is_set()
     assert out.audio().size < 2 * RATE
+
+
+def test_live_session_reader_follows_accent_and_reopens():
+    from sapo.voice.speech import LIVE_READER, reader
+    accent = {"v": "mexicano"}
+    dialer = Dialer()
+    live = session_with(dialer, reader=lambda: reader(accent["v"]))
+    list(live.speak("hola"))
+    assert dialer.made[0].sent[0]["setup"]["systemInstruction"]["parts"][0]["text"] == LIVE_READER
+    accent["v"] = "argentino"
+    assert live.stale()
+    list(live.speak("che"))
+    prompt = dialer.made[-1].sent[0]["setup"]["systemInstruction"]["parts"][0]["text"]
+    assert len(dialer.made) == 2 and "rioplatense" in prompt and "México" not in prompt
+    assert live.shape == ("gemini-3.8-live", "Aoede", prompt)
+    assert reader("klingon") == LIVE_READER

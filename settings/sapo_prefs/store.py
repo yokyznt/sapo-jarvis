@@ -11,8 +11,8 @@ from . import system
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"skin": "clasico", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_puntos": True, "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "centro", "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
-    "brain": {"provider": "gemini", "personality": "sarcastico", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_puntos": True, "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "centro", "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
+    "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
@@ -172,10 +172,10 @@ def _text(limit, strip=True):
     return check
 
 
-def _skin(v):
+def _accessory(v):
     if isinstance(v, str) and 0 < len(v) <= 40 and all(c.isalnum() or c in "-_" for c in v):
         return v
-    raise ValueError("diseño inválido")
+    raise ValueError("accesorio inválido")
 
 
 def _size(v):
@@ -256,7 +256,7 @@ def _quiet(v):
 
 SCHEMA = {
     "pc": {
-        "skin": _skin,
+        "accessory": _accessory,
         "energy": _choice("Zen", "Normal", "Travieso"),
         "size": _size,
         "monitor": _monitor,
@@ -281,7 +281,8 @@ SCHEMA = {
     },
     "brain": {
         "provider": _choice("gemini", "ollama"),
-        "personality": _choice("sarcastico", "tierno", "tranquilo", "como_yo"),
+        "personality": _choice("sarcastico", "tierno", "tranquilo", "chistoso", "grosero", "como_yo"),
+        "accent": _choice("mexicano", "argentino", "espanol", "colombiano", "chileno", "neutro"),
         "chatty": _bool,
         "router": _bool,
         "ambient": _bool,

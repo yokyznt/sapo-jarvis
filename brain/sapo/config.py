@@ -12,7 +12,8 @@ from typing import Any
 from .listen import DEFAULT_PTT, MODES, norm_quiet, valid_ptt
 
 PROMPTS = Path(__file__).parent / "prompts"
-PERSONALITIES = ("sarcastico", "tierno", "tranquilo", "como_yo")
+PERSONALITIES = ("sarcastico", "tierno", "tranquilo", "chistoso", "grosero", "como_yo")
+ACCENTS = ("mexicano", "argentino", "espanol", "colombiano", "chileno", "neutro")
 DEFAULT_BLACKLIST = (
     "keepass",
     "1password",
@@ -95,6 +96,7 @@ class BrainConfig:
     ollama_model: str = ""
     ollama_game_model: str = ""
     personality: str = "sarcastico"
+    accent: str = "mexicano"
     comment_minutes: float = 10.0
     attention: bool = True
     vision: bool = True
@@ -116,7 +118,7 @@ class BrainConfig:
             v = raw.get(key)
             if isinstance(v, str) and v.strip():
                 values[key] = v.strip()
-        for key, allowed in (("provider", ("gemini", "ollama")), ("personality", PERSONALITIES)):
+        for key, allowed in (("provider", ("gemini", "ollama")), ("personality", PERSONALITIES), ("accent", ACCENTS)):
             v = raw.get(key)
             if key == "personality" and raw.get("persona") == "como_yo":
                 v = "como_yo"

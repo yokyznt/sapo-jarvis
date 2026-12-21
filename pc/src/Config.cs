@@ -96,30 +96,71 @@ public static class Config
         Save();
     }
 
-    public static void EnsureStartupCommand(string command)
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    public static string Launcher(string godot, string project, string bin)
     {
-        Reload();
-        var st = Root["startup"] as JsonObject;
-        if (st != null && OperatingSystem.IsWindows())
+        var vbs = Path.Combine(Dir, "iniciar.vbs");
+        if (string.IsNullOrEmpty(bin) || !File.Exists(godot)) return File.Exists(vbs) ? $"wscript.exe \"{vbs}\"" : null;
+        var text = string.Join("\r\n",
+            "Set sh = CreateObject(\"WScript.Shell\")",
+            "Set wmi = GetObject(\"winmgmts:\\\\.\\root\\cimv2\")",
+            $"sh.Environment(\"Process\")(\"SAPO_BIN\") = \"{bin}\"",
+            "sh.Environment(\"Process\")(\"PYTHONUTF8\") = \"1\"",
+            $"If wmi.ExecQuery(\"select * from Win32_Process where Name like 'Godot%'\").Count = 0 Then sh.Run \"\"\"{godot}\"\" --path \"\"{project.TrimEnd('\\', '/')}\"\"\", 0, False",
+            "");
+        try
         {
-            bool run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")?.GetValue("Sapo") is string;
-            bool cur0 = false;
-            try { cur0 = st["autostart"]?.GetValue<bool>() ?? false; }
-            catch (Exception) { }
-            if (cur0 != run) { st["autostart"] = run; Save(); }
+            if (!File.Exists(vbs) || File.ReadAllText(vbs) != text)
+            {
+                Directory.CreateDirectory(Dir);
+                File.WriteAllText(vbs, text);
+            }
         }
-        string cur = null;
-        try { cur = st?["command"]?.GetValue<string>(); }
         catch (Exception) { }
-        var exe = cur?.Trim().Split('"', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } parts ? parts[0].Trim() : null;
-        if (!string.IsNullOrWhiteSpace(cur) && exe != null && File.Exists(exe)) return;
-        if (st == null)
+        return File.Exists(vbs) ? $"wscript.exe \"{vbs}\"" : null;
+    }
+
+    public static bool CommandOk(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return false;
+        var parts = new System.Collections.Generic.List<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(command.Trim(), "\"([^\"]*)\"|(\\S+)"))
+            parts.Add(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+        if (parts.Count == 0) return false;
+        var exe = parts[0];
+        var name = Path.GetFileName(exe).ToLowerInvariant();
+        if (name is "wscript.exe" or "wscript") return parts.Count > 1 && File.Exists(parts[^1]);
+        if (File.Exists(exe)) return true;
+        return !Path.IsPathRooted(exe) && File.Exists(Path.Combine(Environment.SystemDirectory, exe));
+    }
+
+    public static string SyncStartup(string fallback)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        Reload();
+        try
         {
-            st = new JsonObject { ["autostart"] = OperatingSystem.IsWindows() && Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")?.GetValue("Sapo") is string };
-            Root["startup"] = st;
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+            var reg = key?.GetValue("Sapo") as string;
+            if (Root["startup"] is not JsonObject st)
+            {
+                st = new JsonObject();
+                Root["startup"] = st;
+            }
+            string cur = null;
+            bool on = reg != null;
+            try { cur = st["command"]?.GetValue<string>(); }
+            catch (Exception) { }
+            var cmd = CommandOk(cur) ? cur.Trim() : CommandOk(fallback) ? fallback : CommandOk(reg) ? reg : null;
+            bool dirty = false;
+            if (cmd != null && cur != cmd) { st["command"] = cmd; dirty = true; }
+            if (st["autostart"]?.GetValueKind() != JsonValueKind.True == on) { st["autostart"] = on; dirty = true; }
+            if (on && cmd != null && reg != cmd) key.SetValue("Sapo", cmd);
+            if (dirty) Save();
+            return on ? cmd : null;
         }
-        st["command"] = command;
-        Save();
+        catch (Exception) { return null; }
     }
 
     static void Save()

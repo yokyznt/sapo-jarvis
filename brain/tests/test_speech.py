@@ -313,3 +313,19 @@ def test_voice_uses_live_when_tts_quota_is_gone(tmp_path):
     assert v.last_engine == "live" and local.calls == 0 and rate == 24000
     v.synth("hola sapito")
     assert v.last_engine == "gemini-cache"
+
+
+def test_accent_changes_cache_key_but_never_the_spoken_text(tmp_path):
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(b"\x10\x00" * 4800).decode()}}]}}]})
+
+    g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(handler), fallbacks=())
+    v = Voice(None, g, TtsCache(tmp_path), lambda: "gemini")
+    v.synth("hola")
+    g.style = "argentino"
+    v.synth("hola")
+    assert len(sent) == 2 and all(b["contents"][0]["parts"][0]["text"] == "hola" and "systemInstruction" not in b for b in sent)
+    assert g.cache_voice() == "Puck|argentino" and len(list(tmp_path.glob("*.wav"))) == 2

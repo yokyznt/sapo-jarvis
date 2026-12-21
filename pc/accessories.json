@@ -1,0 +1,12 @@
+[
+  {"id": "none", "name": "Nada", "accent": "ffffff"},
+  {"id": "gorro", "name": "Gorrito", "accent": "d71921"},
+  {"id": "lentes", "name": "Lentes", "accent": "15110f"},
+  {"id": "corona", "name": "Corona", "accent": "ffd24a"},
+  {"id": "mono", "name": "Moño", "accent": "ff6f91"},
+  {"id": "audifonos", "name": "Audífonos", "accent": "d71921"},
+  {"id": "leaf", "name": "Hojita", "accent": "5fae4c"},
+  {"id": "drop", "name": "Gotita", "accent": "6fbde6"},
+  {"id": "moon", "name": "Luna", "accent": "ffe58a"},
+  {"id": "sparkle", "name": "Brillos", "accent": "fff6c9"}
+]

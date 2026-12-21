@@ -17,22 +17,22 @@ def resource_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def skins() -> list[dict]:
+def accessories() -> list[dict]:
     root = resource_root()
     try:
-        items = json.loads((root / "pc" / "skins.json").read_text("utf-8-sig"))
+        items = json.loads((root / "pc" / "accessories.json").read_text("utf-8-sig"))
     except (OSError, ValueError):
         items = []
     out = []
     for s in items:
         if not isinstance(s, dict) or "id" not in s:
             continue
-        svg = root / "assets" / "skins" / f"{s['id']}.svg"
+        svg = root / "assets" / "accessories" / f"{s['id']}.svg"
         try:
             art = svg.read_text("utf-8")
         except OSError:
             art = ""
-        out.append({"id": s["id"], "name": s.get("name", s["id"]), "body": "#" + s.get("body", "b6dc9b"), "cheek": "#" + s.get("cheek", "f7a3a0"), "outline": "#" + s.get("outline", "15110f"), "mouth": "#" + s.get("mouth", "6a1f33"), "accessory": s.get("accessory", "none"), "accent": "#" + s.get("accent", "ffffff"), "svg": art})
+        out.append({"id": s["id"], "name": s.get("name", s["id"]), "svg": art})
     return out
 
 

@@ -387,7 +387,7 @@ class Brain:
     def build(self, instruction: str | None = None) -> list[dict[str, Any]]:
         personality = self.config.brain.personality
         style = self.style() if personality == "como_yo" and self.style is not None else ""
-        system = self.persona.system_prompt(self.memory.facts(20) + self.heard_notes(instruction or ""), datetime.now(), personality, self.activity(), style)
+        system = self.persona.system_prompt(self.memory.facts(20) + self.heard_notes(instruction or ""), datetime.now(), personality, self.activity(), style, self.config.brain.accent)
         messages = [{"role": "system", "content": system}]
         for role, text in self.memory.recent_messages(self.history):
             if role == "user":
@@ -416,7 +416,7 @@ class Brain:
         if names:
             facts.append(f"En su Spotify tiene (dilo completo si te pregunta): {names[:2500]}")
         facts.extend(self.heard_notes(instruction))
-        system = self.persona.chat_prompt(facts, datetime.now(), personality, self.activity(), style, self.avoid())
+        system = self.persona.chat_prompt(facts, datetime.now(), personality, self.activity(), style, self.avoid(), self.config.brain.accent)
         past: list[dict[str, Any]] = []
         used = 0
         for role, text in reversed(self.memory.recent_messages(self.chat_history)):

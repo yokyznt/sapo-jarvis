@@ -288,3 +288,22 @@ async def test_live_config_reload(tmp_path):
     task.cancel()
     assert conf.brain.gemini_model == "gemini-2.5-flash" and conf.brain.attention is False
     assert len(changes) == 3
+
+
+async def test_accent_and_grosero_reach_prompts(make_brain):
+    llm = FakeLLM()
+    brain = make_brain(llm, config=static_config(personality="grosero", accent="argentino"))
+    await brain.handle({"type": "chat", "text": "hola"})
+    system = llm.calls[0][0]["content"]
+    assert "rioplatense" in system and "pelotudo" in system and "grosero:" in system
+    assert "Nada vulgar" not in system and "{acento}" not in system and "{vulgar}" not in system and "mexicano" not in system
+    brain.config.brain = BrainConfig(personality="tierno", accent="espanol")
+    await brain.handle({"type": "chat", "text": "otra"})
+    system = llm.calls[1][0]["content"]
+    assert "España" in system and "Nada vulgar." in system and "joder" not in system and "tierno:" in system
+
+
+def test_accent_parse():
+    assert BrainConfig().accent == "mexicano"
+    assert BrainConfig.parse({"accent": " Chileno ", "personality": "Chistoso"}) == BrainConfig(accent="chileno", personality="chistoso")
+    assert BrainConfig.parse({"accent": "ruso", "personality": "grosero"}).accent == "mexicano"

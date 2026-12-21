@@ -103,7 +103,7 @@ def test_config_nueva_queda_igual():
 def test_se_aplica_al_cargar(sapo_home):
     (sapo_home / "config.json").write_text(json.dumps(PLANO), "utf-8")
     cfg = store.effective()
-    assert cfg["pc"]["skin"] == "sapo" and cfg["pc"]["volume"] == 0.3
+    assert cfg["pc"]["accessory"] == "none" and cfg["pc"]["volume"] == 0.3
     assert cfg["voice"]["engine"] == "local" and cfg["voice"]["voice"] == "em_alex" and cfg["voice"]["mic"] == "Micro USB"
     assert cfg["startup"]["autostart"] is True
     assert json.loads((sapo_home / "config.json").read_text("utf-8")) == PLANO

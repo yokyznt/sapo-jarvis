@@ -18,7 +18,8 @@ public struct NotchInput
     public bool Connected;
     public float Energy, Mood, Hunger;
     public bool Asleep, Docked, Happy, Dragging;
-    public Color Body, Outline;
+    public Color Body, Outline, WearColor;
+    public string Wear;
 }
 
 public sealed class Notch
@@ -350,7 +351,7 @@ public sealed class Notch
         UpdateRects();
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Dragging, _open > 0f ? (int)_time : -1, _kind);
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, _kind);
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;
@@ -843,6 +844,78 @@ public sealed class Notch
             _c.DrawCircle(e + new Vector2(0f, half), w * 0.5f, eye, true, -1f, true);
             if (blink > 0.5f) _c.DrawCircle(e + new Vector2(-0.6f, -half), 0.7f, new Color(1f, 1f, 1f, a), true, -1f, true);
         }
+        MiniWear(c, a, hl, hr);
+    }
+
+    void MiniPoly(Vector2[] p, Color fill, Color edge)
+    {
+        _c.DrawColoredPolygon(p, fill);
+        var closed = new Vector2[p.Length + 1];
+        p.CopyTo(closed, 0);
+        closed[^1] = p[0];
+        _c.DrawPolyline(closed, edge, 1f, true);
+    }
+
+    static Vector2[] MiniOval(Vector2 c, float rx, float ry)
+    {
+        var p = new Vector2[16];
+        for (int i = 0; i < 16; i++) p[i] = c + new Vector2(Mathf.Cos(Mathf.Tau * i / 16f) * rx, Mathf.Sin(Mathf.Tau * i / 16f) * ry);
+        return p;
+    }
+
+    void MiniWear(Vector2 c, float a, Vector2 hl, Vector2 hr)
+    {
+        if (string.IsNullOrEmpty(_in.Wear) || _in.Wear == "none") return;
+        var acc = new Color(_in.WearColor, a);
+        var edge = new Color(_in.Outline, a);
+        var white = new Color(1f, 1f, 1f, a);
+        switch (_in.Wear)
+        {
+            case "gorro":
+                MiniPoly(new[] { c + new Vector2(-4.5f, -10f), c + new Vector2(1f, -20f), c + new Vector2(5f, -10f) }, acc, edge);
+                _c.DrawCircle(c + new Vector2(1f, -20f), 1.7f, white, true, -1f, true);
+                _c.DrawCircle(c + new Vector2(0.4f, -14f), 0.8f, white, true, -1f, true);
+                break;
+            case "corona":
+                MiniPoly(new[] { c + new Vector2(-5f, -9.5f), c + new Vector2(-5.5f, -15f), c + new Vector2(-2.5f, -12.5f), c + new Vector2(0f, -16.5f), c + new Vector2(2.5f, -12.5f), c + new Vector2(5.5f, -15f), c + new Vector2(5f, -9.5f) }, acc, new Color(_in.WearColor.Darkened(0.45f), a));
+                break;
+            case "mono":
+                {
+                    var k = c + new Vector2(9f, -12f);
+                    var dark = new Color(_in.WearColor.Darkened(0.4f), a);
+                    MiniPoly(new[] { k, k + new Vector2(-4.2f, -2.5f), k + new Vector2(-4.2f, 2.5f) }, acc, dark);
+                    MiniPoly(new[] { k, k + new Vector2(4.2f, -2.5f), k + new Vector2(4.2f, 2.5f) }, acc, dark);
+                    _c.DrawCircle(k, 1.3f, acc, true, -1f, true);
+                    break;
+                }
+            case "lentes":
+                foreach (var e in new[] { hl, hr })
+                {
+                    _c.DrawCircle(e, 4.4f, new Color(1f, 1f, 1f, 0.15f * a), true, -1f, true);
+                    _c.DrawArc(e, 4.4f, 0f, Mathf.Tau, 20, acc, 1.3f, true);
+                }
+                _c.DrawLine(hl + new Vector2(4.4f, -0.5f), hr - new Vector2(4.4f, 0.5f), acc, 1.3f, true);
+                break;
+            case "audifonos":
+                _c.DrawArc(c + new Vector2(0f, -3f), 12f, Mathf.Pi * 1.08f, Mathf.Pi * 1.92f, 20, new Color(0.17f, 0.17f, 0.17f, a), 1.8f, true);
+                MiniPoly(MiniOval(c + new Vector2(-12.5f, -3f), 2.3f, 3.6f), acc, edge);
+                MiniPoly(MiniOval(c + new Vector2(12.5f, -3f), 2.3f, 3.6f), acc, edge);
+                break;
+            case "leaf":
+                _c.DrawLine(c + new Vector2(0f, -11f), c + new Vector2(0.5f, -14.5f), new Color(_in.WearColor.Darkened(0.35f), a), 1.2f, true);
+                MiniPoly(MiniOval(c + new Vector2(3.2f, -15.5f), 3.2f, 1.5f), acc, new Color(_in.WearColor.Darkened(0.3f), a));
+                break;
+            case "drop":
+                MiniPoly(new[] { c + new Vector2(0f, -20f), c + new Vector2(2.3f, -15f), c + new Vector2(0f, -12.6f), c + new Vector2(-2.3f, -15f) }, acc, new Color(_in.WearColor.Darkened(0.3f), a));
+                break;
+            case "moon":
+                _c.DrawArc(c + new Vector2(14f, -14f), 2.4f, Mathf.Pi * 0.55f, Mathf.Pi * 1.85f, 14, acc, 1.8f, true);
+                break;
+            case "sparkle":
+                foreach (var (s, r) in new[] { (c + new Vector2(14f, -13f), 3f), (c + new Vector2(-14f, -10f), 2f) })
+                    MiniPoly(new[] { s + new Vector2(0f, -r), s + new Vector2(r * 0.3f, -r * 0.3f), s + new Vector2(r, 0f), s + new Vector2(r * 0.3f, r * 0.3f), s + new Vector2(0f, r), s + new Vector2(-r * 0.3f, r * 0.3f), s + new Vector2(-r, 0f), s + new Vector2(-r * 0.3f, -r * 0.3f) }, acc, new Color(_in.WearColor.Darkened(0.3f), a));
+                break;
+        }
     }
 }
 
@@ -926,8 +999,10 @@ public partial class Frog
             Docked = _docked,
             Happy = _happy > 0f,
             Dragging = dragging,
-            Body = _skin.Body,
-            Outline = _skin.Outline,
+            Body = Skin,
+            Outline = Ink,
+            Wear = _acc.Id,
+            WearColor = _acc.Accent,
         };
         bool say = _bubble.Length > 0 && _bubbleT < _bubbleLife;
         if (dragging && _notch.DockZone(_cursor)) input.Kind = NotchKind.Dock;

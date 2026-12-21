@@ -93,7 +93,7 @@ function render() {
   renderNotch();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
-  $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.skin));
+  $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
   renderPin(c.pc.pin);
   renderStage();
@@ -203,7 +203,7 @@ function renderListen() {
 
 function renderStage() {
   const c = S.config.pc;
-  const skin = S.skins.find(s => s.id === c.skin) || S.skins[0];
+  const skin = S.accessories.find(s => s.id === c.accessory) || S.accessories[0];
   const frog = $("#stage-frog");
   frog.style.setProperty("--s", SCALE[c.size] || SCALE[0]);
   $("#stage-size").textContent = SIZES[c.size] || SIZES[0];
@@ -628,6 +628,14 @@ function bind() {
 
   $("#auto").onchange = () => applyStartup($("#auto").checked);
   $("#auto-cmd").onchange = () => applyStartup($("#auto").checked);
+  $("#auto-cmd").oninput = () => {
+    clearTimeout(applyStartup._t);
+    applyStartup._t = setTimeout(async () => {
+      const cmd = $("#auto-cmd").value;
+      if (await pywebview.api.check_command(cmd)) return applyStartup($("#auto").checked);
+      $("#auto-hint").textContent = cmd.trim() ? "La ruta del comando no existe." : "Escribe el comando para arrancar el sapo.";
+    }, 700);
+  };
 
   $$("[data-url]").forEach(a => (a.onclick = e => { e.preventDefault(); pywebview.api.open_url(a.dataset.url); }));
   $("#open-home").onclick = () => pywebview.api.open_folder();
@@ -660,66 +668,23 @@ async function applyStartup(enabled) {
   renderStartup();
 }
 
-function drawSkin(cv, s) {
-  const g = cv.getContext("2d");
-  const w = cv.width, h = cv.height;
-  g.clearRect(0, 0, w, h);
-  const cx = w / 2, cy = h * 0.58, rx = w * 0.34, ry = h * 0.36;
-  g.fillStyle = s.body;
-  g.strokeStyle = s.outline || "#15110f";
-  g.lineWidth = 3;
-  g.beginPath();
-  g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-  const eyeY = cy - ry * 0.52, dx = rx * 0.5;
-  [-1, 1].forEach(k => {
-    const ex = cx + k * dx, ew = rx * 0.19, eh = ry * 0.42;
-    g.fillStyle = "#0a0a0a";
-    g.beginPath();
-    g.roundRect(ex - ew, eyeY - eh, ew * 2, eh * 2, ew);
-    g.fill();
-    g.fillStyle = "#fff";
-    g.beginPath();
-    g.arc(ex - ew * 0.25, eyeY - eh * 0.42, ew * 0.38, 0, Math.PI * 2);
-    g.fill();
-  });
-  g.fillStyle = s.accent || "#fff";
-  if (s.accessory === "moon") {
-    g.beginPath(); g.arc(cx + rx * 0.7, cy - ry * 0.95, 9, 0, Math.PI * 2); g.fill();
-    g.globalCompositeOperation = "destination-out";
-    g.beginPath(); g.arc(cx + rx * 0.7 + 5, cy - ry * 0.95 - 3, 8, 0, Math.PI * 2); g.fill();
-    g.globalCompositeOperation = "source-over";
-  } else if (s.accessory === "sparkle") {
-    const x = cx + rx * 0.7, y = cy - ry * 0.95;
-    g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 3, y - 3); g.lineTo(x + 10, y); g.lineTo(x + 3, y + 3); g.lineTo(x, y + 10); g.lineTo(x - 3, y + 3); g.lineTo(x - 10, y); g.lineTo(x - 3, y - 3); g.closePath(); g.fill();
-  } else if (s.accessory === "leaf") {
-    g.beginPath(); g.ellipse(cx, cy - ry - 4, 6, 12, Math.PI / 5, 0, Math.PI * 2); g.fill();
-  } else if (s.accessory === "drop") {
-    const x = cx, y = cy - ry - 8;
-    g.beginPath(); g.moveTo(x, y - 12); g.quadraticCurveTo(x + 11, y + 2, x, y + 8); g.quadraticCurveTo(x - 11, y + 2, x, y - 12); g.fill();
-  }
-}
-
 function gallery() {
-  $("#skins").replaceChildren(...S.skins.map(s => {
+  $("#accs").replaceChildren(...S.accessories.map(s => {
     const b = document.createElement("button");
     b.className = "skin";
     b.dataset.id = s.id;
     b.setAttribute("role", "radio");
     b.setAttribute("aria-label", s.name);
-    const cv = document.createElement("canvas");
-    cv.width = 160;
-    cv.height = 120;
-    cv.setAttribute("aria-hidden", "true");
-    drawSkin(cv, s);
+    const img = document.createElement("img");
+    img.alt = "";
+    if (s.svg) img.src = svgUrl(s.svg);
     const name = document.createElement("span");
     name.textContent = s.name;
-    b.append(cv, name);
-    b.onclick = async () => { if (await put("pc.skin", s.id)) render(); };
+    b.append(img, name);
+    b.onclick = async () => { if (await put("pc.accessory", s.id)) render(); };
     return b;
   }));
-  const own = S.skins.find(s => s.id === "clasico") || S.skins[0];
+  const own = S.accessories.find(s => s.id === "none") || S.accessories[0];
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
 }
 

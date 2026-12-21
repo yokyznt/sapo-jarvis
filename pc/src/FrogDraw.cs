@@ -170,7 +170,7 @@ public partial class Frog
         AddMenuRegion(pts);
         AddReactionRegion(pts);
         AddAnimRegion(pts);
-        if (_skin.Accessory != "none") AddCircle(pts, xf * new Vector2(R * 0.5f, -R * 1.35f), R * 0.75f);
+        if (_acc.Id != "none") AddCircle(pts, xf * new Vector2(R * 0.5f, -R * 1.35f), R * 0.75f);
         var o0 = Origin;
         FitWindow();
         var shift = o0 - Origin;
@@ -226,6 +226,7 @@ public partial class Frog
         DrawEye(xf, -1);
         DrawEye(xf, 1);
         DrawTear(xf);
+        DrawWearFront(xf);
         DrawSetTransformMatrix(xf);
         if (_tonguePhase >= 0)
         {

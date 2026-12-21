@@ -79,7 +79,7 @@ public partial class Frog : Node2D
     float _gazeTimer, _blinkTimer = 3f, _blinkHold, _lookAroundTimer;
     readonly List<Particle> _puffs = new(), _notes = new();
     Vector2[] _region = Array.Empty<Vector2>();
-    string _argSkin;
+    string _argAcc;
     float _cfgTimer = 1f;
     float _argMenu;
 
@@ -122,7 +122,8 @@ public partial class Frog : Node2D
             if (a.StartsWith("--monitor=")) int.TryParse(a[10..], out idx);
             if (a.StartsWith("--boredom=") && float.TryParse(a[10..], System.Globalization.CultureInfo.InvariantCulture, out var bo)) _boredom = Mathf.Clamp(bo, 0f, 1f);
             if (a.StartsWith("--brain=")) BrainUrl = a[8..];
-            if (a.StartsWith("--skin=")) _argSkin = a[7..];
+            if (a.StartsWith("--accessory=")) _argAcc = a[12..];
+            if (a.StartsWith("--mood=") && Enum.TryParse<Palette.Mood>(a[7..], true, out var md)) _argMood = md;
             ParseAnimArg(a);
             if (a == "--menu") _argMenu = 2.5f;
             if (a.StartsWith("--fake-game="))
@@ -156,7 +157,7 @@ public partial class Frog : Node2D
         _desk.Refresh(MinTopGap);
         _rng.Randomize();
         RestorePin();
-        if (_argSkin != null) _skin = _skins.Find(k => k.Id == _argSkin) ?? _skin;
+        if (_argAcc != null) _acc = _accs.Find(k => k.Id == _argAcc) ?? _acc;
         SetupWin();
         SetupCore();
         SetupTray();
@@ -273,6 +274,7 @@ public partial class Frog : Node2D
         var accel = (_vel - _prevVel) / dt;
         _prevVel = _vel;
         _jelly.Step(dt, accel, Grounded && _platform is { } p ? p.Y - 6f - _pos.Y : float.PositiveInfinity);
+        UpdateTint(dt);
         Animate(dt);
         PollBrain(dt);
         UpdatePet();
