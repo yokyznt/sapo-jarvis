@@ -62,6 +62,12 @@ public static class Config
         catch (Exception) { return def; }
     }
 
+    public static JsonNode GetNode(string key)
+    {
+        try { return Pc[key]; }
+        catch (Exception) { return null; }
+    }
+
     public static float GetFloat(string key, float def)
     {
         try { return Pc[key]?.GetValue<float>() ?? def; }
