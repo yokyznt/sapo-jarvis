@@ -104,7 +104,7 @@
       <div class="row"><div class="lbl"><h3>Palabra clave</h3><p class="hint">Varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="field" placeholder="oye sapo" spellcheck="false" aria-label="Palabra clave"></div>
       <div class="row"><div class="lbl"><h3>Detector</h3><p id="engine-hint" class="hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>
       <div class="row" id="threshold-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint">Bajo despierta fácil; alto, menos falsas alarmas.</p></div><div class="range"><input type="range" min="0.5" max="0.99" step="0.01" data-bind="voice.wake_threshold" data-type="float" data-fmt="thr" aria-label="Sensibilidad"><output></output></div></div>
-      <div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">Preciso entiende mejor y tarda un poquito más.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Preciso</button><button data-v="rapido">Rápido</button></div></div>
+      <div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">Preciso usa Whisper en tu tarjeta NVIDIA; sin ella, Parakeet.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Preciso</button><button data-v="rapido">Rápido</button></div></div>
     </div>
     <div class="group">
       <h2>Horario sin escuchar</h2>

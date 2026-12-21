@@ -1,6 +1,7 @@
 import difflib
 import os
 import re
+import sys
 import threading
 import unicodedata
 from collections.abc import Iterator
@@ -265,6 +266,67 @@ class PreciseStt:
             stream.accept_waveform(rate, samples.astype(np.float32))
             self.rec.decode_stream(stream)
             return stream.result.text.strip()
+
+
+WHISPER = "large-v3-turbo"
+VOCAB = "Sapo, Spotify, Discord, WhatsApp, YouTube, Chrome, Claude, Gemini, Godot, Steam, OBS."
+JUNK = re.compile(r"amara|subt[ií]tul|gracias por ver|suscr[ií]b", re.I)
+
+
+def cuda_dlls() -> None:
+    for d in (Path(sys.prefix) / "Lib" / "site-packages" / "nvidia").glob("*/bin"):
+        os.add_dll_directory(str(d))
+        os.environ["PATH"] = f"{d}{os.pathsep}{os.environ.get('PATH', '')}"
+
+
+class WhisperStt(PreciseStt):
+    backup: PreciseStt | None = None
+
+    @property
+    def ready(self) -> bool:
+        return self.rec is not None or (self.backup is not None and self.backup.ready)
+
+    @property
+    def name(self) -> str:
+        return "whisper" if self.rec is not None else "parakeet"
+
+    def load(self, download: bool = True) -> None:
+        try:
+            cuda_dlls()
+            import ctranslate2
+            from faster_whisper import WhisperModel
+
+            if ctranslate2.get_cuda_device_count() < 1:
+                raise RuntimeError("sin GPU NVIDIA")
+            root = (self.root or models.models_dir()) / "whisper"
+            self.rec = WhisperModel(WHISPER, device="cuda", compute_type="int8_float16", download_root=str(root), local_files_only=not download)
+        except Exception as e:
+            self.failed = repr(e)
+            self.backup = PreciseStt(self.root, download=False)
+            self.backup.load(download)
+
+    def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
+        if self.rec is None:
+            return self.backup.transcribe(samples, rate) if self.backup is not None else ""
+        with self.lock:
+            segments, _ = self.rec.transcribe(
+                samples.astype(np.float32),
+                language="es",
+                beam_size=1,
+                vad_filter=False,
+                condition_on_previous_text=False,
+                initial_prompt=VOCAB,
+                without_timestamps=True,
+            )
+            parts = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -0.8)]
+        return clean_whisper(" ".join(p for p in parts if p))
+
+
+def clean_whisper(text: str) -> str:
+    words = normalize(text).split()
+    if not words or JUNK.search(text) or set(words) <= set(normalize(VOCAB).split()):
+        return ""
+    return text
 
 
 VOICES = {"ef_dora": 28, "em_alex": 29, "em_santa": 53}
