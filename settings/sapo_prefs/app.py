@@ -1,7 +1,15 @@
 import base64
 import json
 import os
+import platform
 from pathlib import Path
+
+
+def _no_wmi(*_args):
+    raise OSError("wmi")
+
+
+platform._wmi_query = _no_wmi
 
 import webview
 

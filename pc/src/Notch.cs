@@ -55,7 +55,7 @@ public sealed class Notch
     bool _clickOpen;
 
     string RestMode => _autoHide ? "barra" : _rest;
-    bool MiniNow => _kind == NotchKind.Idle && !_hover && !_in.Docked && !Peek && (RestMode == "mini" || TimerOn);
+    bool MiniNow => _kind == NotchKind.Idle && !_hover && !Peek && (RestMode == "mini" || TimerOn);
     Vector2I WinSize => new(Mathf.CeilToInt(W * _scale), Mathf.CeilToInt(H * _scale));
 
     readonly struct Item
@@ -232,7 +232,7 @@ public sealed class Notch
         return t.TotalDays >= 1 ? (int)t.TotalDays + " d" : t.TotalHours >= 1 ? (int)t.TotalHours + " h " + t.Minutes + " m" : t.Minutes + " min";
     }
 
-    float MiniLead => TimerOn ? 16f : _miniKind == "sapo" ? 28f : 12f;
+    float MiniLead => TimerOn ? 16f : _miniKind == "sapo" || _in.Docked ? 28f : 12f;
 
     void PaintMini(Rect2 r, float a)
     {
@@ -242,7 +242,7 @@ public sealed class Notch
         float cy = r.Position.Y + r.Size.Y * 0.5f;
         float x = r.Position.X + (r.Size.X - w) * 0.5f;
         if (TimerOn) TimerRing(new Vector2(x + 5f, cy), 5.5f, a);
-        else if (_miniKind == "sapo") MiniFrog(new Vector2(x + 11f, cy + 1f), a, 0.7f);
+        else if (_miniKind == "sapo" || _in.Docked) MiniFrog(new Vector2(x + 11f, cy + 1f), a, 0.7f);
         else _c.DrawCircle(new Vector2(x + 3f, cy), 3f, new Color(_in.Connected ? Red : Grey, a * (0.6f + 0.4f * Mathf.Sin(_time * 1.6f))), true, -1f, true);
         Text(new Vector2(x + lead, cy + 4.5f), text, new Color(Colors.White, a), 12);
     }
@@ -511,7 +511,7 @@ public sealed class Notch
         }
         var txt = (input.Text ?? "").Replace('\n', ' ').Trim();
         if (txt != _text) _text = txt;
-        _openTarget = _kind != NotchKind.Idle || _hover || Peek || RestMode != "barra" || TimerOn || _in.Docked ? 1f : 0f;
+        _openTarget = _kind != NotchKind.Idle || _hover || Peek || RestMode != "barra" || TimerOn ? 1f : 0f;
         if (_openTarget > 0f) SysStats.Want();
         _target = Layout();
         bool opening = _openTarget > _open;

@@ -280,6 +280,7 @@ public partial class Frog : Node2D
         UpdatePet();
         UpdateNotch(dt);
         TickTray(dt);
+        TickUpdate(dt);
         UpdateRegion();
         QueueRedraw();
         if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);

@@ -110,10 +110,9 @@ public static class Config
         if (string.IsNullOrEmpty(bin) || !File.Exists(godot)) return File.Exists(vbs) ? $"wscript.exe \"{vbs}\"" : null;
         var text = string.Join("\r\n",
             "Set sh = CreateObject(\"WScript.Shell\")",
-            "Set wmi = GetObject(\"winmgmts:\\\\.\\root\\cimv2\")",
             $"sh.Environment(\"Process\")(\"SAPO_BIN\") = \"{bin}\"",
             "sh.Environment(\"Process\")(\"PYTHONUTF8\") = \"1\"",
-            $"If wmi.ExecQuery(\"select * from Win32_Process where Name like 'Godot%'\").Count = 0 Then sh.Run \"\"\"{godot}\"\" --path \"\"{project.TrimEnd('\\', '/')}\"\"\", 0, False",
+            $"sh.Run \"\"\"{godot}\"\" --path \"\"{project.TrimEnd('\\', '/')}\"\"\", 0, False",
             "");
         try
         {
