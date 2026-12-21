@@ -87,10 +87,11 @@ function render() {
   $$("input[type=checkbox][data-bind]").forEach(i => (i.checked = !!get(i.dataset.bind)));
   $$("input[type=range][data-bind]").forEach(i => { i.value = get(i.dataset.bind); paintRange(i); });
   $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
+  $$("select[data-static]").forEach(s => (s.value = String(get(s.dataset.bind))));
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
   $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
-  renderNotch();
   renderLayout();
+  renderNotch();
   renderPos();
   renderIa();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
@@ -107,6 +108,9 @@ function render() {
 
   renderListen();
   $("#comment-row").classList.toggle("dim", !c.brain.chatty);
+  $("#black-box").classList.toggle("dim", !c.brain.vision);
+  $("#clips-more").classList.toggle("dim", !c.clips.enabled);
+  $("#talk-more").classList.toggle("dim", !c.voice.enabled);
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
   renderKey();
   renderChips();
@@ -116,51 +120,40 @@ function render() {
 
 const REST = { barra: "Una línea fina; se abre al acercarte.", mini: "Pastilla chica con la hora.", abierto: "Siempre abierto con toda la información." };
 const ACCENT = { rojo: "#d71921", blanco: "#ededed", verde: "#3ddc84", azul: "#38a3ff", ambar: "#ffb020", morado: "#a970ff" };
+const FILL = { negro: "#000", vidrio: "rgba(14, 18, 22, 0.72)", sapo: "#163a20" };
+const ROUND = { cuadrado: "8px", normal: "20px", redondo: "30px" };
 
 function clockText(d, p) {
   const s = p.notch_segundos ? ":" + String(d.getSeconds()).padStart(2, "0") : "";
   const m = String(d.getMinutes()).padStart(2, "0");
   if (p.notch_reloj === "24") return String(d.getHours()).padStart(2, "0") + ":" + m + s;
-  const h = d.getHours() % 12 || 12;
-  return String(h).padStart(2, "0") + ":" + m + s + (d.getHours() < 12 ? " a. m." : " p. m.");
+  return (d.getHours() % 12 || 12) + ":" + m + s + (d.getHours() < 12 ? " am" : " pm");
+}
+
+function tick() {
+  const p = S.config.pc, d = new Date();
+  const day = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "").replace(" de ", " ");
+  $$('#nn [data-id="reloj"] [data-val]').forEach(e => (e.textContent = clockText(d, p)));
+  $$('#nn [data-id="fecha"] [data-val]').forEach(e => (e.textContent = day));
 }
 
 function renderNotch() {
-  const p = S.config.pc, n = $("#npre");
-  if (!n) return;
-  const d = new Date();
-  n.dataset.rest = p.notch_reposo;
-  n.classList.toggle("off", p.notch === "apagado");
-  n.classList.toggle("nostats", !p.notch_stats);
-  n.classList.toggle("nodate", !p.notch_fecha || !(p.notch_layout || DEFAULT_LAYOUT).izq.concat((p.notch_layout || DEFAULT_LAYOUT).der).includes("fecha"));
-  n.dataset.pos = "centro";
-  const L = p.notch_layout || DEFAULT_LAYOUT, top = L.izq.concat(L.der);
-  n.querySelector(".ndot").hidden = !top.includes("sapo");
-  n.querySelector(".nfrog").hidden = !top.includes("sapo");
-  $("#nclock").hidden = !top.includes("reloj");
-  n.querySelector(".nbat").hidden = true;
-  const usage = ((S.ia || {}).usage || []).map(u => u.five_hour).filter(v => typeof v === "number");
-  const sample = { cpu: ["CPU", "12%"], gpu: ["GPU", "8%"], ram: ["RAM", "46%"], bateria: ["BAT", "87%"], disco: ["DISCO", "63%"], ia: ["IA", usage.length ? Math.round(Math.max(...usage)) + "%" : "--"], animo: ["ÁNIMO", "80%"], energia: ["ENERGÍA", "64%"], hambre: ["HAMBRE", "20%"], cerebro: ["CEREBRO", "conectado"], encendida: ["ENCENDIDA", "3h 12m"], semana: ["SEMANA", "51"], sonido: ["CROACS", "sí"], temporizador: ["TIMER", ""] };
-  const st = $("#nstats");
-  st.replaceChildren();
-  L.der.filter(id => sample[id] && (p.notch_stats || !["cpu", "gpu", "ram", "bateria", "disco"].includes(id))).forEach(id => { const em = document.createElement("em"); em.textContent = sample[id][0]; st.append(em, " " + sample[id][1] + " "); });
-  const shape = $("#nshape");
-  shape.style.outline = p.notch_borde ? "1px solid " + (ACCENT[p.notch_color] || ACCENT.rojo) : "";
-  shape.style.borderRadius = p.notch_redondez === "cuadrado" ? "0 0 5px 5px" : p.notch_redondez === "redondo" ? "0 0 22px 22px" : "";
-  n.dataset.fill = p.notch_fondo || "negro";
-  n.dataset.mini = p.notch_mini || "hora";
-  n.classList.toggle("notimer", !p.notch_timer);
-  n.classList.toggle("nosnd", !p.notch_sonido);
+  const p = S.config.pc, n = $("#nn");
   n.style.setProperty("--acc", ACCENT[p.notch_color] || ACCENT.rojo);
-  n.style.setProperty("--spring", p.notch_anim === "suave" ? "cubic-bezier(0.4, 0, 0.2, 1)" : p.notch_anim === "rapida" ? "cubic-bezier(0.2, 1.2, 0.4, 1)" : "cubic-bezier(0.3, 1.5, 0.5, 1)");
-  n.style.setProperty("--dur", p.notch_anim === "rapida" ? "0.28s" : p.notch_anim === "suave" ? "0.55s" : "0.45s");
-  $("#nclock").textContent = clockText(d, p);
-  $("#ndate").textContent = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
-  $("#rest-hint").textContent = REST[p.notch_reposo] || "";
-  $$("#tab-notch .row").forEach(r => r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")));
+  n.style.setProperty("--on", ["rojo"].includes(p.notch_color) ? "#fff" : "#10160e");
+  n.style.background = FILL[p.notch_fondo] || FILL.negro;
+  n.style.opacity = p.notch === "apagado" ? 0.25 : p.notch_opacidad;
+  const r = ROUND[p.notch_redondez] || ROUND.normal;
+  n.style.borderRadius = `0 0 ${r} ${r}`;
+  const rest = p.notch_auto_ocultar ? "barra" : p.notch_reposo;
+  $$("[data-bind='pc.notch_reposo'] button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === rest));
+  $("#rest-hint").textContent = REST[rest] || "";
+  $("#mini-row").classList.toggle("dim", rest !== "mini");
+  $$("#tab-notch .row").forEach(r => { if (r.id !== "mini-row") r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")); });
+  tick();
 }
 
-setInterval(() => { if (S.config && !$("#tab-notch").hidden) renderNotch(); }, 1000);
+setInterval(() => { if (S && !$("#tab-notch").hidden) tick(); }, 1000);
 
 function renderListen() {
   const v = S.config.voice;
@@ -169,10 +162,8 @@ function renderListen() {
   $("#listen-hint").textContent = LISTEN[mode] || "";
   $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
   $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
-  const off = mode === "apagado";
-  $$("#tab-oido .group:first-of-type .row").slice(1).forEach(r => r.classList.toggle("dim", off));
-  if (!off) $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
-  $$("#tab-oido .group").slice(1).forEach(g => g.classList.toggle("dim", off));
+  $("#listen-more").classList.toggle("dim", mode === "apagado");
+  $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
   const [a, b] = (v.quiet_hours || "").split("-");
   const on = !!v.quiet_hours;
   $("#q-on").checked = on;
@@ -366,6 +357,7 @@ function bind() {
   $$(".seg[data-bind]").forEach(seg => $$("button", seg).forEach(b => (b.onclick = async () => {
     const path = seg.dataset.bind;
     const v = seg.dataset.type === "int" ? Number(b.dataset.v) : b.dataset.v;
+    if (path === "pc.notch_reposo" && S.config.pc.notch_auto_ocultar) await put("pc.notch_auto_ocultar", false);
     if (await put(path, v)) {
       if (path === "voice.engine") {
         const list = S.voices[v === "local" ? "local" : "gemini"];
@@ -514,9 +506,27 @@ function gallery() {
 
 const ZONE_NAMES = ["izq", "der", "abajo"];
 const WIDGET_MAX = 12;
-const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["ia", "cpu", "gpu", "ram", "bateria"], abajo: ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"] };
-let picked = null;
+const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["ia", "cpu", "gpu", "ram", "bateria"], abajo: ["animo", "energia", "hambre", "temporizador", "sonido"] };
+const HOME = { sapo: "izq", fecha: "izq", reloj: "izq", animo: "abajo", energia: "abajo", hambre: "abajo", temporizador: "abajo", sonido: "abajo" };
+const level = (id, color, v) => `<defs><linearGradient id="lv-${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="${v}" stop-color="${color}"/><stop offset="${v}" stop-color="${color}" stop-opacity=".28"/></linearGradient></defs>`;
+const ICONS = {
+  energia: level("energia", "#ffd24a", 0.8) + '<path d="M13.8 2 5.5 13.2h5.2L9.2 22l9.3-12h-5.6z" fill="url(#lv-energia)" stroke="#ffd24a" stroke-width="1" stroke-linejoin="round"/>',
+  animo: level("animo", "#ff7d9c", 0.7) + '<path d="M12 21C4.500 15.500 2.500 12 2.500 8.600 2.500 5.700 4.700 3.700 7.300 3.700c2 0 3.700 1.100 4.700 2.900 1-1.800 2.700-2.900 4.700-2.900 2.600 0 4.800 2 4.800 4.900 0 3.400-2 6.900-9.500 12.400z" fill="url(#lv-animo)"/><circle cx="8.600" cy="11" r="1.200" fill="#2a0c14"/><circle cx="15.400" cy="11" r="1.200" fill="#2a0c14"/><path d="M10 13.200q2 1.900 4 0" fill="none" stroke="#2a0c14" stroke-width="1.300" stroke-linecap="round"/>',
+  hambre: level("hambre", "#8fe07a", 0.8) + '<g fill="#d9f2ff" opacity=".6"><ellipse cx="5.800" cy="7" rx="5.500" ry="3.200" transform="rotate(34 5.800 7)"/><ellipse cx="18.200" cy="7" rx="5.500" ry="3.200" transform="rotate(-34 18.200 7)"/></g><ellipse cx="12" cy="14" rx="6.500" ry="7.800" fill="url(#lv-hambre)"/><circle cx="9.300" cy="10.800" r="2.400" fill="#fff"/><circle cx="14.700" cy="10.800" r="2.400" fill="#fff"/><circle cx="9.800" cy="11.200" r="1.200" fill="#0d1a10"/><circle cx="14.200" cy="11.200" r="1.200" fill="#0d1a10"/><path d="M10.300 15.800q1.700 1.500 3.400 0" fill="none" stroke="#0d1a10" stroke-width="1.300" stroke-linecap="round"/>',
+  ia: '<path d="M12 1.500l3 7.500 7.500 3-7.500 3-3 7.500-3-7.500-7.500-3 7.500-3z" fill="#c4a5ff"/>',
+  cpu: '<path d="M8.500 2v20M15.500 2v20M2 8.500h20M2 15.500h20" stroke="#a9b0a6" stroke-width="2" stroke-linecap="round"/><rect x="5" y="5" width="14" height="14" rx="3" fill="#a9b0a6"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#000"/>',
+  gpu: '<rect x="2" y="5" width="20" height="14" rx="3.500" fill="#a9b0a6"/><circle cx="12" cy="12" r="4.600" fill="#000"/><circle cx="12" cy="12" r="1.700" fill="#a9b0a6"/>',
+  ram: '<path d="M5 14v6M9.700 14v6M14.300 14v6M19 14v6" stroke="#a9b0a6" stroke-width="2"/><rect x="2" y="5" width="20" height="11" rx="2" fill="#a9b0a6"/><path d="M5 8h3v5H5zM10.500 8h3v5h-3zM16 8h3v5h-3z" fill="#000"/>',
+  bateria: '<rect x="1.500" y="6" width="18" height="12" rx="3.500" fill="#fff" opacity=".28"/><rect x="1.500" y="6" width="15" height="12" rx="3.500" fill="#fff"/><path d="M22 10v4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".5"/>',
+  disco: '<circle cx="12" cy="12" r="9.500" fill="#a9b0a6"/><circle cx="12" cy="12" r="3" fill="#000"/>',
+  fecha: '<rect x="3" y="4" width="18" height="17" rx="4" fill="#a9b0a6"/><path d="M6 10h12v8H6z" fill="#000"/>',
+  reloj: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a9b0a6" stroke-width="2.200"/><path d="M12 7v5l3.500 2" fill="none" stroke="#a9b0a6" stroke-width="2.200" stroke-linecap="round"/>',
+  temporizador: '<path d="M9.500 2h5M12 2v3" stroke="#a9b0a6" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13.500" r="8" fill="none" stroke="#a9b0a6" stroke-width="2.200"/><path d="M12 9.500v4h3.500" fill="none" stroke="#a9b0a6" stroke-width="2.200" stroke-linecap="round"/>',
+  sonido: '<ellipse cx="8" cy="18" rx="4" ry="3" fill="#a9b0a6"/><path d="M11.500 18V4l6.500 4" fill="none" stroke="#a9b0a6" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const SAMPLE = { ia: "30%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Croacs" };
 let dragId = null;
+let dragFrom = null;
 
 function cloneLayout(l) {
   return { izq: [...l.izq], der: [...l.der], abajo: [...l.abajo] };
@@ -531,7 +541,7 @@ function layoutWith(id, zone, index) {
   const next = cloneLayout(S.config.pc.notch_layout);
   for (const z of ZONE_NAMES) next[z] = next[z].filter(v => v !== id);
   if (zone) {
-    if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " widgets por zona."); return null; }
+    if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " por zona."); return null; }
     next[zone].splice(Math.max(0, Math.min(index ?? next[zone].length, next[zone].length)), 0, id);
   }
   return next;
@@ -541,71 +551,61 @@ async function saveLayout(next) {
   if (!next) return;
   const prev = S.config.pc.notch_layout;
   S.config.pc.notch_layout = next;
-  picked = null;
   renderLayout();
   const ok = await put("pc.notch_layout", next);
   if (!ok) { S.config.pc.notch_layout = prev; renderLayout(); }
 }
 
-function wchip(id, opts = {}) {
+function icon(id) {
+  if (id === "sapo") return '<svg class="wfrog" viewBox="0 0 44 36" aria-hidden="true"><use href="#frog" width="44" height="36"/></svg>';
+  return `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${ICONS[id] || ICONS.ia}</svg>`;
+}
+
+function widget(id, zone) {
   const el = document.createElement("div");
-  el.className = "wchip";
+  const name = widgetName(id);
+  el.className = "w" + (zone ? "" : " w-add");
   el.dataset.id = id;
   el.setAttribute("role", "listitem");
+  el.setAttribute("aria-label", name);
   el.tabIndex = 0;
   el.draggable = true;
-  el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || "";
-  el.textContent = widgetName(id);
-  el.setAttribute("aria-pressed", String(picked === id));
-  if (opts.used) el.classList.add("used");
+  el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || name;
+  const bare = zone && zone !== "abajo" && ["reloj", "fecha", "sapo"].includes(id);
+  el.innerHTML = (bare && id !== "sapo" ? "" : icon(id)) + '<span class="wt"><small></small><b data-val></b></span>';
+  $("small", el).textContent = name;
+  $("b", el).textContent = zone ? SAMPLE[id] || "" : name;
+  if (bare && id === "sapo") $(".wt", el).remove();
+  if (zone) {
+    const x = document.createElement("button");
+    x.className = "wx";
+    x.tabIndex = -1;
+    x.textContent = "×";
+    x.setAttribute("aria-label", "Quitar " + name);
+    x.onclick = e => { e.stopPropagation(); saveLayout(layoutWith(id, null)); };
+    el.append(x);
+  } else el.onclick = () => saveLayout(layoutWith(id, HOME[id] || "der"));
   el.ondragstart = e => {
     dragId = id;
-    picked = null;
+    dragFrom = zone || null;
     e.dataTransfer.setData("text/plain", id);
     e.dataTransfer.effectAllowed = "move";
-    requestAnimationFrame(() => el.classList.add("drag"));
+    requestAnimationFrame(() => { el.classList.add("drag"); $("#notch-editor").classList.add("dragging"); });
   };
-  el.ondragend = () => { dragId = null; el.classList.remove("drag"); clearMarks(); };
-  el.onclick = e => {
-    e.stopPropagation();
-    if (picked && picked !== id && el.parentElement.parentElement.dataset.zone) {
-      const zone = el.parentElement.parentElement.dataset.zone;
-      const idx = [...el.parentElement.children].indexOf(el);
-      saveLayout(layoutWith(picked, zone, idx));
-      return;
-    }
-    picked = picked === id ? null : id;
-    renderLayout();
-    const again = $(`#notch-editor .wchip[data-id="${id}"]`);
-    if (again) again.focus();
-  };
-  el.onkeydown = e => chipKey(e, el, id);
+  el.ondragend = () => { dragId = null; el.classList.remove("drag"); $("#notch-editor").classList.remove("dragging"); clearMarks(); };
+  el.onkeydown = e => widgetKey(e, el, id, zone);
   return el;
 }
 
-function locate(id) {
-  const l = S.config.pc.notch_layout;
-  for (const z of ZONE_NAMES) { const i = l[z].indexOf(id); if (i >= 0) return [z, i]; }
-  return [null, -1];
-}
-
-function chipKey(e, el, id) {
-  const [zone, idx] = locate(id);
-  const moveTo = (z, i) => { saveLayout(layoutWith(id, z, i)).then(() => { const n = $(`#notch-editor .wchip[data-id="${id}"]`); if (n) n.focus(); }); };
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.onclick(e); return; }
-  if (!zone) return;
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-    e.preventDefault();
-    const to = idx + (e.key === "ArrowLeft" ? -1 : 1);
-    if (to >= 0 && to < S.config.pc.notch_layout[zone].length) moveTo(zone, to);
-  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    const order = e.key === "ArrowDown" ? { izq: "abajo", der: "abajo", abajo: "abajo" } : { abajo: "izq", izq: "izq", der: "der" };
-    if (order[zone] !== zone) moveTo(order[zone], undefined);
-  } else if (e.key === "Delete" || e.key === "Backspace") {
-    e.preventDefault();
-    saveLayout(layoutWith(id, null));
-  }
+function widgetKey(e, el, id, zone) {
+  const go = (z, i) => { e.preventDefault(); saveLayout(layoutWith(id, z, i)); const n = $(`#nn .zone[data-zone="${z}"] .w[data-id="${id}"]`); if (n) n.focus(); };
+  if (!zone) { if (e.key === "Enter" || e.key === " ") go(HOME[id] || "der"); return; }
+  const list = S.config.pc.notch_layout[zone], idx = list.indexOf(id);
+  if (e.key === "ArrowLeft" && idx > 0) go(zone, idx - 1);
+  else if (e.key === "ArrowRight" && idx < list.length - 1) go(zone, idx + 1);
+  else if (e.key === "ArrowDown" && zone !== "abajo") go("abajo");
+  else if (e.key === "ArrowUp" && zone === "abajo") go(HOME[id] === "izq" ? "izq" : "der");
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); saveLayout(layoutWith(id, null)); }
 }
 
 function clearMarks() {
@@ -613,18 +613,17 @@ function clearMarks() {
 }
 
 function dropIndex(box, x, y) {
-  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  const kids = $$(".w:not(.drag)", box);
   for (let i = 0; i < kids.length; i++) {
     const r = kids[i].getBoundingClientRect();
-    if (y < r.top) return i;
-    if (y <= r.bottom && x < r.left + r.width / 2) return i;
+    if (y < r.top || y <= r.bottom && x < r.left + r.width / 2) return i;
   }
   return kids.length;
 }
 
 function markDrop(box, idx) {
   $$("#notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("before", "tail-mark"));
-  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  const kids = $$(".w:not(.drag)", box);
   if (idx < kids.length) kids[idx].classList.add("before");
   else box.classList.add("tail-mark");
 }
@@ -632,73 +631,51 @@ function markDrop(box, idx) {
 function renderLayout() {
   const l = S.config.pc.notch_layout;
   const used = new Set(ZONE_NAMES.flatMap(z => l[z]));
-  ZONE_NAMES.forEach(z => {
-    const box = $(`#nmock .zone[data-zone="${z}"] .zitems`);
-    const kids = l[z].map(id => wchip(id));
-    if (!kids.length) { const e = document.createElement("span"); e.className = "zempty"; e.textContent = "VACÍA"; kids.push(e); }
-    box.replaceChildren(...kids);
-    box.parentElement.classList.toggle("armed", !!picked);
-  });
-  const pal = $("#npalette");
-  const catalog = S.notch_widgets || [];
-  const extra = [...used].filter(id => !catalog.some(w => w.id === id));
-  pal.replaceChildren(...[...catalog.map(w => w.id), ...extra].map(id => wchip(id, { used: used.has(id) })));
-  $("#npalette-empty").hidden = catalog.length > 0;
-  pal.classList.toggle("armed", !!picked && used.has(picked));
+  ZONE_NAMES.forEach(z => $(`#nn .zone[data-zone="${z}"] .zitems`).replaceChildren(...l[z].map(id => widget(id, z))));
+  const free = (S.notch_widgets || []).map(w => w.id).filter(id => !used.has(id));
+  $("#npalette").replaceChildren(...free.map(id => widget(id, null)));
+  $("#tray-hint").textContent = free.length ? "Toca o arrastra" : "Ya usas todo. Suelta aquí lo que quieras quitar";
+  tick();
 }
 
 function initLayout() {
-  $$("#notch-editor .zone").forEach(zone => {
+  $$("#nn .zone").forEach(zone => {
     const box = $(".zitems", zone);
-    const z = zone.dataset.zone;
     zone.ondragover = e => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; zone.classList.add("over"); markDrop(box, dropIndex(box, e.clientX, e.clientY)); };
     zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) clearMarks(); };
     zone.ondrop = e => {
       e.preventDefault();
-      const id = dragId || e.dataTransfer.getData("text/plain");
       const idx = dropIndex(box, e.clientX, e.clientY);
       clearMarks();
-      if (id) saveLayout(layoutWith(id, z, idx));
+      if (dragId) saveLayout(layoutWith(dragId, zone.dataset.zone, idx));
     };
-    zone.onclick = () => { if (picked) saveLayout(layoutWith(picked, z, undefined)); };
-    zone.onkeydown = e => { if (e.target === zone && (e.key === "Enter" || e.key === " ") && picked) { e.preventDefault(); saveLayout(layoutWith(picked, z, undefined)); } };
   });
-  const pal = $("#npalette");
-  pal.ondragover = e => { if (!dragId) return; e.preventDefault(); pal.classList.add("over"); };
-  pal.ondragleave = () => pal.classList.remove("over");
-  pal.ondrop = e => { e.preventDefault(); pal.classList.remove("over"); const id = dragId || e.dataTransfer.getData("text/plain"); if (id) saveLayout(layoutWith(id, null)); };
-  pal.onclick = () => { if (picked && locate(picked)[0]) saveLayout(layoutWith(picked, null)); };
+  const tray = $(".tray");
+  tray.ondragover = e => { if (!dragFrom) return; e.preventDefault(); tray.classList.add("over"); };
+  tray.ondragleave = e => { if (!tray.contains(e.relatedTarget)) tray.classList.remove("over"); };
+  tray.ondrop = e => { e.preventDefault(); clearMarks(); if (dragId && dragFrom) saveLayout(layoutWith(dragId, null)); };
   $("#nlayout-reset").onclick = () => saveLayout(cloneLayout(DEFAULT_LAYOUT));
   $("#npos-center").onclick = async () => { if (await put("pc.notch_pos", "auto")) renderPos(); };
 }
 
 function renderPos() {
   const p = S.config.pc.notch_pos;
-  $("#npos-hint").textContent = p === "auto" ? "Automática: centrada arriba." : "Personalizada: " + Math.round(p.x * 100) + "% horizontal, " + Math.round(p.y * 100) + "% vertical.";
+  $("#npos-hint").textContent = p === "auto" ? "Centrado arriba. Arrástralo en la pantalla para moverlo." : "Lo moviste tú.";
   $("#npos-center").disabled = p === "auto";
 }
 
 const IA_NAMES = { claude: "Claude", codex: "Codex" };
 
-function iaBar(label, v) {
-  const d = document.createElement("div");
-  d.className = "ia-bar";
-  const b = document.createElement("b");
-  b.textContent = v == null ? "--" : Math.round(v) + "%";
-  d.append(label + " ", b);
-  const i = document.createElement("i");
-  const e = document.createElement("em");
-  e.style.width = (v == null ? 0 : Math.max(0, Math.min(100, v))) + "%";
-  i.append(e);
-  d.append(i);
-  return d;
+function iaRing(five, seven) {
+  const arc = (r, w, v) => `<circle cx="24" cy="24" r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : "#c4a5ff"}" stroke-width="${w}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, v))} 100" transform="rotate(-90 24 24)"/>`);
+  return `<svg class="ia-ring" viewBox="0 0 48 48" aria-hidden="true">${arc(20, 4.5, five)}${arc(13, 3.6, seven)}<path d="M24 17.500l1.900 4.600 4.600 1.900-4.600 1.900-1.900 4.600-1.900-4.600-4.600-1.900 4.600-1.900z" fill="#c4a5ff"/></svg>`;
 }
 
 function resetText(iso) {
   const t = Date.parse(iso || "");
   if (!t) return "";
   const m = Math.max(0, Math.round((t - Date.now()) / 60000));
-  return " · reinicia en " + (m >= 1440 ? Math.floor(m / 1440) + " d" : m >= 60 ? Math.floor(m / 60) + " h" : m + " min");
+  return " · vuelve en " + (m >= 1440 ? Math.floor(m / 1440) + " d" : m >= 60 ? Math.floor(m / 60) + " h" : m + " min");
 }
 
 function renderIa() {
@@ -717,9 +694,12 @@ function renderIa() {
     const head = document.createElement("div");
     const h = document.createElement("h3");
     h.textContent = r.name;
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    meta.textContent = (IA_NAMES[r.provider] || r.provider) + (r.remote ? " · otra compu" : " · esta PC") + (r.usage ? resetText(r.usage.resets_at) : " · sin datos");
+    const meta = document.createElement("p");
+    meta.className = "hint";
+    const pc = v => (v == null ? "--" : Math.round(v) + "%");
+    meta.textContent = r.usage ? `${pc(r.usage.five_hour)} · semana ${pc(r.usage.seven_day)}${resetText(r.usage.resets_at)}` : "Sin datos todavía";
+    el.innerHTML = iaRing(r.usage && r.usage.five_hour, r.usage && r.usage.seven_day);
+    el.title = (IA_NAMES[r.provider] || r.provider) + (r.remote ? ", otra compu" : ", esta PC");
     head.append(h, meta);
     el.append(head);
     if (r.remote) {
@@ -732,10 +712,6 @@ function renderIa() {
       };
       el.append(x);
     }
-    const bars = document.createElement("div");
-    bars.className = "ia-bars";
-    bars.append(iaBar("5 h", r.usage ? r.usage.five_hour : null), iaBar("7 d", r.usage ? r.usage.seven_day : null));
-    el.append(bars);
     return el;
   });
   $("#ia-list").replaceChildren(...items);
@@ -793,7 +769,9 @@ async function start() {
   initLayout();
   initIa();
   render();
-  const first = (START_TAB && $(`nav button[data-tab="${START_TAB}"]`)) || $("nav button");
+  const old = { oido: "voz", inicio: "general", acerca: "general" };
+  const want = old[START_TAB] || START_TAB;
+  const first = (want && $(`nav button[data-tab="${want}"]`)) || $("nav button");
   showTab(first);
   setInterval(async () => {
     const pin = await pywebview.api.pin();

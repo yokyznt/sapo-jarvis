@@ -6,7 +6,7 @@ from pathlib import Path
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["ia", "cpu", "gpu", "ram", "bateria"], "abajo": ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"]}, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["ia", "cpu", "gpu", "ram", "bateria"], "abajo": ["animo", "energia", "hambre", "temporizador", "sonido"]}, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
@@ -102,6 +102,7 @@ def _accessory(v):
 
 
 ZONES = ("izq", "der", "abajo")
+RETIRED = {"cerebro", "encendida", "semana"}
 WIDGET_MAX = 12
 
 
@@ -118,6 +119,7 @@ def _notch_layout(v):
         items = v[zone]
         if not isinstance(items, list) or len(items) > WIDGET_MAX or not all(_widget_id(i) for i in items):
             raise ValueError("distribución inválida")
+        items = [i for i in items if i not in RETIRED]
         if seen & set(items) or len(set(items)) != len(items):
             raise ValueError("widget repetido")
         seen |= set(items)
@@ -217,8 +219,6 @@ SCHEMA = {
         "notch_anim": _choice("suave", "rebote", "rapida"),
         "notch_reloj": _choice("12", "24"),
         "notch_segundos": _bool,
-        "notch_fecha": _bool,
-        "notch_stats": _bool,
         "notch_pos": _notch_pos,
         "notch_layout": _notch_layout,
         "notch_pegar": _bool,
@@ -230,8 +230,6 @@ SCHEMA = {
         "notch_borde": _bool,
         "auto_update": _bool,
         "notch_mini": _choice("hora", "sapo", "bateria", "ia"),
-        "notch_timer": _bool,
-        "notch_sonido": _bool,
         "sounds": _bool,
         "volume": _number(0, 1),
     },

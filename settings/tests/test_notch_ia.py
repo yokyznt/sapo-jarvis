@@ -49,6 +49,11 @@ def test_layout_accepts():
     assert store.validate("pc", "notch_layout", v) == v
 
 
+def test_layout_drops_retired():
+    v = {"izq": ["reloj"], "der": ["semana"], "abajo": ["cerebro", "energia", "encendida"]}
+    assert store.validate("pc", "notch_layout", v) == {"izq": ["reloj"], "der": [], "abajo": ["energia"]}
+
+
 def test_pos_and_ranges():
     assert store.validate("pc", "notch_pos", "auto") == "auto"
     assert store.validate("pc", "notch_pos", {"x": 0.5, "y": 0}) == {"x": 0.5, "y": 0.0}
