@@ -16,7 +16,7 @@ class Api:
 
     def state(self) -> dict:
         try:
-            store.migrate()
+            store.drop_legacy()
         except OSError:
             pass
         cfg = store.effective()

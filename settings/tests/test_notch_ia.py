@@ -61,9 +61,9 @@ def test_pos_and_ranges():
             store.validate("pc", key, bad)
 
 
-def test_puntos_migrated(sapo_home):
+def test_puntos_dropped(sapo_home):
     (sapo_home / "config.json").write_text(json.dumps({"pc": {"notch_puntos": True, "notch_color": "azul"}}))
-    store.migrate()
+    store.drop_legacy()
     assert json.loads((sapo_home / "config.json").read_text("utf-8")) == {"pc": {"notch_color": "azul"}}
     with pytest.raises(KeyError):
         store.validate("pc", "notch_puntos", True)

@@ -330,7 +330,7 @@ def update_many(changes) -> list:
     return [value for _, _, value in clean]
 
 
-def migrate() -> None:
+def drop_legacy() -> None:
     path = config_path()
     data = read_json(path)
     pc = data.get("pc")
