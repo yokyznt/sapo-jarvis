@@ -1,0 +1,385 @@
+import asyncio
+import hashlib
+import logging
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+import httpx
+
+from .config import home_dir
+from .reminders import Reminders
+from .vault import load_json, save_json
+
+log = logging.getLogger(__name__)
+
+MAX_NOTICES = 20
+WEATHER_EVERY = 1200
+WEATHER_RETRY = 120
+
+
+def pc_config(home: Path | None = None) -> dict:
+    pc = load_json((home or home_dir()) / "config.json").get("pc")
+    return pc if isinstance(pc, dict) else {}
+
+
+def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
+    if str(pc.get("notch", "principal")).lower() in ("apagado", "off", "no"):
+        return False
+    layout = pc.get("notch_layout")
+    if not isinstance(layout, dict) or pc.get("notch_mini") == widget:
+        return True
+    shown = pc.get("notch_paginas")
+    if not isinstance(shown, list) or any(p in shown for p in pages):
+        return True
+    return any(widget in z for z in layout.values() if isinstance(z, list))
+
+
+def sky_icon(code: Any, day: bool = True) -> str:
+    if code in (0, 1):
+        return "sun" if day else "moon"
+    if code == 2:
+        return "cloud-sun" if day else "cloud"
+    if code in (45, 48):
+        return "cloud-fog"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "cloud-snow"
+    if code in (95, 96, 99):
+        return "cloud-lightning"
+    if isinstance(code, int) and 51 <= code <= 82:
+        return "cloud-rain"
+    return "cloud"
+
+
+def shape_weather(data: dict, place: str, sky: Callable[[Any], str]) -> dict:
+    cur, day, hour = data["current"], data["daily"], data["hourly"]
+    start = next((i for i, t in enumerate(hour["time"]) if t[:13] > cur["time"][:13]), 0)
+    hours = [
+        {"at": hour["time"][i][11:16], "temp": round(hour["temperature_2m"][i]), "rain": hour["precipitation_probability"][i] or 0, "icon": sky_icon(hour["weather_code"][i], bool(hour["is_day"][i]))}
+        for i in range(start, min(start + 5, len(hour["time"])))
+    ]
+    return {
+        "place": place,
+        "temp": round(cur["temperature_2m"]),
+        "feels": round(cur["apparent_temperature"]),
+        "humidity": cur["relative_humidity_2m"],
+        "wind": round(cur["wind_speed_10m"]),
+        "sky": sky(cur["weather_code"]),
+        "icon": sky_icon(cur["weather_code"], bool(cur["is_day"])),
+        "max": round(day["temperature_2m_max"][0]),
+        "min": round(day["temperature_2m_min"][0]),
+        "rain": day["precipitation_probability_max"][0] or 0,
+        "hours": hours,
+    }
+
+
+async def locate(get) -> tuple[float, float, str]:
+    path = home_dir() / "notch" / "lugar.json"
+    last: Exception = ValueError("sin ubicación")
+    for url in ("https://ipapi.co/json/", "https://ipwho.is/"):
+        try:
+            here = await get(url, {})
+            spot = {"lat": float(here["latitude"]), "lon": float(here["longitude"]), "city": str(here.get("city") or "")}
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+            last = e
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        save_json(path, spot)
+        return spot["lat"], spot["lon"], spot["city"]
+    old = load_json(path)
+    if "lat" in old and "lon" in old:
+        return old["lat"], old["lon"], old.get("city", "")
+    raise last
+
+
+async def fetch_weather(city: str = "") -> dict:
+    from .tools import sky
+
+    async with httpx.AsyncClient(timeout=12) as http:
+        async def get(url: str, params: dict) -> dict:
+            r = await http.get(url, params=params)
+            r.raise_for_status()
+            return r.json()
+
+        if city:
+            found = (await get("https://geocoding-api.open-meteo.com/v1/search", {"name": city, "count": 1, "language": "es"})).get("results")
+            if not found:
+                raise ValueError("ciudad desconocida")
+            lat, lon, place = found[0]["latitude"], found[0]["longitude"], found[0]["name"]
+        else:
+            lat, lon, place = await locate(get)
+        data = await get("https://api.open-meteo.com/v1/forecast", {
+            "latitude": lat,
+            "longitude": lon,
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+            "hourly": "temperature_2m,precipitation_probability,weather_code,is_day",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "forecast_days": 2,
+            "timezone": "auto",
+        })
+    return shape_weather(data, place, sky)
+
+
+class Media:
+    def __init__(self, folder: Path):
+        self.folder = folder
+        self.manager = None
+        self.key = ""
+        self.cover = ""
+
+    async def session(self):
+        if self.manager is None:
+            from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+
+            self.manager = await Manager.request_async()
+        return self.manager.get_current_session()
+
+    async def thumbnail(self, ref) -> str:
+        from winrt.windows.storage.streams import Buffer, InputStreamOptions
+
+        stream = await ref.open_read_async()
+        size = min(int(stream.size), 4_000_000)
+        if size <= 0:
+            return ""
+        buf = Buffer(size)
+        await stream.read_async(buf, size, InputStreamOptions.READ_AHEAD)
+        data = bytes(memoryview(buf))[: buf.length]
+        if not data:
+            return ""
+        path = self.folder / f"portada-{hashlib.sha1(data).hexdigest()[:12]}.img"
+        if not path.exists():
+            self.folder.mkdir(parents=True, exist_ok=True)
+            for old in self.folder.glob("portada-*.img"):
+                old.unlink(missing_ok=True)
+            path.write_bytes(data)
+        return str(path)
+
+    async def read(self) -> dict | None:
+        s = await self.session()
+        if s is None:
+            self.key = ""
+            return None
+        props = await s.try_get_media_properties_async()
+        if not props or not props.title:
+            return None
+        key = f"{props.title}|{props.artist}"
+        if key != self.key or not self.cover:
+            self.key = key
+            self.cover = ""
+            if props.thumbnail is not None:
+                try:
+                    self.cover = await asyncio.wait_for(self.thumbnail(props.thumbnail), 4)
+                except Exception as e:
+                    log.info("sin portada: %r", e)
+        info = s.get_playback_info()
+        line = s.get_timeline_properties()
+        playing = int(info.playback_status) == 4
+        pos, end = line.position.total_seconds(), line.end_time.total_seconds()
+        if playing and end > 0:
+            age = (datetime.now(timezone.utc) - line.last_updated_time).total_seconds()
+            if 0 < age < 86400:
+                pos = min(end, pos + age)
+        return {"title": props.title[:160], "artist": (props.artist or "")[:120], "playing": playing, "pos": round(pos, 1), "len": round(end, 1), "cover": self.cover, "app": app_name(s.source_app_user_model_id)}
+
+    async def do(self, action: str, value: float = 0) -> None:
+        s = await self.session()
+        if s is None:
+            return
+        if action == "play":
+            await s.try_toggle_play_pause_async()
+        elif action == "next":
+            await s.try_skip_next_async()
+        elif action == "prev":
+            await s.try_skip_previous_async()
+        elif action == "seek":
+            await s.try_change_playback_position_async(int(max(0.0, value) * 10_000_000))
+
+
+def app_name(raw: str) -> str:
+    low = (raw or "").lower()
+    for key, name in (("spotify", "Spotify"), ("msedgewebview2", "Aplicación web"), ("msedge", "Edge"), ("chrome", "Chrome"), ("firefox", "Firefox"), ("brave", "Brave"), ("opera", "Opera"), ("vlc", "VLC"), ("zune", "Reproductor"), ("youtube", "YouTube")):
+        if key in low:
+            return name
+    return (raw or "").split("!")[0].split("_")[0].split("\\")[-1].removesuffix(".exe").split(".")[-1][:24]
+
+
+class Notices:
+    def __init__(self) -> None:
+        self.listener = None
+        self.blocked = False
+
+    async def open(self) -> bool:
+        if self.blocked:
+            return False
+        if self.listener is None:
+            from winrt.windows.ui.notifications.management import UserNotificationListener
+
+            listener = UserNotificationListener.current
+            if int(await asyncio.wait_for(listener.request_access_async(), 30)) != 1:
+                self.blocked = True
+                return False
+            self.listener = listener
+        return True
+
+    async def read(self) -> list[dict]:
+        if not await self.open():
+            return []
+        from winrt.windows.ui.notifications import NotificationKinds
+
+        out = []
+        for n in await self.listener.get_notifications_async(NotificationKinds.TOAST):
+            try:
+                binding = n.notification.visual.get_binding("ToastGeneric")
+                texts = [t.text.strip() for t in binding.get_text_elements() if t.text and t.text.strip()] if binding else []
+                app = n.app_info.display_info.display_name if n.app_info else ""
+                out.append({"id": int(n.id), "app": (app or "Windows")[:40], "title": (texts[0] if texts else "")[:120], "text": " ".join(texts[1:])[:200], "at": n.creation_time.astimezone().replace(tzinfo=None, microsecond=0).isoformat()})
+            except Exception as e:
+                log.debug("aviso ilegible: %r", e)
+        out.sort(key=lambda i: i["at"], reverse=True)
+        return out[:MAX_NOTICES]
+
+    async def drop(self, nid: int | None) -> None:
+        if not await self.open():
+            return
+        if nid is None:
+            self.listener.clear_notifications()
+        else:
+            self.listener.remove_notification(nid)
+
+
+def changed_music(old: dict | None, new: dict | None, elapsed: float) -> bool:
+    if not old or not new:
+        return old != new
+    if any(old[k] != new[k] for k in ("title", "artist", "playing", "len", "cover", "app")):
+        return True
+    expect = old["pos"] + (elapsed if old["playing"] else 0)
+    return abs(new["pos"] - expect) > 2.5
+
+
+class NotchFeed:
+    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None):
+        self.home = home or home_dir()
+        self.send = send
+        self.reminders = reminders or Reminders(self.home / "recordatorios.json")
+        self.notify = notify or (lambda: None)
+        self.media = media or Media(self.home / "notch")
+        self.notices = notices or Notices()
+        self.weather = weather or fetch_weather
+        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": []}
+        self.music_at = 0.0
+        self.seen: set[int] | None = None
+        self.poke = asyncio.Event()
+        self.city = ""
+
+    def full(self) -> dict:
+        return {"type": "notch", **self.state}
+
+    async def put(self, key: str, value: Any) -> None:
+        if self.state[key] == value:
+            return
+        self.state[key] = value
+        await self.send({"type": "notch", key: value})
+
+    async def step_music(self) -> None:
+        clock = asyncio.get_running_loop().time()
+        now = await self.media.read() if uses(pc_config(self.home), "musica", ("musica", "inicio")) else None
+        old = self.state["music"]
+        if changed_music(old, now, clock - self.music_at):
+            self.state["music"] = now
+            self.music_at = clock
+            await self.send({"type": "notch", "music": now})
+
+    async def step_notices(self) -> None:
+        mode = pc_config(self.home).get("notch_avisos", "todo")
+        if mode == "no":
+            self.seen = None
+            await self.put("notices", [])
+            return
+        items = await self.notices.read()
+        if mode == "app":
+            items = [{**i, "title": "", "text": ""} for i in items]
+        fresh = [i for i in items if self.seen is not None and i["id"] not in self.seen]
+        self.seen = {i["id"] for i in items}
+        await self.put("notices", items)
+        if fresh:
+            await self.send({"type": "notch_alert", "kind": "notice", **fresh[0]})
+
+    async def step_reminders(self) -> None:
+        for it in self.reminders.take_due():
+            await self.send({"type": "notch_alert", "kind": "reminder", "id": 0, "app": "Recordatorio", "title": it["text"], "text": ""})
+            notify = self.notify()
+            if notify:
+                asyncio.ensure_future(notify(it["text"]))
+        await self.put("reminders", self.reminders.items())
+
+    async def step_weather(self) -> bool:
+        pc = pc_config(self.home)
+        if not uses(pc, "clima", ("agenda",)):
+            return False
+        self.city = str(pc.get("notch_ciudad") or "").strip()
+        await self.put("weather", await self.weather(self.city))
+        return True
+
+    async def loop(self, step, every: float, name: str) -> None:
+        fails = 0
+        while True:
+            try:
+                await step()
+                fails = 0
+            except ImportError as e:
+                log.warning("%s no disponible: %s", name, e)
+                return
+            except Exception as e:
+                fails += 1
+                if fails in (1, 20):
+                    log.info("%s: %r", name, e)
+            await asyncio.sleep(every * min(10, 1 + fails))
+
+    async def loop_weather(self) -> None:
+        while True:
+            try:
+                ok = await self.step_weather()
+                wait = WEATHER_EVERY if ok else 10
+            except Exception as e:
+                log.info("clima: %r", e)
+                wait = WEATHER_RETRY
+            for _ in range(int(wait / 5)):
+                try:
+                    await asyncio.wait_for(self.poke.wait(), 5)
+                    self.poke.clear()
+                    break
+                except TimeoutError:
+                    if str(pc_config(self.home).get("notch_ciudad") or "").strip() != self.city:
+                        break
+
+    async def run(self) -> None:
+        jobs = [self.loop(self.step_reminders, 1, "recordatorios"), self.loop_weather()]
+        if sys.platform == "win32":
+            jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_notices, 2, "avisos")]
+        await asyncio.gather(*jobs)
+
+    async def handle(self, msg: dict) -> None:
+        do = msg["do"]
+        try:
+            if do in ("play", "next", "prev", "seek"):
+                await self.media.do(do, msg.get("value", 0))
+                await asyncio.sleep(0.25)
+                await self.step_music()
+            elif do == "notice_drop":
+                await self.notices.drop(int(msg.get("id") or 0))
+                await self.step_notices()
+            elif do == "notice_clear":
+                await self.notices.drop(None)
+                await self.step_notices()
+            elif do == "reminder_add":
+                minutes = min(10080.0, max(1.0, msg.get("value", 0)))
+                self.reminders.add(msg.get("text") or "Recordatorio", self.reminders.now() + timedelta(minutes=minutes))
+                await self.step_reminders()
+            elif do == "reminder_del":
+                self.reminders.remove(str(msg.get("id")))
+                await self.step_reminders()
+            elif do == "weather":
+                self.poke.set()
+        except Exception as e:
+            log.info("acción %s del notch: %r", do, e)

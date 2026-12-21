@@ -11,6 +11,7 @@ EVENTS = frozenset(
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
+NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather")
 CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024
 MAX_SAY = 280
@@ -64,6 +65,14 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         if not isinstance(cid, str) or not cid or not isinstance(ok, bool):
             raise ProtocolError("confirm_reply necesita id y ok")
         return {"type": "confirm_reply", "id": cid[:64], "ok": ok}
+    if kind == "notch":
+        do = data.get("do")
+        if not isinstance(do, str) or do not in NOTCH_ACTIONS:
+            raise ProtocolError(f"acción de notch desconocida: {do!r}")
+        value = data.get("value", 0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+            value = 0
+        return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:32], "value": float(value), "text": str(data.get("text") or "")[:120]}
     if kind == "hush":
         return hush()
     if kind == "heard":

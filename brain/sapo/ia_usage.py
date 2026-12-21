@@ -128,8 +128,14 @@ def enabled() -> bool:
     return not (isinstance(brain, dict) and brain.get("ia_usage") is False)
 
 
+def shown(provider: str) -> bool:
+    pc = load_json(home_dir() / "config.json").get("pc")
+    return not (isinstance(pc, dict) and pc.get(f"notch_{provider}") is False)
+
+
 def collect(store: KeyStore, getter=get_json, home: Path | None = None) -> list[dict]:
     accounts = [a for a in (local_claude(home), local_codex(home)) if a] + remote_accounts(store)
+    accounts = [a for a in accounts if shown(a["provider"])]
     return [query(a, getter) for a in accounts]
 
 
@@ -148,4 +154,8 @@ async def watch(interval: float = INTERVAL) -> None:
                 await asyncio.to_thread(refresh, store)
             except Exception as e:
                 log.warning("uso de IA: %r", e)
-        await asyncio.sleep(interval)
+        before = shown("claude"), shown("codex")
+        for _ in range(max(1, int(interval / 5))):
+            await asyncio.sleep(min(5, interval))
+            if (shown("claude"), shown("codex")) != before:
+                break

@@ -24,6 +24,8 @@ from .protocol import RELAYED, ProtocolError, decode, encode, relayed
 from .spotify import Spotify
 from .tools import Toolbox
 from . import ia_usage
+from .notch import NotchFeed
+from .reminders import Reminders
 from .vault import KeyStore
 
 log = logging.getLogger("sapo.server")
@@ -70,7 +72,7 @@ async def relay(raw: str | bytes, sender: ServerConnection, hub: Hub) -> bool:
     return clean["type"] != "hush"
 
 
-def make_handler(brain: Brain, hub: Hub):
+def make_handler(brain: Brain, hub: Hub, feed: NotchFeed | None = None):
     async def handler(ws: ServerConnection) -> None:
         hub.clients.add(ws)
         log.info("cliente conectado (%d)", len(hub.clients))
@@ -83,6 +85,12 @@ def make_handler(brain: Brain, hub: Hub):
                 except ProtocolError as e:
                     log.warning("mensaje ignorado: %s", e)
                     continue
+                if msg["type"] == "notch":
+                    if feed:
+                        hub.spawn(feed.handle(msg))
+                    continue
+                if msg["type"] == "hello" and feed:
+                    await ws.send(encode(feed.full()))
                 hub.spawn(brain.handle(msg))
         except ConnectionClosed:
             pass
@@ -145,6 +153,10 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         projects=known_projects(config.brain.project_roots),
     )
     link = PhoneLink(brain, config, style=style)
+    reminders = Reminders()
+    if tools:
+        tools.reminders = reminders
+    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None)
     try:
         await ollama.ensure()
         installed = await ollama.models()
@@ -154,13 +166,14 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     except Exception as e:
         log.warning("Ollama no responde en %s (%r)", settings.ollama_url, e)
     await check_gemini(gemini, config)
-    async with serve(make_handler(brain, hub), settings.host, settings.port, origins=LOCAL_ORIGINS) as server:
+    async with serve(make_handler(brain, hub, feed), settings.host, settings.port, origins=LOCAL_ORIGINS) as server:
         print(f"Sapo cerebro en ws://{settings.host}:{settings.port} | {router.describe()} | memoria: {settings.db_path}", flush=True)
         hub.spawn(config.watch())
         hub.spawn(router.watchdog())
         hub.spawn(clipper.watch(hub.send))
         hub.spawn(link.run())
         hub.spawn(ia_usage.watch())
+        hub.spawn(feed.run())
         if spotify.pages():
             hub.spawn(spotify.library())
         if autonomous:

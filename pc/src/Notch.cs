@@ -363,7 +363,7 @@ public sealed class Notch
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
         Win32.NoFrame(_hwnd);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, W, H, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, W, H, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_NOOWNERZORDER);
         Font face = ResourceLoader.Exists("res://fonts/Figtree.ttf") ? GD.Load<Font>("res://fonts/Figtree.ttf") : new SystemFont { FontNames = new[] { "Figtree", "Segoe UI" }, FontWeight = 700 };
         _font = Weight(face, 650);
         _label = Weight(face, 500);
@@ -421,7 +421,7 @@ public sealed class Notch
             _c.Scale = Vector2.One * _scale;
             _regionRect = new Rect2(-1, -1, 0, 0);
         }
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, _origin.X, _origin.Y, ws.X, ws.Y, Win32.SWP_NOACTIVATE);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, _origin.X, _origin.Y, ws.X, ws.Y, Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
     }
 
     public void Update(float dt, NotchInput input, Desktop desk, bool hide, bool lowered)
@@ -485,7 +485,8 @@ public sealed class Notch
         if (low != _low)
         {
             _low = low;
-            Win32.SetWindowPos(_hwnd, low == 1 ? Win32.HWND_NOTOPMOST : Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+            if (low == 1) Win32.Lower(_hwnd);
+            else Win32.Raise(_hwnd);
         }
         _topT -= dt;
         if (_topT <= 0f)
@@ -942,10 +943,15 @@ public sealed class Notch
     void KeepOnTop(bool lowered)
     {
         if (lowered) return;
+        if (!Win32.OnTop(_hwnd))
+        {
+            Win32.Raise(_hwnd);
+            return;
+        }
         var p = Shape(Mathf.Clamp(_open, 0f, 1f)).GetCenter() * _scale;
         var hit = Win32.WindowFromPoint(new Win32.POINT { X = _origin.X + (int)p.X, Y = _origin.Y + (int)p.Y });
         if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        Win32.Raise(_hwnd);
     }
 
     void Paint()

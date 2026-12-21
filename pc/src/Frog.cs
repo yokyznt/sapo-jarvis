@@ -173,7 +173,7 @@ public partial class Frog : Node2D
         ex = (ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE) & ~Win32.WS_EX_APPWINDOW;
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_NOOWNERZORDER);
         _win = w;
         _reveal = 4;
         Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
@@ -332,7 +332,7 @@ public partial class Frog : Node2D
         if (hide == _hidden) return;
         _hidden = hide;
         Win32.ShowWindow(_hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOWNOACTIVATE);
-        if (!hide) Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        if (!hide) Win32.Raise(_hwnd);
         _lowered = false;
         Sleep(hide && !_docked && _desk.GameRunning);
     }
@@ -349,7 +349,8 @@ public partial class Frog : Node2D
         bool low = bar || _lowHold > 0f || cls is "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
         if (low == _lowered) return;
         _lowered = low;
-        Win32.SetWindowPos(_hwnd, low ? Win32.HWND_NOTOPMOST : Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        if (low) Win32.Lower(_hwnd);
+        else Win32.Raise(_hwnd);
     }
 
     void PollMouse(float dt)
@@ -451,10 +452,15 @@ public partial class Frog : Node2D
     void KeepOnTop()
     {
         if (_hidden || _lowered || _hwnd == IntPtr.Zero) return;
+        if (!Win32.OnTop(_hwnd))
+        {
+            Win32.Raise(_hwnd);
+            return;
+        }
         var c = _pos + new Vector2(0, -R * 0.15f);
         var hit = Win32.WindowFromPoint(new Win32.POINT { X = (int)c.X, Y = (int)c.Y });
         if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | 0x2 | Win32.SWP_NOACTIVATE);
+        Win32.Raise(_hwnd);
     }
 
     bool OnFrog(Vector2 c)

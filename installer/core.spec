@@ -7,7 +7,7 @@ brain = os.path.abspath(os.path.join(SPECPATH, "..", "brain"))
 datas = [(os.path.join(brain, "sapo", "prompts"), os.path.join("sapo", "prompts"))]
 binaries = []
 hidden = collect_submodules("sapo") + collect_submodules("websockets") + ["pycaw.pycaw", "comtypes.stream", "_cffi_backend"]
-for pkg in ("sherpa_onnx", "soundcard", "sounddevice", "_sounddevice_data"):
+for pkg in ("sherpa_onnx", "soundcard", "sounddevice", "_sounddevice_data", "winrt"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

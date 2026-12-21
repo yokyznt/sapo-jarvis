@@ -263,6 +263,7 @@ class Toolbox:
         self.now = now
         self.sleep = sleep
         self.notify: Notify | None = None
+        self.reminders: Any = None
         self.timers: set[asyncio.Task] = set()
         self.pila = Pila()
         self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
@@ -451,16 +452,22 @@ class Toolbox:
             due = now + timedelta(seconds=seconds)
         if not 0 < seconds <= MAX_TIMER:
             raise ToolError("el tiempo debe ser entre 1 segundo y 7 días")
-        task = asyncio.create_task(self.fire(seconds, what))
-        self.timers.add(task)
-        self.pending[task] = (due, what)
-        task.add_done_callback(self.timers.discard)
-        task.add_done_callback(lambda t: self.pending.pop(t, None))
+        if self.reminders is not None:
+            self.reminders.add(what, due)
+        else:
+            task = asyncio.create_task(self.fire(seconds, what))
+            self.timers.add(task)
+            self.pending[task] = (due, what)
+            task.add_done_callback(self.timers.discard)
+            task.add_done_callback(lambda t: self.pending.pop(t, None))
         return f"listo: aviso a las {due:%H:%M} ({round(seconds / 60, 1)} min): {what}"
 
     async def list_timers(self, a, ask) -> str:
         now = self.now()
-        items = sorted((d, w) for t, (d, w) in self.pending.items() if not t.done())
+        if self.reminders is not None:
+            items = [(datetime.fromisoformat(i["due"]), i["text"]) for i in self.reminders.items()]
+        else:
+            items = sorted((d, w) for t, (d, w) in self.pending.items() if not t.done())
         if not items:
             return "no tienes recordatorios pendientes"
         def when(d: datetime) -> str:

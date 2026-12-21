@@ -37,6 +37,11 @@ public static class Win32
     public const int SW_HIDE = 0;
     public const int SW_SHOWNOACTIVATE = 4;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public const uint SWP_NOOWNERZORDER = 0x200;
+
+    public static bool OnTop(IntPtr h) => ((long)GetWindowLongPtr(h, GWL_EXSTYLE) & 0x8) != 0;
+    public static void Raise(IntPtr h, uint extra = 0) => SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | extra);
+    public static void Lower(IntPtr h) => SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
 
