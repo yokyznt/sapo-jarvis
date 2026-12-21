@@ -270,7 +270,7 @@ class PreciseStt:
 
 WHISPER = "large-v3-turbo"
 VOCAB = "Sapo, Spotify, Discord, WhatsApp, YouTube, Chrome, Claude, Gemini, Godot, Steam, OBS."
-JUNK = re.compile(r"amara|subt[ií]tul|gracias por ver|suscr[ií]b", re.I)
+JUNK = re.compile(r"amara|subt[ií]tul|gracias por ver|suscr[ií]b|thank you|all right|[^\x00-\u024f¿¡]", re.I)
 
 
 def cuda_dlls() -> None:
@@ -318,7 +318,7 @@ class WhisperStt(PreciseStt):
                 initial_prompt=VOCAB,
                 without_timestamps=True,
             )
-            parts = [s.text.strip() for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -0.8)]
+            parts = [s.text.strip() for s in segments if s.no_speech_prob < 0.6 and s.avg_logprob > -0.6]
         return clean_whisper(" ".join(p for p in parts if p))
 
 

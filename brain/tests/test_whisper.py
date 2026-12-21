@@ -31,6 +31,9 @@ def test_whisper_drops_silence_hallucinations():
     assert stt(Model((" Gracias.", 0.9, -1.2))).transcribe(np.zeros(160, np.float32)) == ""
     assert stt(Model((" Subtítulos realizados por la comunidad de Amara.org", 0.1, -0.4))).transcribe(np.zeros(160, np.float32)) == ""
     assert stt(Model((" Sapo, Spotify, Discord.", 0.1, -0.4))).transcribe(np.zeros(160, np.float32)) == ""
+    assert stt(Model((" Thank you.", 0.0, -0.5))).transcribe(np.zeros(160, np.float32)) == ""
+    assert stt(Model((" All right.", 0.0, -1.47))).transcribe(np.zeros(160, np.float32)) == ""
+    assert stt(Model((" 焦, Dyn, c.", 0.0, -0.3))).transcribe(np.zeros(160, np.float32)) == ""
 
 
 def test_whisper_falls_back_to_parakeet():
