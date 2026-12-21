@@ -388,7 +388,7 @@ public partial class Frog : Node2D
             _prevLmb = lmb;
             return;
         }
-        if (lmb && !_prevLmb && !_hidden && (OnFrog(c) || OnPad(c) || DoubleClick(c)))
+        if (lmb && !_prevLmb && !_hidden && (OnFrog(c) || OnPad(c)))
         {
             _pressPos = c;
             _pressTime = _time;
@@ -401,14 +401,6 @@ public partial class Frog : Node2D
             if (!click && TryDock(c))
             {
                 if (_pinned) Unpin();
-                _prevLmb = lmb;
-                return;
-            }
-            if (click && RegisterClick(c))
-            {
-                _state = _pinned ? State.Idle : State.Air;
-                _vel = Vector2.Zero;
-                if (_pinned) Pin(new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f));
                 _prevLmb = lmb;
                 return;
             }

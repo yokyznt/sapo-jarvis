@@ -6,7 +6,7 @@ Sapo → cerebro (nuevos, JSON por el WebSocket existente):
 |---|---|---|
 | `event` | `name: "file_drop"`, `path: str` | soltaron un archivo sobre el sapo; el cerebro lo resume (texto, PDF, imagen, código; máx. 2 MB) y responde con `say` |
 | `event` | `name: "win"`, `what: "maximized" \| "minimized" \| "moved" \| "notification" \| "battery_low" \| "offline" \| "online" \| "muted" \| "screenshot" \| "clipboard" \| "hour"` | reacciones; el cerebro puede comentar (respeta calma y quiet) |
-| `chat` | `text`, `source: "bubble"` | texto escrito en la burbuja tras doble clic |
+| `chat` | `text`, `source: "bubble"` | texto escrito en la burbuja tras «Hablarle» del menú de clic derecho |
 
 Cerebro → sapo:
 

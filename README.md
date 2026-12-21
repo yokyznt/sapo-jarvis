@@ -9,7 +9,7 @@ Un sapito que vive en tu escritorio de Windows. Brinca sobre tus ventanas, se ab
 - Vive encima de todo en una ventana transparente; solo el sapo recibe clics. Lo arrastras entre monitores, lo avientas y rebota como gelatina.
 - Se sienta en tus ventanas: si maximizas la de abajo se cae, si la mueves se tambalea, si minimizas una se asusta.
 - Nenúfar: lo fijas en cualquier lugar y ahí se queda.
-- "Oye sapo": te escucha y te contesta con voz (Gemini o voz local). Doble clic para escribirle.
+- "Oye sapo": te escucha y te contesta con voz (Gemini o voz local). Clic derecho → «Hablarle» para escribirle.
 - Comenta lo que tienes al frente, como mucho una vez cada 10 minutos, y se calla en juegos, llamadas y pantalla completa.
 - Hace cosas en la PC: abrir apps y páginas, volumen, música, recordatorios, notas y ventanas. Lo irreversible (apagar, borrar) siempre te lo pregunta.
 - Le sueltas un archivo encima y te lo resume.
@@ -50,8 +50,7 @@ Actívalos en Preferencias → Clips.
 
 | Acción | Qué hace |
 |---|---|
-| Clic derecho en el sapo | Menú: nenúfar, dormir, diseño, energía, tamaño, salir |
-| Doble clic | Escribirle |
+| Clic derecho en el sapo | Menú: hablarle, fijar, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
 
