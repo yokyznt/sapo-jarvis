@@ -94,7 +94,6 @@ public partial class Frog
         _mouthOpen.To(mo, 320f, 24f, dt);
         _mouthRound.To(mr, 320f, 24f, dt);
 
-        StepParticles(_puffs, dt, 0.88f);
         StepParticles(_notes, dt, 1f);
     }
 
@@ -156,7 +155,6 @@ public partial class Frog
             pts.Add(o + new Vector2(R * 2f, -R * 3.4f));
             pts.Add(o + new Vector2(-R * 1.4f, -R * 3.4f));
         }
-        foreach (var p in _puffs) AddCircle(pts, p.P - Origin, p.Size * 2f);
         foreach (var p in _notes) AddCircle(pts, p.P - Origin + new Vector2(0, -p.Size * 2f), p.Size * 2.5f);
         if (BubbleRect(out var rect, out _, out _))
         {
@@ -208,13 +206,6 @@ public partial class Frog
     public override void _Draw()
     {
         if (_hidden) return;
-        foreach (var p in _puffs)
-        {
-            float k = p.T / p.Life;
-            var dust = Color.FromHsv(Skin.H, Skin.S * 0.35f, Mathf.Min(1f, Skin.V * 1.05f));
-            DrawCircle(p.P - Origin, p.Size * (1f + k * 0.8f), new Color(dust, 0.35f * (1f - k) * (1f - k)), true, -1f, true);
-        }
-
         DrawPad();
         var xf = BaseXf();
         DrawSetTransformMatrix(xf);
