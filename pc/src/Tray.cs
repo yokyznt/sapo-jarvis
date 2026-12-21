@@ -35,7 +35,9 @@ public partial class Frog
     {
         foreach (var a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--tray=")) { _trayTest = a[7..]; _trayTestT = 4f; }
-        if (Exported) Config.EnsureStartupCommand($"\"{OS.GetExecutablePath().Replace('/', '\\')}\"");
+        var exe = OS.GetExecutablePath().Replace('/', '\\');
+        var run = Config.SyncStartup(Exported ? $"\"{exe}\"" : Config.Launcher(exe, ProjectSettings.GlobalizePath("res://").Replace('/', '\\'), System.Environment.GetEnvironmentVariable("SAPO_BIN")));
+        GD.Print($"inicio con Windows: {run ?? "apagado"}");
         _core = new Core(BrainUrl);
     }
 

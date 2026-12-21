@@ -437,6 +437,14 @@ function bind() {
 
   $("#auto").onchange = () => applyStartup($("#auto").checked);
   $("#auto-cmd").onchange = () => applyStartup($("#auto").checked);
+  $("#auto-cmd").oninput = () => {
+    clearTimeout(applyStartup._t);
+    applyStartup._t = setTimeout(async () => {
+      const cmd = $("#auto-cmd").value;
+      if (await pywebview.api.check_command(cmd)) return applyStartup($("#auto").checked);
+      $("#auto-hint").textContent = cmd.trim() ? "La ruta del comando no existe." : "Escribe el comando para arrancar el sapo.";
+    }, 700);
+  };
 
   $$("[data-url]").forEach(a => (a.onclick = e => { e.preventDefault(); pywebview.api.open_url(a.dataset.url); }));
   $("#open-home").onclick = () => pywebview.api.open_folder();

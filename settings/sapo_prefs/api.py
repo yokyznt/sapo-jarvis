@@ -101,6 +101,9 @@ class Api:
         ok, message = gemini.test_key(key)
         return {"ok": ok, "message": message.replace(key, "•••")}
 
+    def check_command(self, command: str) -> bool:
+        return isinstance(command, str) and autostart.command_ok(command)
+
     def set_autostart(self, enabled: bool, command: str) -> dict:
         try:
             command = store.validate("startup", "command", command)

@@ -215,3 +215,13 @@ def test_autostart_falls_back_to_launcher_script(tmp_path, monkeypatch):
     assert cmd == f'wscript.exe "{vbs}"'
     assert autostart.command_ok(cmd) and autostart.found()
     assert not autostart.command_ok(f'wscript.exe "{tmp_path / "no.vbs"}"')
+
+
+def test_accent_and_new_personalities(sapo_home):
+    store.update("brain", "accent", "colombiano")
+    store.update("brain", "personality", "grosero")
+    data = read_config(sapo_home)
+    assert data["brain"] == {"accent": "colombiano", "personality": "grosero"}
+    assert store.effective()["brain"]["accent"] == "colombiano"
+    with pytest.raises(ValueError):
+        store.update("brain", "accent", "ruso")
