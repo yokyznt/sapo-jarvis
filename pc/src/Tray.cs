@@ -24,8 +24,8 @@ public partial class Frog
 
     bool AlreadyRunning()
     {
-        if (!Exported) return false;
-        _single = new System.Threading.Mutex(true, "Local\\SapoJarvisPc", out var created);
+        if (!Exported && OS.GetCmdlineUserArgs().Length > 0) return false;
+        _single = new System.Threading.Mutex(true, Exported ? "Local\\SapoJarvisPc" : "Local\\SapoJarvisDev", out var created);
         if (created) return false;
         GD.Print("ya hay un Sapo corriendo, salgo");
         return true;

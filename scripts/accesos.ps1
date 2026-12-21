@@ -13,12 +13,9 @@ $voice = "$Repo\brain\.venv\Scripts\sapo-voice.exe"
 $vbs = @"
 Set sh = CreateObject("WScript.Shell")
 Set fs = CreateObject("Scripting.FileSystemObject")
-Set wmi = GetObject("winmgmts:\\.\root\cimv2")
-If wmi.ExecQuery("select * from Win32_Process where Name='sapo-brain.exe'").Count = 0 Then sh.Run """$brain""", 0, False
-If fs.FolderExists("$home2\models") Then
-  If wmi.ExecQuery("select * from Win32_Process where Name='sapo-voice.exe'").Count = 0 Then sh.Run """$voice""", 0, False
-End If
-If wmi.ExecQuery("select * from Win32_Process where Name like 'Godot%'").Count = 0 Then sh.Run """$godot"" --path ""$Repo\pc""", 0, False
+sh.Environment("Process")("SAPO_BIN") = "$Repo\brain\.venv\Scripts"
+sh.Environment("Process")("PYTHONUTF8") = "1"
+sh.Run """$godot"" --path ""$Repo\pc""", 0, False
 "@
 Set-Content -Path "$home2\iniciar.vbs" -Value $vbs -Encoding ASCII
 

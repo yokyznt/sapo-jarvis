@@ -1,26 +1,52 @@
-# Sapo 🐸
+<div align="center">
 
-Un sapito que vive en tu escritorio de Windows. Brinca sobre tus ventanas, se aburre si lo ignoras, platica contigo por voz o por texto, comenta lo que estás haciendo y le puedes pedir cosas a tu PC. Gratis, de código abierto y sin telemetría.
+<img src="pc/icon.png" width="96" alt="Sapo">
 
-![Los 8 diseños del sapo en el escritorio](assets/readme/escritorio.png)
+# Sapo-Jarvis
+
+**Un sapito con IA que vive en tu escritorio de Windows.**
+Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se actualiza solo.
+
+[![Última versión](https://img.shields.io/github/v/release/yokyznt/sapo-jarvis?label=versi%C3%B3n&color=4caf50)](https://github.com/yokyznt/sapo-jarvis/releases/latest)
+[![Descargas](https://img.shields.io/github/downloads/yokyznt/sapo-jarvis/total?color=4caf50)](https://github.com/yokyznt/sapo-jarvis/releases)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-lightgrey)](LICENSE)
+
+### [⬇ Descargar para Windows](https://github.com/yokyznt/sapo-jarvis/releases/latest)
+
+![El sapo en el escritorio](assets/readme/escritorio.png)
+
+</div>
 
 ## Qué hace
 
-- Vive encima de todo en una ventana transparente; solo el sapo recibe clics. Lo arrastras entre monitores, lo avientas y rebota como gelatina.
-- Se sienta en tus ventanas: si maximizas la de abajo se cae, si la mueves se tambalea, si minimizas una se asusta.
-- Nenúfar: lo fijas en cualquier lugar y ahí se queda.
-- "Oye sapo": te escucha y te contesta con voz (Gemini o voz local). Clic derecho → «Hablarle» para escribirle.
-- Comenta lo que tienes al frente, como mucho una vez cada 10 minutos, y se calla en juegos, llamadas y pantalla completa.
-- Hace cosas en la PC: abrir apps y páginas, volumen, música, recordatorios, notas y ventanas. Lo irreversible (apagar, borrar) siempre te lo pregunta.
-- Le sueltas un archivo encima y te lo resume.
-- "Sapo clipea eso": guarda los últimos 30 s de pantalla con audio, también de juegos en pantalla completa exclusiva (vía OBS).
-- Croacs propios, 8 diseños, tres niveles de energía y tres tamaños.
+| | |
+|---|---|
+| 🐸 **Mascota viva** | Vive encima de todo en una ventana transparente; solo el sapo recibe clics. Lo arrastras entre monitores, lo avientas y rebota como gelatina. Se sienta en tus ventanas y reacciona si las mueves, maximizas o minimizas. |
+| 🎙️ **Te escucha y te contesta** | Di *"Oye sapo"* y te responde con voz (Gemini o 100 % local). Clic derecho → **Hablarle** para escribirle. |
+| 🖥️ **Controla tu PC** | Abre apps y páginas, sube el volumen, pone música, te recuerda cosas, toma notas y acomoda ventanas. Lo irreversible (apagar, borrar) siempre te lo pregunta. |
+| 📄 **Resume archivos** | Le sueltas un archivo encima y te dice de qué trata. |
+| 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
+| 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, temporizador y el estado del sapo. Tú eliges qué va en cada lado. |
+| 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
+| 🔄 **Se actualiza solo** | Revisa GitHub cada 6 horas y se instala en silencio cuando no estás jugando. |
+| 🤫 **Sabe cuándo callarse** | Comenta lo que haces como mucho una vez cada 10 minutos y se calla en juegos, llamadas y pantalla completa. |
+
+<p align="center">
+  <img src="assets/readme/notch.png" width="49%" alt="Notch abierto">
+  <img src="assets/readme/preferencias.png" width="49%" alt="Preferencias: accesorios">
+</p>
+<p align="center">
+  <img src="assets/readme/notch-editor.png" width="70%" alt="Editor del notch">
+</p>
 
 ## Instalar
 
-1. Descarga `Sapo-Setup-<versión>.exe` de [Releases](https://github.com/yokyznt/sapo-jarvis/releases) y ábrelo. No pide administrador.
-2. Windows puede mostrar "Windows protegió tu PC" porque el instalador no está firmado: **Más información → Ejecutar de todas formas**.
-3. Abre **Sapo Preferencias** desde el menú Inicio para configurarlo. El icono del sapo en la bandeja tiene Preferencias, Calmar, Fijar, Clipear, Ocultar y Salir.
+1. Descarga **`Sapo-Setup-<versión>.exe`** de [la última versión](https://github.com/yokyznt/sapo-jarvis/releases/latest) y ábrelo. No pide permisos de administrador.
+2. Si sale *"Windows protegió tu PC"* (el instalador no está firmado): **Más información → Ejecutar de todas formas**.
+3. Listo: el sapo aparece en tu escritorio. Para configurarlo, clic derecho → **Configuración**, o abre **Sapo Preferencias** desde el menú Inicio.
+
+Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → Inicio → *Actualizarse solo*.
 
 La voz local necesita unos 510 MB de modelos que se bajan aparte la primera vez.
 
@@ -46,13 +72,22 @@ Actívalos en Preferencias → Clips.
 - No lee archivos `.env`, llaves ni carpetas `.ssh`.
 - El cerebro solo escucha en `127.0.0.1` y rechaza conexiones desde páginas web.
 
-## Atajos
+## Controles
 
 | Acción | Qué hace |
 |---|---|
-| Clic derecho en el sapo | Menú: hablarle, fijar, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
+| Arrastrar / aventar | Lo mueves; rebota en las orillas |
+| Clic derecho en el sapo | Hablarle, fijar, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
+
+## Preguntas frecuentes
+
+**¿Es gratis?** Sí, y de código abierto (MIT). Sin cuentas, anuncios ni telemetría.
+
+**¿Consume mucho?** En reposo usa poca CPU; el cerebro local (Ollama) es lo más pesado. Con Gemini casi todo corre en la nube.
+
+**¿Cómo lo desinstalo?** Configuración de Windows → Aplicaciones → Sapo → Desinstalar. Tus ajustes quedan en `%APPDATA%\Sapo` por si lo vuelves a instalar.
 
 ## Desarrollo
 
@@ -74,10 +109,16 @@ python scripts/build_release.py
 
 `build_release.py` necesita Godot 4.7 mono con export templates, uv e Inno Setup 6. Guía para contribuir: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### Publicar una versión
+
+1. Sube la versión en `pc/export_presets.cfg`, `installer/sapo.iss` y `settings/sapo_prefs/__init__.py`.
+2. `python scripts/build_release.py` → `dist/Sapo-Setup-<v>.exe`.
+3. `gh release create v<v> dist/Sapo-Setup-<v>.exe`. Los sapos instalados la bajan solos.
+
 ## Licencia
 
 MIT. Componentes de terceros y sus licencias: [docs/CREDITOS.md](docs/CREDITOS.md).
 
 ## English
 
-Sapo is a free, open-source desktop frog for Windows. It hops on your windows, talks (Gemini or fully local with Ollama and sherpa-onnx voices), comments on what you're doing with strict privacy rules, controls your PC with confirmation for irreversible actions, summarizes dropped files, and clips your last 30 seconds (including exclusive fullscreen games via OBS). Download the installer from Releases; no admin rights needed.
+Sapo is a free, open-source AI desktop frog for Windows. It hops on your windows, talks (Gemini or fully local with Ollama and sherpa-onnx voices), comments on what you're doing with strict privacy rules, controls your PC with confirmation for irreversible actions, summarizes dropped files, clips your last 30 seconds (including exclusive fullscreen games via OBS), shows a customizable notch at the top of the screen, and updates itself from GitHub Releases. [Download the installer](https://github.com/yokyznt/sapo-jarvis/releases/latest); no admin rights needed.

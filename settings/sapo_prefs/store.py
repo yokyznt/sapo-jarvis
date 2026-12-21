@@ -6,7 +6,7 @@ from pathlib import Path
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["ia", "cpu", "gpu", "ram", "bateria"], "abajo": ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"]}, "notch_redondez": "normal", "notch_borde": False, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_fecha": True, "notch_stats": True, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["ia", "cpu", "gpu", "ram", "bateria"], "abajo": ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"]}, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "notch_timer": True, "notch_sonido": True, "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "ef_dora", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
@@ -228,6 +228,7 @@ SCHEMA = {
         "notch_fondo": _choice("negro", "vidrio", "sapo"),
         "notch_redondez": _choice("cuadrado", "normal", "redondo"),
         "notch_borde": _bool,
+        "auto_update": _bool,
         "notch_mini": _choice("hora", "sapo", "bateria", "ia"),
         "notch_timer": _bool,
         "notch_sonido": _bool,
