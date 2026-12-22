@@ -319,7 +319,6 @@ public sealed partial class Notch
     List<string> _lines = new();
     float _alpha = 1f, _time, _since, _topT, _hoverT, _leaveT;
     bool _shown, _prevLmb, _hover, _detail, _pressFrog, _pressNotch, _moving, _gliding, _enabled;
-    int _low = -1;
     Vector2 _pressAt, _grab, _glide;
     Vector2I _origin;
     Vector2I _winSize = new(W, H);
@@ -488,7 +487,7 @@ public sealed partial class Notch
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, _origin.X, _origin.Y, ws.X, ws.Y, Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
     }
 
-    public void Update(float dt, NotchInput input, Desktop desk, bool hide, bool lowered)
+    public void Update(float dt, NotchInput input, Desktop desk, bool hide)
     {
         dt = Mathf.Min(dt, 0.1f);
         _time += dt;
@@ -509,7 +508,6 @@ public sealed partial class Notch
         {
             if (_shown) Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
             _shown = false;
-            _low = -1;
             _open = _openV = _pre = _preV = 0f;
             _sizeV = Vector2.Zero;
             _pressNotch = _moving = _gliding = false;
@@ -536,7 +534,7 @@ public sealed partial class Notch
             }
             if (!_shown) Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
             _shown = true;
-            _low = -1;
+            _topT = 0f;
         }
         if (_gliding)
         {
@@ -545,18 +543,11 @@ public sealed partial class Notch
             _origin = new Vector2I(Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Y));
             MoveWindow();
         }
-        int low = lowered && _open < 0.5f && !_moving ? 1 : 0;
-        if (low != _low)
-        {
-            _low = low;
-            if (low == 1) Win32.Lower(_hwnd);
-            else Win32.Raise(_hwnd);
-        }
         _topT -= dt;
         if (_topT <= 0f)
         {
-            _topT = 0.5f;
-            KeepOnTop(low != 0);
+            _topT = 0.2f;
+            KeepOnTop();
             _hz = Mathf.Clamp(Mathf.RoundToInt(DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen(_w.GetWindowId()))), 60, 120);
         }
         Win32.GetCursorPos(out var cp);
@@ -592,6 +583,12 @@ public sealed partial class Notch
         _open = Mathf.Clamp(_open, 0f, 1.06f);
         Spring(ref _size.X, ref _sizeV.X, _target.X, 3.8f * _springK, Mathf.Max(_bounce, 0.7f), dt);
         Spring(ref _size.Y, ref _sizeV.Y, _target.Y, 3.2f * _springK, Mathf.Min(1f, Mathf.Max(_bounce, 0.7f) + 0.08f), dt);
+        if (!_size.IsFinite() || !_sizeV.IsFinite() || !float.IsFinite(_open) || !float.IsFinite(_openV))
+        {
+            _size = BarSize;
+            _sizeV = Vector2.Zero;
+            _open = _openV = 0f;
+        }
         _size = _size.Clamp(BarSize, new Vector2(W - 4f, H - 4f));
         Spring(ref _pre, ref _preV, _preGoal, 5f, 0.55f, dt);
         FitAnchor();
@@ -1014,9 +1011,10 @@ public sealed partial class Notch
         _w.MousePassthroughPolygon = new[] { p, new Vector2(e.X, p.Y), e, new Vector2(p.X, e.Y) };
     }
 
-    void KeepOnTop(bool lowered)
+    void KeepOnTop()
     {
-        if (lowered) return;
+        if (!Win32.IsWindowVisible(_hwnd)) Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
+        if (Win32.GetWindowRect(_hwnd, out var at) && (at.Left != _origin.X || at.Top != _origin.Y)) MoveWindow();
         if (!Win32.OnTop(_hwnd))
         {
             Win32.Raise(_hwnd);
@@ -1056,6 +1054,13 @@ public sealed partial class Notch
         _box.CornerRadiusTopRight = Mathf.RoundToInt(atT || atR ? flat : full);
         _box.CornerRadiusBottomLeft = Mathf.RoundToInt(atB || atL ? flat : full);
         _box.CornerRadiusBottomRight = Mathf.RoundToInt(atB || atR ? flat : full);
+        if (ec < 0.5f)
+        {
+            _mini.SetCornerRadiusAll(Mathf.RoundToInt(full + 1.5f));
+            _mini.BgColor = new Color(0f, 0f, 0f, 0.55f * bar.A * (1f - ec * 2f));
+            _c.DrawStyleBox(_mini, r.Grow(1.5f));
+            _mini.SetCornerRadiusAll(7);
+        }
         _c.DrawStyleBox(_box, r);
         if (e < 0.6f) return;
         float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 90f, 0f, 1f);
@@ -1143,6 +1148,8 @@ public sealed partial class Notch
         _mini.SetCornerRadiusAll(7);
     }
 
+    public static string Cut(string s, int n) => s[..(n > 0 && char.IsHighSurrogate(s[n - 1]) ? n - 1 : n)];
+
     readonly Dictionary<(string, float, int), string> _fits = new();
 
     string Fit(string s, float w, int size)
@@ -1152,7 +1159,7 @@ public sealed partial class Notch
         var t = s;
         if (Width(t, size) > w)
         {
-            while (t.Length > 1 && Width(t + "…", size) > w) t = t[..^1];
+            while (t.Length > 1 && Width(t + "…", size) > w) t = Cut(t, t.Length - 1);
             t = t.TrimEnd() + "…";
         }
         if (_fits.Count > 200) _fits.Clear();
@@ -1371,7 +1378,7 @@ public sealed partial class Notch
             else
             {
                 var second = _lines[1];
-                while (second.Length > 1 && Width(second + "…", 13) > w) second = second[..^1];
+                while (second.Length > 1 && Width(second + "…", 13) > w) second = Cut(second, second.Length - 1);
                 show = new List<string> { _lines[0], second.TrimEnd() + "…" };
             }
         }
@@ -1525,7 +1532,7 @@ public partial class Frog
         int nl = t.IndexOf('\n');
         if (nl > 0) t = t[..nl];
         if (t.Length == 0) return;
-        _hermesText = t.Length > 120 ? t[..120] : t;
+        _hermesText = t.Length > 120 ? Notch.Cut(t, 120) : t;
         _hermesT = 8f;
     }
 
@@ -1608,7 +1615,7 @@ public partial class Frog
         else if (_alertT > 0f) input.Kind = NotchKind.Alert;
         else if (_hermesT > 0f) { input.Kind = NotchKind.Hermes; input.Text = _hermesText; }
         if (_notchDemo) DemoNotch(ref input);
-        _notch.Update(dt, input, _desk, _userHidden, _lowered);
+        _notch.Update(dt, input, _desk, _userHidden);
         if (_docked && (!_notch.Enabled || _confirmId != null))
         {
             var a = _desk.AreaAt(_cursor).Work;
