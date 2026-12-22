@@ -182,6 +182,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     if tools:
         tools.reminders = reminders
         tools.attach_whatsapp(whatsapp)
+        if config.brain.hermes:
+            tools.attach_agents(brain.agents)
     feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None)
     try:
         await ollama.ensure()

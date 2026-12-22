@@ -40,9 +40,10 @@ export default {
       } catch {}
     }
 
-    const status = sent => {
+    const status = (sent, rid) => {
       const msg = { type: 'hermes_status', composer: typeof host.composer?.submit === 'function' }
       if (typeof sent === 'boolean') msg.sent = sent
+      if (rid) msg.rid = rid
       send(msg)
     }
 
@@ -57,6 +58,35 @@ export default {
         } catch {}
       }
       status(ok)
+    }
+
+    const order = async msg => {
+      const focused = host.state.focusedSessionId?.get?.()
+      if (msg.op === 'open') {
+        await host.openSession(msg.session)
+        return true
+      }
+      if (msg.op === 'stop' && !msg.session) {
+        if (!focused) return false
+        await host.request('session.interrupt', { session_id: focused })
+        return true
+      }
+      if (!msg.session) return false
+      const live = await host.request('session.resume', { session_id: msg.session, omit_messages: true })
+      const sid = live?.session_id
+      if (!sid) return false
+      if (msg.op === 'stop') {
+        await host.request('session.interrupt', { session_id: sid })
+        return true
+      }
+      if (msg.op !== 'write' || typeof msg.text !== 'string' || !msg.text.trim()) return false
+      if (sid === focused) {
+        try {
+          if (host.composer.submit(null, msg.text)) return true
+        } catch {}
+      }
+      await host.request('prompt.submit', { session_id: sid, text: msg.text, queued: true })
+      return true
     }
 
     const connect = () => {
@@ -77,6 +107,13 @@ export default {
         try {
           msg = JSON.parse(ev.data)
         } catch {
+          return
+        }
+        if (msg && msg.type === 'hermes_order' && typeof msg.rid === 'string') {
+          order(msg).then(
+            ok => status(ok, msg.rid),
+            () => status(false, msg.rid)
+          )
           return
         }
         if (msg && msg.type === 'hermes_write' && typeof msg.text === 'string' && msg.text.trim()) write(msg.text.trim())

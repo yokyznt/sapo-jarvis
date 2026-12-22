@@ -60,6 +60,15 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`), notas (`tool
 - Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación.
 - Desvincular cierra la sesión y borra la carpeta.
 
+## Hermes y Claude Code
+
+- `agentes.py` lee los chats que esos programas ya guardan en tu PC: `state.db` de Hermes, abierta en solo lectura, y los `.jsonl` de Claude Code. No los copia ni los modifica.
+- Lo que lee de un chat que pides se muestra en el globo. No va al modelo del Sapo y solo se lee en voz alta con la voz local.
+- Si le pides detalles de lo que Hermes acaba de terminar, ese texto sí va a tu modelo para resumirlo.
+- Escribir en un chat usa la app de Hermes o el programa oficial de Claude, con tu propia sesión. El mensaje llega al proveedor que tengas configurado ahí.
+- Si la orden la interpreta el modelo, te enseña el chat y el texto, y espera tu confirmación. Si las reglas locales la entienden y nombras el chat, se manda directo.
+- Se apaga con la opción de Hermes en Preferencias.
+
 ## Controles
 
 - El cerebro escucha solo en `127.0.0.1` y rechaza conexiones hechas desde páginas web.

@@ -25,7 +25,8 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from .protocol import MAX_SAY, action, confirm, croak, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
+from .agentes import AgentError, Agents, Order, understand
+from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import Result, Toolbox, clip_seconds, parse_yes_no, wants_clip, wants_tools
 
@@ -38,6 +39,7 @@ INTERACTIONS = {"petted", "thrown"}
 SPONTANEOUS = {"ignored"}
 QUIET_CROAKS = {"petted": "feliz", "thrown": "sorpresa", "woke": "corto", "stole_cursor": "grunon", "moved_window": "doble"}
 URGENT_WIN = {"battery_low", "offline"}
+HERMES_WAIT = 40
 
 
 class Spoken:
@@ -88,6 +90,10 @@ class Brain:
         self.ambient_state = ambient_state
         self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
         self.hermes_seen = float("-inf")
+        self.hermes_orders: dict[str, asyncio.Future] = {}
+        self.agents = Agents()
+        self.agents.hermes_order = self.order_hermes
+        self.agents.announce = self.agent_done
         self.hermes_pending: list[str] = []
         self.projects = projects or []
         self.hermes_batch: list[tuple[str, bool]] = []
@@ -161,6 +167,9 @@ class Brain:
             await self.on_heard(msg["text"])
         elif kind == "hermes_status":
             self.hermes_seen = self.clock()
+            waiting = self.hermes_orders.get(msg.get("rid", ""))
+            if waiting is not None and not waiting.done():
+                waiting.set_result(bool(msg.get("sent")))
         elif kind == "hermes_done":
             self.hermes_seen = self.clock()
             await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False), msg.get("title", ""))
@@ -291,6 +300,50 @@ class Brain:
             return Reply(self.persona.strings["hermes_offline"], "annoyed")
         await self.send(hermes_write(body))
         return Reply(self.persona.strings["hermes_sent"], "happy", "jump")
+
+    async def order_hermes(self, op: str, session: str, text: str) -> None:
+        if not self.hermes_alive():
+            raise AgentError("no veo a Hermes abierto. Abre la app y vuelve a decírmelo")
+        rid = uuid.uuid4().hex[:12]
+        waiting = asyncio.get_running_loop().create_future()
+        self.hermes_orders[rid] = waiting
+        try:
+            await self.send(hermes_order(op, rid, session, text))
+            ok = await asyncio.wait_for(waiting, HERMES_WAIT)
+        except TimeoutError:
+            raise AgentError("Hermes no me contestó. Revisa ahí si llegó antes de repetirlo") from None
+        finally:
+            self.hermes_orders.pop(rid, None)
+        if not ok:
+            raise AgentError("Hermes no pudo hacerlo")
+
+    async def agent_done(self, line: str, ok: bool) -> None:
+        await self.send(say(line, "happy" if ok else "annoyed", private=True))
+
+    async def on_agents(self, order: Order) -> Reply:
+        agents = self.agents
+        try:
+            if order.op == "list":
+                line = await agents.overview(order.app)
+            elif order.op == "read":
+                line = await agents.read(order.app, order.name)
+            elif order.op == "stop":
+                line = await agents.stop(order.app, order.name)
+            elif order.op == "open":
+                line = await agents.open(order.app, order.name)
+            elif order.name:
+                line = await agents.write(order.app, await agents.find(order.app, order.name), order.body)
+            else:
+                chats = await agents.chats(order.app)
+                if not chats:
+                    raise AgentError("no hay chats de Claude en esta PC")
+                if not await self.ask(f"¿Se lo escribo a Claude en «{chats[0].title}»?"):
+                    return Reply("Va, no escribí nada.", "happy", private=True)
+                line = await agents.write(order.app, chats[0], order.body)
+        except AgentError as e:
+            line = f"{e}"
+            return Reply(clip(line[:1].upper() + line[1:] + ".", MAX_SAY), "annoyed", private=True)
+        return Reply(clip(line, MAX_SAY), "happy", private=True)
 
     def hush(self) -> bool:
         task = self.streaming
@@ -903,6 +956,10 @@ class Brain:
         macro = self.macro_for(text) if macros else None
         if macro is not None:
             await self.run_macro(macro)
+            return
+        order = understand(text) if self.config.brain.hermes else None
+        if order is not None:
+            await self.deliver(await self.on_agents(order))
             return
         if asks_hermes_detail(text):
             self.memory.add_message("user", text)

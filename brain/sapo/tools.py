@@ -18,6 +18,7 @@ from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_setting
 from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
+from .agentes import AgentError
 from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
@@ -275,6 +276,40 @@ class Toolbox:
         self.whatsapp: Any = None
         self.tools = {t.name: t for t in self.build()}
 
+    def attach_agents(self, agents: Any) -> None:
+        self.agents = agents
+        app = {"type": "string", "enum": ["hermes", "claude"]}
+        for tool in (
+            Tool("agent_chats", "Muestra los chats recientes de Hermes o Claude Code.", {"app": app}, ("app",), self.agent_chats, private=True),
+            Tool("agent_read", "Muestra lo último de un chat de Hermes o Claude Code.", {"app": app, "chat": text("nombre del chat")}, ("app", "chat"), self.agent_read, private=True),
+            Tool(
+                "agent_write",
+                "Escribe un mensaje en un chat de Hermes o Claude Code (pide confirmación). text: solo el mensaje, tal cual.",
+                {"app": app, "chat": text("nombre del chat"), "text": text("mensaje")},
+                ("app", "chat", "text"),
+                self.agent_write,
+                confirms=True,
+                private=True,
+            ),
+        ):
+            self.tools[tool.name] = tool
+
+    async def agent_chats(self, a, ask) -> str:
+        return await self.agents.overview(str(a.get("app") or ""))
+
+    async def agent_read(self, a, ask) -> str:
+        return await self.agents.read(str(a.get("app") or ""), str(a.get("chat") or ""))
+
+    async def agent_write(self, a, ask) -> str:
+        body = str(a.get("text") or "").strip()
+        if not body:
+            raise ToolError("falta el mensaje")
+        app = str(a.get("app") or "")
+        chat = await self.agents.find(app, str(a.get("chat") or ""))
+        if not await self.confirmed(ask, f"¿Escribo en «{chat.title}» de {app.capitalize()}: «{body}»?"):
+            return "ok: no escribí nada"
+        return await self.agents.write(app, chat, body)
+
     def attach_whatsapp(self, wa: Any) -> None:
         self.whatsapp = wa
         wa.on_change = self.sync_whatsapp
@@ -454,7 +489,7 @@ class Toolbox:
 
     def specs(self) -> list[dict[str, Any]]:
         hide = self.whatsapp is not None and not self.whatsapp.linked
-        return [t.spec() for t in self.tools.values() if not (hide and t.private)]
+        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_"))]
 
     async def run(self, name: str, args: Any, game: bool = False, ask: Ask | None = None) -> Result:
         tool = self.tools.get(name)
@@ -472,7 +507,7 @@ class Toolbox:
         self.in_game = game
         try:
             return Result(await tool.handler(args, ask))
-        except (ToolError, WhatsAppError) as e:
+        except (ToolError, WhatsAppError, AgentError) as e:
             return Result(f"error: {e}", ok=False)
         except Exception as e:
             log.warning("la herramienta %s falló: %r", name, e)

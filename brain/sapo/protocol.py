@@ -89,7 +89,10 @@ def decode(raw: str | bytes) -> dict[str, Any]:
             seconds = 0
         return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False)), "title": str(data.get("title") or "")[:120]}
     if kind == "hermes_status":
-        return {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
+        status = {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
+        if isinstance(data.get("rid"), str) and data["rid"]:
+            status["rid"] = data["rid"][:32]
+        return status
     raise ProtocolError(f"tipo desconocido: {kind!r}")
 
 
@@ -108,6 +111,10 @@ def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool 
 
 def hermes_write(text: str) -> dict[str, Any]:
     return {"type": "hermes_write", "text": text[:MAX_CHAT]}
+
+
+def hermes_order(op: str, rid: str, session: str = "", text: str = "") -> dict[str, Any]:
+    return {"type": "hermes_order", "op": op, "rid": rid, "session": session, "text": text}
 
 
 SAY_IDS = itertools.count(1)
