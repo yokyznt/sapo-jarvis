@@ -1,4 +1,5 @@
 import json
+import re
 import time
 
 import pytest
@@ -31,6 +32,28 @@ def test_odd_key_never_reaches_google(home, monkeypatch):
 def test_tour_state(home):
     assert store.effective()["startup"]["tour"] == "pendiente"
     assert Api().set("startup", "tour", "listo")["ok"] and not Api().set("startup", "tour", "otro")["ok"]
+
+
+def test_tour_can_be_skipped():
+    from sapo_prefs.app import UI
+
+    html, js = (UI / "index.html").read_text("utf-8"), (UI / "app.js").read_text("utf-8")
+    steps = re.findall(r'class="tour-step" data-step="(\w+)"', html)
+    assert steps == json.loads(re.search(r"const TOUR = (\[.*?\]);", js).group(1))
+    assert [int(n) for n in re.findall(r'<h1 id="tour-t(\d)"', html)] == list(range(len(steps)))
+    assert html.split('class="tour-bar"')[1].split("</ol>")[0].count("<li>") == len(steps)
+    assert 'id="tour-skip"' in html and '$("#tour-skip").onclick = tourEnd' in js
+
+
+def test_window_fits_the_screen():
+    from sapo_prefs.app import fit
+
+    assert fit((0, 0, 1920, 1032)) == {"width": 1000, "height": 720, "x": 460, "y": 156}
+    small = fit((0, 0, 1024, 720))
+    assert small["x"] >= 0 and small["x"] + small["width"] <= 1024
+    assert small["y"] >= 0 and small["y"] + small["height"] <= 720
+    assert fit((0, -1080, 1920, -48))["y"] == -924
+    assert fit((0, 0, 2880, 1728), 1.5)["x"] == 460
 
 
 class Proc:

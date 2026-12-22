@@ -25,6 +25,16 @@ def version() -> str:
     return ".".join(m.groups()) if m else "0.0.0"
 
 
+def stamp(ver: str) -> None:
+    if not re.fullmatch(r"\d+\.\d+\.\d+", ver):
+        sys.exit("La versión va como 2.1.0")
+    for path, find, put in (
+        (PC / "export_presets.cfg", r'(application/(?:file|product)_version=)"[^"]*"', rf'\g<1>"{ver}.0"'),
+        (REPO / "settings" / "sapo_prefs" / "__init__.py", r'(__version__ = )"[^"]*"', rf'\g<1>"{ver}"'),
+    ):
+        path.write_bytes(re.sub(find, put, path.read_bytes().decode("utf-8")).encode("utf-8"))
+
+
 def find_godot() -> Path:
     env = os.environ.get("GODOT")
     if env:
@@ -87,6 +97,13 @@ def icons(godot: Path) -> None:
     print(f"icono: {PC / 'icon.ico'} ({(PC / 'icon.ico').stat().st_size} B)")
 
 
+def build_native() -> None:
+    target = BUILD / "nativo"
+    run(["cargo", "build", "--release", "--target-dir", target], cwd=PC / "native")
+    (PC / "nativo").mkdir(exist_ok=True)
+    shutil.copyfile(target / "release" / "sapo_arranque.dll", PC / "nativo" / "sapo_arranque.dll")
+
+
 def export_godot(godot: Path) -> None:
     APP.mkdir(parents=True, exist_ok=True)
     (APP / "Sapo.exe").unlink(missing_ok=True)
@@ -126,15 +143,20 @@ def compile_setup(ver: str) -> Path:
 
 
 def main() -> None:
-    steps = ["icon", "godot", "core", "prefs", "setup"]
+    steps = ["icon", "nativo", "godot", "core", "prefs", "setup"]
     parser = argparse.ArgumentParser(description="Construye Sapo.exe, el cerebro empaquetado y el instalador")
     parser.add_argument("--solo", nargs="*", choices=steps, help="pasos a correr (por defecto todos)")
+    parser.add_argument("--version", help="sella esta versión antes de construir")
     args = parser.parse_args()
+    if args.version:
+        stamp(args.version)
     todo = args.solo or steps
     ver = version()
     godot = find_godot()
     if "icon" in todo:
         icons(godot)
+    if "nativo" in todo:
+        build_native()
     if "godot" in todo:
         export_godot(godot)
     if "core" in todo:

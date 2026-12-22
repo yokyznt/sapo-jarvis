@@ -18,3 +18,4 @@ Cada sección tiene tareas, criterios y su registro de bugs. Los bugs también v
 | 10 | Clips | [10-clips.md](10-clips.md) | [#11](https://github.com/yokyznt/sapo-jarvis/issues/11) |
 | 11 | Ajustes y bandeja | [11-ajustes.md](11-ajustes.md) | [#12](https://github.com/yokyznt/sapo-jarvis/issues/12) |
 | 12 | Ejecutable y arranque | [12-instalador.md](12-instalador.md) | [#13](https://github.com/yokyznt/sapo-jarvis/issues/13) |
+| 13 | Jugar Roblox (plan) | [13-roblox.md](13-roblox.md) | |

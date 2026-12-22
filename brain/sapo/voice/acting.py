@@ -15,7 +15,7 @@ LAUGH = re.compile(r"[¡\s]*\b(?:a?(?:ja){2,}j?a*|(?:je){2,}j?e*|(?:ji){2,}j?i*|
 WORDY = re.compile(r"\w")
 DIRECTIONS = {
     "happy": "contento, con una sonrisa que se oye",
-    "laugh": "muerto de risa, hablando entre risas",
+    "laugh": "muy divertido, con la sonrisa en la voz, sin soltar carcajadas",
     "angry": "furioso, alzando la voz, muy ofendido",
     "annoyed": "fastidiado, cortante, de mala gana",
     "sad": "triste, con la voz apagada y quebrada, despacio",
@@ -34,10 +34,10 @@ TAGS = {
     "curious": "curious",
 }
 LAUGH_ASKS = (
-    "[divertidísimo; suelta una carcajada real y larga, sin palabras]",
-    "[muerto de risa; se le escapa una carcajada real y larga, sin palabras]",
-    "[algo le dio mucha gracia; suelta una carcajada real y larga, casi sin aire, sin palabras]",
-    "[risa traviesa y burlona, real y larga, sin palabras]",
+    "[divertido; suelta una risa real y cortita, de un segundo, sin palabras]",
+    "[se le escapa una risa real y breve, de un segundo, sin palabras]",
+    "[algo le dio gracia; una sola risa real y corta, de un segundo, sin palabras]",
+    "[risita traviesa y burlona, real y corta, de un segundo, sin palabras]",
 )
 
 
@@ -58,7 +58,7 @@ def pieces(text: str) -> list[tuple[bool, str]]:
 
 def seconds(laugh: str) -> float:
     n = len(re.sub(r"\W", "", laugh))
-    return 1.0 if n <= 4 else 1.6 if n <= 6 else 2.4
+    return 0.7 if n <= 4 else 0.9 if n <= 6 else 1.2
 
 
 def where(text: str) -> str:
@@ -72,7 +72,7 @@ def directed(text: str, mood: str = "") -> str:
     notes = [DIRECTIONS[mood]] if mood in DIRECTIONS else []
     spot = where(text)
     if spot:
-        notes.append(f"suelta una carcajada real de dos segundos {spot}")
+        notes.append(f"suelta una risa real y cortita, de un segundo, {spot}")
     return f"[{'; '.join(notes)}] {text}" if notes else text
 
 
@@ -82,7 +82,7 @@ def tagged(text: str, mood: str = "") -> str:
 
 
 def longest(text: str) -> float:
-    return 3.0 + 0.14 * len(text) + 4.0 * len(LAUGH.findall(text))
+    return 3.0 + 0.14 * len(text) + 1.8 * len(LAUGH.findall(text))
 
 
 def levels(samples: np.ndarray) -> np.ndarray:
@@ -106,12 +106,12 @@ def trim(samples: np.ndarray, target: float) -> np.ndarray:
     out = samples[loud[0] * WINDOW : (loud[-1] + 1) * WINDOW]
     e = levels(out)
     per = RATE / WINDOW
-    lo, hi = int(target * 0.75 * per), min(int(target * 1.3 * per), e.size)
+    lo, hi = int(target * 0.75 * per), min(int(target * 1.2 * per), e.size)
     if e.size > hi > lo:
         smooth = np.convolve(e, np.ones(4) / 4, "same")
         out = out[: (lo + int(np.argmin(smooth[lo:hi]))) * WINDOW]
     out = out.copy()
-    fade = min(1440, out.size)
+    fade = min(2400, out.size)
     if fade:
         out[-fade:] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)
     return out
@@ -167,8 +167,8 @@ class Laughs:
         if len(takes) >= self.want:
             return True
         samples, said = self.record(LAUGH_ASKS[len(takes) % len(LAUGH_ASKS)])
-        out = trim(samples, 3.0)
-        if out.size < RATE or not only_laugh(said):
+        out = trim(samples, 2.0)
+        if out.size < RATE // 2 or not only_laugh(said):
             log.info("risa descartada (%.1f s)", out.size / RATE)
             return False
         folder = self.folder(voice)

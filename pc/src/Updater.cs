@@ -46,7 +46,7 @@ public partial class Frog
         }
         _updT -= dt;
         if (_updT > 0f || _updBusy) return;
-        _updT = 6f * 3600f;
+        _updT = 1800f;
         _updBusy = true;
         var cur = CurrentVersion();
         var dir = UpdateDir;

@@ -1,0 +1,114 @@
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "assets/readme/**", "android/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "assets/readme/**", "android/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+  INNO_VERSION: 6.7.4
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  pruebas:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [brain, settings]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --frozen pytest -q
+        working-directory: ${{ matrix.parte }}
+
+  paquete:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - id: version
+        shell: bash
+        run: echo "version=2.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - id: godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/godot
+            ~/AppData/Roaming/Godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-mono
+      - if: steps.godot.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          gh release download "$GODOT_VERSION-stable" -R godotengine/godot -p "Godot_v$GODOT_VERSION-stable_mono_win64.zip" -p "Godot_v$GODOT_VERSION-stable_mono_export_templates.tpz"
+          7z x -y -oC:/godot "Godot_v$GODOT_VERSION-stable_mono_win64.zip" > /dev/null
+          7z x -y -tzip -otpl "Godot_v$GODOT_VERSION-stable_mono_export_templates.tpz" "templates/windows_*x86_64*" templates/version.txt > /dev/null
+          dest="$APPDATA/Godot/export_templates/$GODOT_VERSION.stable.mono"
+          mkdir -p "$dest"
+          cp tpl/templates/* "$dest/"
+      - name: Inno Setup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          gh release download "is-${INNO_VERSION//./_}" -R jrsoftware/issrc -p "innosetup-$INNO_VERSION.exe"
+          powershell -Command "Start-Process -Wait ./innosetup-$INNO_VERSION.exe -ArgumentList '/VERYSILENT','/CURRENTUSER','/NORESTART'"
+      - name: Construir
+        shell: bash
+        run: |
+          export GODOT="C:/godot/Godot_v$GODOT_VERSION-stable_mono_win64/Godot_v$GODOT_VERSION-stable_mono_win64_console.exe"
+          uv run --no-project --python 3.12 python scripts/build_release.py --version "${{ steps.version.outputs.version }}"
+      - name: Instalar, abrir, actualizar y desinstalar
+        shell: bash
+        run: uv run --no-project --python 3.12 --with pillow python scripts/probar_instalador.py "dist/Sapo-Setup-${{ steps.version.outputs.version }}.exe" capturas
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: capturas
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: dist/Sapo-Setup-*.exe
+          compression-level: 0
+          retention-days: 5
+
+  publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [pruebas, paquete]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.paquete.outputs.version }}
+        run: gh release create "v$V" "Sapo-Setup-$V.exe" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Sapo $V" --generate-notes --latest

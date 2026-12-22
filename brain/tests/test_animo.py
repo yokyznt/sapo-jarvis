@@ -68,7 +68,7 @@ def test_pieces_and_directions():
     assert acting.pieces("Trabaja en Jalisco con jamón.") == [(False, "Trabaja en Jalisco con jamón.")]
     assert acting.directed("Hola.", "sarcastic") == "Hola."
     assert acting.directed("Ya, jajaja", "angry").startswith("[furioso")
-    assert "carcajada real de dos segundos al terminar" in acting.directed("Ya, jajaja")
+    assert "risa real y cortita, de un segundo, al terminar" in acting.directed("Ya, jajaja")
     assert acting.tagged("Ya, jajaja, no.", "laugh") == "[laughing] Ya, [laughs] no."
 
 
@@ -145,13 +145,13 @@ def test_speaker_swaps_written_laugh_for_real_one(tmp_path):
     live, out = Live(), Out()
     Speaker(Mute(), live=live, output=lambda rate: out, laughs=b).say_parts(["Se te borró, jajaja, y ni guardaste."])
     assert live.said == ["Se te borró,", "y ni guardaste."]
-    assert out.size > RATE * 1.5
+    assert RATE < out.size < RATE * 2.2
 
 
 def test_speaker_without_takes_asks_live_to_laugh(tmp_path):
     live = Live()
     Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=bank(tmp_path)).say_parts(["Se te borró, jajaja."])
-    assert len(live.said) == 1 and "carcajada real" in live.said[0]
+    assert len(live.said) == 1 and "risa real" in live.said[0]
 
 
 def test_speaker_cuts_endless_audio():

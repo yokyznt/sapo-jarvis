@@ -12,13 +12,12 @@ public partial class Frog
     sealed class MenuItem
     {
         public string Id, Label;
-        public Rect2 Rect;
+        public Vector2 At;
+        public Rect2 Disc, Tag;
         public float Hover;
     }
 
-    static readonly string[] EnergyNames = { "Zen", "Normal", "Travieso" };
     static readonly float[] Sizes = { 0.8f, 1f, 1.25f };
-    static readonly string[] SizeNames = { "Chico", "Mediano", "Grande" };
 
     List<Accessory> _accs;
     Accessory _acc = Accessory.None;
@@ -57,7 +56,6 @@ public partial class Frog
         if (_sizeIdx != oldSize) ApplySize();
         if (_energy != oldEnergy) ResetJumpTimer();
         LoadSoundPrefs();
-        if (_menuOpen) OpenMenu();
     }
 
     void ApplySize()
@@ -141,59 +139,46 @@ public partial class Frog
         _menuT = 0f;
         _menuIdle = 0f;
         Add("talk", "Hablarle");
-        Add("feed", "Darle de comer");
-        Add("sleep", _calm ? "Despertar" : "Dormir");
-        Add("accessory", "Accesorio: " + _acc.Name);
-        Add("energy", "Energía: " + EnergyNames[(int)_energy]);
-        Add("size", "Tamaño: " + SizeNames[_sizeIdx]);
-        Add("sounds", "Croacs: " + (_sounds ? "Sí" : "No"));
-        Add("volume", "Volumen: " + Mathf.RoundToInt(_volume * 100f) + "%");
-        Add("prefs", "Configuración");
+        Add("feed", "Comida");
+        Add("prefs", "Ajustes");
         Add("quit", "Salir");
         LayoutMenu();
     }
 
     void Add(string id, string label) => _menu.Add(new MenuItem { Id = id, Label = label });
 
+    float MenuUnit => _baseR / 36f;
+    int MenuFont => Mathf.RoundToInt(13f * MenuUnit);
+
     void LayoutMenu()
     {
         var font = ThemeDB.FallbackFont;
-        int fs = BubbleFontSize;
+        int fs = MenuFont;
+        float u = MenuUnit, disc = 58f * u, tagH = 22f * u, extra = R - _baseR;
         var area = _desk.AreaAt(_pos).Work;
-        int n = _menu.Count, half = (n + 1) / 2;
-        float gap = 8f, colX = R * 1.75f, m = 6f;
-        var sizes = new Vector2[n];
-        for (int i = 0; i < n; i++) sizes[i] = font.GetStringSize(_menu[i].Label, HorizontalAlignment.Left, -1, fs) + new Vector2(28f, 14f);
-        float ColW(int a, int b) { float w = 0f; for (int i = a; i < b; i++) w = Mathf.Max(w, sizes[i].X); return w; }
-        float ColH(int a, int b) { float h = 0f; for (int i = a; i < b; i++) h += sizes[i].Y; return h + gap * Mathf.Max(0, b - a - 1); }
-        float wl = ColW(0, half), wr = ColW(half, n);
-        float xl = _pos.X - colX - wl, xr = _pos.X + colX;
-        if (xl < area.Position.X + m) { xl = xr; xr = xl + wl + gap; }
-        if (xr + wr > area.End.X - m) { xr = _pos.X - colX - wr; xl = xr - gap - wl; if (xl + wl + gap > xr) xl = xr - gap - wl; }
-        xl = Mathf.Clamp(xl, area.Position.X + m, area.End.X - m - wl);
-        xr = Mathf.Clamp(xr, area.Position.X + m, area.End.X - m - wr);
-        if (Mathf.Abs(xl - xr) < Mathf.Max(wl, wr) + gap)
+        float side = 128f * u + extra + disc * 0.5f + 8f * u;
+        bool left = _pos.X - side < area.Position.X, right = _pos.X + side > area.End.X;
+        float from = -156f, to = -24f, rx = 128f * u + extra, ry = 118f * u + extra;
+        if (left != right)
         {
-            float total = wl + gap + wr;
-            xl = Mathf.Clamp(_pos.X - total * 0.5f, area.Position.X + m, area.End.X - m - total);
-            xr = xl + wl + gap;
+            (from, to) = left ? (-94f, -4f) : (-176f, -86f);
+            rx = ry = 168f * u + extra;
         }
-        void Column(int a, int b, float x, float w, bool alignRight)
+        bool below = _pos.Y - ry - disc < area.Position.Y;
+        for (int i = 0; i < _menu.Count; i++)
         {
-            float h = ColH(a, b);
-            float top = Mathf.Min(_pos.Y - R * 0.25f - h * 0.5f, _pos.Y + _jelly.Bottom - Mathf.Max(R * 1.6f, 90f) - h);
-            top = Mathf.Clamp(top, area.Position.Y + m, Mathf.Max(area.Position.Y + m, area.End.Y - m - h));
-            float y = top;
-            for (int i = a; i < b; i++)
-            {
-                float px = alignRight ? x + w - sizes[i].X : x;
-                _menu[i].Rect = new Rect2(new Vector2(px, y), sizes[i]);
-                y += sizes[i].Y + gap;
-            }
+            float a = Mathf.DegToRad(Mathf.Lerp(from, to, i / (float)(_menu.Count - 1)));
+            var at = _pos + new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * ry * (below ? -1f : 1f));
+            at.X = Mathf.Clamp(at.X, area.Position.X + disc * 0.6f, area.End.X - disc * 0.6f);
+            at.Y = Mathf.Clamp(at.Y, area.Position.Y + disc * 0.6f, area.End.Y - disc * 0.6f - tagH);
+            float w = font.GetStringSize(_menu[i].Label, HorizontalAlignment.Left, -1, fs).X + 16f * u;
+            _menu[i].At = at;
+            _menu[i].Disc = new Rect2(at - Vector2.One * disc * 0.5f, Vector2.One * disc);
+            _menu[i].Tag = new Rect2(at.X - w * 0.5f, at.Y + disc * 0.5f - 7f * u, w, tagH);
         }
-        Column(0, half, xl, wl, xl < _pos.X);
-        Column(half, n, xr, wr, xr < _pos.X);
     }
+
+    static bool Hits(MenuItem it, Vector2 p) => it.Disc.GetCenter().DistanceTo(p) <= it.Disc.Size.X * 0.5f || it.Tag.HasPoint(p);
 
     void CloseMenu() => _menuOpen = false;
 
@@ -204,7 +189,7 @@ public partial class Frog
         bool any = false;
         foreach (var it in _menu)
         {
-            bool h = it.Rect.HasPoint(_cursor);
+            bool h = Hits(it, _cursor);
             any |= h;
             it.Hover = Mathf.MoveToward(it.Hover, h ? 1f : 0f, dt / 0.12f);
         }
@@ -218,7 +203,7 @@ public partial class Frog
         if (_menuT < 0.25f) return true;
         foreach (var it in _menu)
         {
-            if (!it.Rect.HasPoint(c)) continue;
+            if (!Hits(it, c)) continue;
             RunMenu(it.Id);
             return true;
         }
@@ -228,59 +213,23 @@ public partial class Frog
 
     void RunMenu(string id)
     {
+        CloseMenu();
         switch (id)
         {
             case "talk":
-                CloseMenu();
+                _calm = false;
                 OpenChat();
-                return;
+                break;
             case "feed":
-                CloseMenu();
                 AskFood();
-                return;
-            case "sleep":
-                _calm = !_calm;
-                CloseMenu();
-                return;
-            case "accessory":
-                _acc = _accs[(_accs.IndexOf(_acc) + 1) % _accs.Count];
-                Config.Set("accessory", JsonValue.Create(_acc.Id));
-                _happy = 0.8f;
-                break;
-            case "energy":
-                _energy = (Energy)(((int)_energy + 1) % 3);
-                Config.Set("energy", JsonValue.Create(_energy.ToString()));
-                ResetJumpTimer();
-                break;
-            case "size":
-                _sizeIdx = (_sizeIdx + 1) % Sizes.Length;
-                Config.Set("size", JsonValue.Create(_sizeIdx));
-                ApplySize();
-                break;
-            case "sounds":
-                _sounds = !_sounds;
-                Config.Set("sounds", JsonValue.Create(_sounds));
-                LoadSoundPrefs();
-                if (_sounds) { _croakCd = 0f; Croak("corto"); }
-                break;
-            case "volume":
-                _volume = _volume < 0.45f ? 0.6f : _volume < 0.8f ? 1f : 0.3f;
-                Config.Set("volume", JsonValue.Create(_volume));
-                LoadSoundPrefs();
-                _croakCd = 0f;
-                Croak("corto");
                 break;
             case "prefs":
-                CloseMenu();
                 RunTray("prefs");
-                return;
+                break;
             case "quit":
                 GetTree().Quit();
-                return;
+                break;
         }
-        var keep = _menuT;
-        OpenMenu();
-        _menuT = Mathf.Max(keep, 1f);
     }
 
     void AddMenuRegion(List<Vector2> pts)
@@ -288,7 +237,7 @@ public partial class Frog
         if (!_menuOpen) return;
         foreach (var it in _menu)
         {
-            var r = it.Rect.Grow(4f);
+            var r = it.Disc.Merge(it.Tag).Grow(8f);
             pts.Add(r.Position - Origin);
             pts.Add(new Vector2(r.End.X, r.Position.Y) - Origin);
             pts.Add(new Vector2(r.Position.X, r.End.Y) - Origin);
@@ -300,25 +249,33 @@ public partial class Frog
     {
         if (!_menuOpen) return;
         var font = ThemeDB.FallbackFont;
-        int fs = BubbleFontSize;
+        int fs = MenuFont;
+        float u = MenuUnit;
         for (int i = 0; i < _menu.Count; i++)
         {
             var it = _menu[i];
-            float t = Mathf.Clamp((_menuT - i * 0.035f) / 0.16f, 0f, 1f);
+            float t = Mathf.Clamp((_menuT - i * 0.03f) / 0.2f, 0f, 1f);
             float e = 1f - (1f - t) * (1f - t) * (1f - t);
             if (e <= 0f) continue;
-            var r = it.Rect;
-            var c = r.GetCenter() - Origin;
-            var from = _pos - Origin;
-            var center = from.Lerp(c, 0.3f + 0.7f * e);
-            float s = 0.92f + 0.08f * e + it.Hover * 0.04f;
-            var rect = new Rect2(center - r.Size * 0.5f * s, r.Size * s);
-            var st = new StyleBoxFlat { BgColor = new Color(Colors.White.Lerp(Skin, it.Hover * 0.7f), e), BorderColor = new Color(Ink, e), AntiAliasing = true };
-            st.SetBorderWidthAll(3);
-            st.SetCornerRadiusAll((int)(rect.Size.Y * 0.5f));
-            DrawStyleBox(st, rect);
+            float s = (0.6f + 0.4f * e) * (1f + it.Hover * 0.08f), rad = it.Disc.Size.X * 0.5f;
+            var c = (_pos - Origin).Lerp(it.At - Origin, 0.35f + 0.65f * e);
+            var (tint, art) = MenuArt.Get(it.Id, Mathf.CeilToInt(rad * 2.4f));
+            DrawSetTransform(c, 0f, Vector2.One * s);
+            DrawCircle(new Vector2(0f, 3f * u), rad, new Color(0f, 0f, 0f, 0.16f * e), true, -1f, true);
+            DrawCircle(Vector2.Zero, rad, new Color(Ink, e), true, -1f, true);
+            DrawCircle(Vector2.Zero, rad - 2.5f * u, new Color(tint.Lerp(Colors.White, 0.35f * (1f - it.Hover)), e), true, -1f, true);
+            float lean = Mathf.Sin(it.Hover * Mathf.Pi) * 0.16f, size = rad * 1.42f;
+            DrawSetTransform(c + new Vector2(0f, -4f * u * s), lean, Vector2.One * s);
+            if (art != null) DrawTextureRect(art, new Rect2(-size * 0.5f, -size * 0.5f, size, size), false, new Color(1f, 1f, 1f, e));
+            DrawSetTransform(Vector2.Zero);
+            var tag = new Rect2(c + it.Tag.Position - it.At, it.Tag.Size);
+            tag.Position += new Vector2(0f, rad * (s - 1f));
+            var st = new StyleBoxFlat { BgColor = new Color(Colors.White.Lerp(Ink, it.Hover), e), BorderColor = new Color(Ink, e), AntiAliasing = true };
+            st.SetBorderWidthAll(Mathf.Max(2, Mathf.RoundToInt(2f * u)));
+            st.SetCornerRadiusAll((int)(tag.Size.Y * 0.5f));
+            DrawStyleBox(st, tag);
             var tsz = font.GetStringSize(it.Label, HorizontalAlignment.Left, -1, fs);
-            DrawString(font, rect.Position + new Vector2((rect.Size.X - tsz.X) * 0.5f, (rect.Size.Y + font.GetAscent(fs) - font.GetDescent(fs)) * 0.5f), it.Label, HorizontalAlignment.Left, -1, fs, new Color(Ink, e));
+            DrawString(font, tag.Position + new Vector2((tag.Size.X - tsz.X) * 0.5f, (tag.Size.Y + font.GetAscent(fs) - font.GetDescent(fs)) * 0.5f), it.Label, HorizontalAlignment.Left, -1, fs, new Color(Ink.Lerp(Colors.White, it.Hover), e));
         }
     }
 }
