@@ -71,7 +71,7 @@
 </div>
 </div>
 <h2 class="nh">Contenido</h2>
-<p class="hint nh-sub">Es tu notch tal cual. Arrastra para mover, doble clic para quitar y + para agregar.</p>
+<p class="hint nh-sub">Es tu notch tal cual. Toca una página para abrirla y cambiar lo que lleva. Arrastra para mover, doble clic para quitar y + para agregar.</p>
 <div class="nstage" id="notch-editor">
 <div class="nn" id="nn">
 <div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div><button class="nplus" data-add="top" aria-label="Agregar a la barra" title="Agregar a la barra"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
@@ -79,7 +79,7 @@
 <div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zrows"></div></div>
 <button class="nplus nplus-w" data-add="abajo" aria-label="Agregar al abrir"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Agregar</button>
 </div>
-<div class="tray"><div class="tray-h"><strong id="tray-t"></strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Disponibles"></div></div>
+<div class="tray"><div class="tray-h"><span id="tray-hint"></span><button class="btn small" id="npage-reset">Restablecer Inicio</button><button class="btn small" id="nlayout-reset">Restablecer todo</button></div></div>
 </div>
 <div class="group">
 <h2>IA en el notch</h2>
@@ -351,6 +351,7 @@
 <div class="tour-foot"><button class="btn" id="tour-back">Atrás</button><button class="btn primary" id="tour-next">Continuar</button></div>
 </div>
 </div>
+<div class="npop" id="npop" role="dialog" aria-labelledby="npop-t" hidden><div class="npop-h"><strong id="npop-t"></strong><span>Toca o arrastra</span><button id="npop-x" aria-label="Cerrar"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div><div class="npop-b" id="npalette"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script>{{JS}}</script>
 </body>

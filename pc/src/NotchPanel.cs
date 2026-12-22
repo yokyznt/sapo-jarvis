@@ -21,6 +21,23 @@ public sealed partial class Notch
         ("captura", "camera", "Captura"), ("portapapeles", "clipboard", "Portapapeles"), ("silenciar", "volume-x", "Silenciar"), ("bajar", "chevron-down", "Bajar volumen"), ("subir", "chevron-up", "Subir volumen"), ("escritorio", "square", "Escritorio"),
         ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("calma", "moon", "Calma"),
     };
+    static readonly Dictionary<string, string> Blocks = new()
+    {
+        ["reproductor"] = "reproductor", ["lista_avisos"] = "avisos", ["calendario"] = "calendario", ["clima_horas"] = "horas", ["lista_recordatorios"] = "pendientes",
+        ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
+        ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
+        ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
+        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_calma"] = "herramienta",
+        ["lista_copiados"] = "copiados", ["salidas"] = "salidas", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
+    };
+    static readonly Dictionary<string, string[]> DefContent = new()
+    {
+        ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
+        ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
+        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_calma" },
+        ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "salidas", "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
+    };
+    const float CalW = 206f, CalH = 210f;
     static readonly string[] LongMonths = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
     static readonly string[] Pets = { "energia", "animo", "hambre" };
     static readonly Color ClaudeInk = new("d97757"), Sun = new("f2c14e"), Water = new("6cb6ff");
@@ -39,6 +56,8 @@ public sealed partial class Notch
     bool _bottom, _useClaude = true, _useCodex = true;
     string _page = "inicio", _pagesKey = "?";
     List<string> _pages = new(AllPages);
+    readonly Dictionary<string, string[]> _content = new();
+    float _arenaY = PageTop;
     TimeSpan _watch;
     DateTime _watchAt;
     string _alertTitle = "", _alertText = "", _alertApp = "", _alertKind = "";
@@ -59,19 +78,27 @@ public sealed partial class Notch
             _iaT = 0f;
         }
         var node = Config.GetNode("notch_paginas") as JsonArray;
-        var key = (node?.ToJsonString() ?? "") + cl + co;
+        var inside = Config.GetNode("notch_contenido");
+        var key = (node?.ToJsonString() ?? "") + (inside?.ToJsonString() ?? "") + cl + co;
         if (key == _pagesKey) return;
         _pagesKey = key;
+        foreach (var (id, def) in DefContent) _content[id] = Zone(inside, id, def, true);
         var list = new List<string>();
         if (node != null)
             foreach (var n in node)
                 if (n is JsonValue v && v.TryGetValue<string>(out var id) && Array.IndexOf(AllPages, id) >= 0 && !list.Contains(id)) list.Add(id);
         if (node == null) list.AddRange(AllPages);
-        if (!cl && !co) list.Remove("ia");
+        if (!cl && !co && Contents("ia") is { Length: 1 } only && only[0] == "cuentas_ia") list.Remove("ia");
         if (list.Count == 0) list.Add("inicio");
         _pages = list;
         if (!_pages.Contains(_page)) _page = _pages[0];
     }
+
+    string[] Contents(string page) => page == "inicio" ? _abajo : _content.TryGetValue(page, out var c) ? c : DefContent.TryGetValue(page, out var d) ? d : Array.Empty<string>();
+
+    bool Has(string page, string block) => _pages.Contains(page) && Array.IndexOf(Contents(page), block) >= 0;
+
+    string Where(string page, string block) => Has(page, block) ? page : _pages.Find(x => Has(x, block)) ?? page;
 
     public void Go(string page)
     {
@@ -263,11 +290,13 @@ public sealed partial class Notch
         switch (id)
         {
             case "sonido": _soundOn = !_soundOn; _event = NotchEvent.Sound; break;
-            case "musica": Go("musica"); break;
-            case "avisos": Go("avisos"); break;
-            case "fecha" or "clima" or "recordatorio": Go("agenda"); break;
+            case "musica": Go(Where("musica", "reproductor")); break;
+            case "avisos": Go(Where("avisos", "lista_avisos")); break;
+            case "fecha": Go(Where("agenda", "calendario")); break;
+            case "clima": Go(Where("agenda", "clima_horas")); break;
+            case "recordatorio": Go(Where("agenda", "lista_recordatorios")); break;
             case "reloj" or "temporizador" or "cronometro": Go("tiempo"); break;
-            case "ia" or "claude" or "codex": Go("ia"); break;
+            case "ia" or "claude" or "codex": Go(Where("ia", "cuentas_ia")); break;
             case "animo" or "energia" or "hambre": Go("inicio"); break;
             default: Go("sistema"); break;
         }
@@ -278,7 +307,7 @@ public sealed partial class Notch
     void PaintAlert(Rect2 r, float a)
     {
         bool rem = _alertKind == "reminder";
-        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", "agenda"), "ia" => ("gauge", "ia"), "battery" => ("battery", "sistema"), "clip" => ("clipboard", "portapapeles"), _ => ("bell", "avisos") };
+        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), _ => ("bell", Where("avisos", "lista_avisos")) };
         Hit(r.Grow(-3f), () =>
         {
             Go(page);
@@ -323,38 +352,12 @@ public sealed partial class Notch
         var keep = _rise;
         _rise += new Vector2((1f - k) * 22f * _slide, 0f);
         _c.DrawSetTransform(_rise);
-        switch (_page)
-        {
-            case "musica": PageMusic(x0, w, b); break;
-            case "avisos": PageNotices(x0, w, b); break;
-            case "agenda": PageAgenda(x0, w, b); break;
-            case "tiempo": PageTime(x0, w, b); break;
-            case "sistema": PageSystem(x0, w, b); break;
-            case "herramientas": PageTools(x0, w, b); break;
-            case "ia": PageIa(x0, w, b); break;
-            case "portapapeles": PageClips(x0, w, b); break;
-            case "volumen": PageVolume(x0, w, b); break;
-            case "juego": PageGame(x0, w, b); break;
-            default: PageHome(x0, w, b, false); break;
-        }
+        PaintBlocks(x0, w, b);
         _rise = keep;
         _c.DrawSetTransform(_rise);
     }
 
-    float PageHeight(float w) => _page switch
-    {
-        "musica" => NotchData.HasMusic ? 124f : 84f,
-        "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
-        "agenda" => 210f,
-        "tiempo" => 142f,
-        "sistema" => NotchData.Batteries.Count > 0 ? 242f : 196f,
-        "portapapeles" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
-        "volumen" => !NotchData.HasAudio || NotchData.Outs.Count == 0 ? 84f : 34f + Mathf.Max(1, Mathf.Min(AppRows, NotchData.Apps.Count)) * 44f - Pad,
-        "juego" => GameH,
-        "herramientas" => 138f,
-        "ia" => _ia.Count == 0 ? 84f : Mathf.Min(6, _ia.Count) * IaRowH - Pad,
-        _ => PageHome(0f, w, 0f, true),
-    };
+    float PageHeight(float w) => Plan(w, out _);
 
     void Card(Rect2 r, float a) => Round(r, 12, new Color(Tile, Tile.A * a));
 
@@ -383,9 +386,9 @@ public sealed partial class Notch
         Ico(icon, r.GetCenter(), size, new Color(col, a));
     }
 
-    void Empty(float x0, float w, float a, string icon, string title, string sub)
+    void Empty(float x0, float y, float w, float a, string icon, string title, string sub)
     {
-        var r = new Rect2(x0, PageTop, w, 84f);
+        var r = new Rect2(x0, y, w, 84f);
         Card(r, a);
         Ico(icon, new Vector2(x0 + 34f, r.GetCenter().Y), 24f, new Color(Soft, a));
         Mid(x0 + 64f, r.GetCenter().Y - 9f, title, new Color(Colors.White, a), 14);
@@ -452,16 +455,16 @@ public sealed partial class Notch
         IconButton(new Rect2(cx + 22f * k, cy - 15f * k, 30f * k, 30f * k), "skip-forward", 16f * k, Colors.White, a, () => Tell("next"));
     }
 
-    void PageMusic(float x0, float w, float a)
+    void PageMusic(float x0, float y, float w, float a)
     {
         if (!NotchData.HasMusic)
         {
-            Empty(x0, w, a, "music", "Nada sonando", "Reproduce algo en Spotify, YouTube o el navegador.");
+            Empty(x0, y, w, a, "music", "Nada sonando", "Reproduce algo en Spotify, YouTube o el navegador.");
             return;
         }
-        Card(new Rect2(x0, PageTop, w, 124f), a);
-        Cover(new Rect2(x0 + 12f, PageTop + 12f, 100f, 100f), a);
-        float x = x0 + 128f, mw = w - 142f, y = PageTop;
+        Card(new Rect2(x0, y, w, 124f), a);
+        Cover(new Rect2(x0 + 12f, y + 12f, 100f, 100f), a);
+        float x = x0 + 128f, mw = w - 142f;
         Mid(x, y + 23f, Fit(NotchData.Title, mw - 80f, 16), new Color(Colors.White, a), 16);
         Right(x + mw, y + 23f, NotchData.App, new Color(Soft, a), 11, true);
         Mid(x, y + 43f, Fit(NotchData.Artist, mw, 13), new Color(Soft, a), 13, true);
@@ -482,18 +485,18 @@ public sealed partial class Notch
         Transport(x + mw * 0.5f, y + 98f, a, 1f);
     }
 
-    void PageNotices(float x0, float w, float a)
+    void PageNotices(float x0, float top, float w, float h, float a)
     {
         var all = NotchData.Notices;
         if (all.Count == 0)
         {
-            Empty(x0, w, a, "bell", "Sin notificaciones", "Aquí salen las de Windows en cuanto lleguen.");
+            Empty(x0, top, w, a, "bell", "Sin notificaciones", "Aquí salen las de Windows en cuanto lleguen.");
             return;
         }
-        _noticeAt = Mathf.Clamp(_noticeAt, 0, (all.Count - 1) / 4 * 4);
-        float y = PageTop;
-        int rows = Mathf.Min(4, all.Count);
-        for (int i = _noticeAt; i < Mathf.Min(all.Count, _noticeAt + 4); i++)
+        int rows = Mathf.Clamp((int)((h - 27f) / 50f), 1, Mathf.Min(4, all.Count));
+        _noticeAt = Mathf.Clamp(_noticeAt, 0, (all.Count - 1) / rows * rows);
+        float y = top;
+        for (int i = _noticeAt; i < Mathf.Min(all.Count, _noticeAt + rows); i++)
         {
             var n = all[i];
             var r = new Rect2(x0, y, w, 45f);
@@ -509,24 +512,23 @@ public sealed partial class Notch
             IconButton(new Rect2(r.End.X - 32f, y + 10f, 25f, 25f), "x", 14f, Soft, a, () => Tell("notice_drop", n.Id));
             y += 50f;
         }
-        y = PageTop + rows * 50f + 1f;
+        y = top + rows * 50f + 1f;
         Mid(x0 + 2f, y + 13f, all.Count == 1 ? "1 notificación" : all.Count + " notificaciones", new Color(Soft, a), 12, true);
         Chip(new Rect2(x0 + w - 96f, y, 96f, 26f), "Borrar todo", false, a, () => Tell("notice_clear"));
-        if (all.Count <= 4) return;
-        IconButton(new Rect2(x0 + w - 162f, y, 26f, 26f), "chevron-left", 16f, _noticeAt > 0 ? Colors.White : Dim, a, () => _noticeAt = Math.Max(0, _noticeAt - 4));
-        IconButton(new Rect2(x0 + w - 132f, y, 26f, 26f), "chevron-right", 16f, _noticeAt + 4 < all.Count ? Colors.White : Dim, a, () => { if (_noticeAt + 4 < NotchData.Notices.Count) _noticeAt += 4; });
+        if (all.Count <= rows) return;
+        IconButton(new Rect2(x0 + w - 162f, y, 26f, 26f), "chevron-left", 16f, _noticeAt > 0 ? Colors.White : Dim, a, () => _noticeAt = Math.Max(0, _noticeAt - rows));
+        IconButton(new Rect2(x0 + w - 132f, y, 26f, 26f), "chevron-right", 16f, _noticeAt + rows < all.Count ? Colors.White : Dim, a, () => { if (_noticeAt + rows < NotchData.Notices.Count) _noticeAt += rows; });
     }
 
-    void PageAgenda(float x0, float w, float a)
+    void PaintCalendar(float x0, float y, float cw, float a)
     {
-        const float cw = 206f;
-        var cal = new Rect2(x0, PageTop, cw, 210f);
+        var cal = new Rect2(x0, y, cw, CalH);
         Card(cal, a);
         var month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(_calShift);
-        Mid(x0 + 14f, PageTop + 20f, LongMonths[month.Month - 1] + " " + month.Year, new Color(Colors.White, a), 13);
-        IconButton(new Rect2(cal.End.X - 58f, PageTop + 8f, 24f, 24f), "chevron-left", 15f, Soft, a, () => _calShift--);
-        IconButton(new Rect2(cal.End.X - 32f, PageTop + 8f, 24f, 24f), "chevron-right", 15f, Soft, a, () => _calShift++);
-        float cell = (cw - 20f) / 7f, gy = PageTop + 38f;
+        Mid(x0 + 14f, y + 20f, LongMonths[month.Month - 1] + " " + month.Year, new Color(Colors.White, a), 13);
+        IconButton(new Rect2(cal.End.X - 58f, y + 8f, 24f, 24f), "chevron-left", 15f, Soft, a, () => _calShift--);
+        IconButton(new Rect2(cal.End.X - 32f, y + 8f, 24f, 24f), "chevron-right", 15f, Soft, a, () => _calShift++);
+        float cell = (cw - 20f) / 7f, gy = y + 38f;
         for (int i = 0; i < 7; i++) Centered(new Rect2(x0 + 10f + i * cell, gy, cell, 18f), "DLMMJVS"[i].ToString(), new Color(Soft, a), 11, true);
         gy += 20f;
         int first = (int)month.DayOfWeek, days = DateTime.DaysInMonth(month.Year, month.Month);
@@ -540,32 +542,38 @@ public sealed partial class Notch
             Centered(c, d.ToString(), new Color(today ? OnAccent : at % 7 == 0 ? Soft : Colors.White, a), 12, !today);
             if (!today && NotchData.Reminders.Exists(m => m.Due.Date == date)) _c.DrawCircle(c.GetCenter() + new Vector2(0f, 10f), 1.7f, new Color(Amber, a), true, -1f, true);
         }
-        float rx = x0 + cw + Pad, rw = w - cw - Pad;
+    }
+
+    void PaintHours(float rx, float y, float rw, float a)
+    {
         var sky = NotchData.Sky;
-        Card(new Rect2(rx, PageTop, rw, 96f), a);
+        Card(new Rect2(rx, y, rw, 96f), a);
         if (sky == null)
         {
-            Ico("cloud", new Vector2(rx + 28f, PageTop + 48f), 24f, new Color(Soft, a));
-            Mid(rx + 52f, PageTop + 48f, "Cargando el clima", new Color(Soft, a), 12, true);
+            Ico("cloud", new Vector2(rx + 28f, y + 48f), 24f, new Color(Soft, a));
+            Mid(rx + 52f, y + 48f, "Cargando el clima", new Color(Soft, a), 12, true);
         }
         else
         {
-            Ico(sky.Icon, new Vector2(rx + 27f, PageTop + 26f), 28f, new Color(SkyColor(sky.Icon), a));
-            Mid(rx + 50f, PageTop + 26f, sky.Temp + "°", new Color(Colors.White, a), 24);
+            Ico(sky.Icon, new Vector2(rx + 27f, y + 26f), 28f, new Color(SkyColor(sky.Icon), a));
+            Mid(rx + 50f, y + 26f, sky.Temp + "°", new Color(Colors.White, a), 24);
             float tx = rx + 58f + Width(sky.Temp + "°", 24), tw = rx + rw - 12f - tx;
-            Mid(tx, PageTop + 18f, Fit(Cap(sky.Sky) + (sky.Place.Length > 0 ? " · " + sky.Place : ""), tw, 12), new Color(Colors.White, a), 12);
-            Mid(tx, PageTop + 35f, Fit($"{sky.Max}° / {sky.Min}° · lluvia {sky.Rain}% · viento {sky.Wind} km/h", tw, 11), new Color(Soft, a), 11, true);
+            Mid(tx, y + 18f, Fit(Cap(sky.Sky) + (sky.Place.Length > 0 ? " · " + sky.Place : ""), tw, 12), new Color(Colors.White, a), 12);
+            Mid(tx, y + 35f, Fit($"{sky.Max}° / {sky.Min}° · lluvia {sky.Rain}% · viento {sky.Wind} km/h", tw, 11), new Color(Soft, a), 11, true);
             float hw = (rw - 16f) / 5f;
             for (int i = 0; i < Mathf.Min(5, sky.Hours.Count); i++)
             {
                 var h = sky.Hours[i];
                 float hx = rx + 8f + i * hw;
-                Centered(new Rect2(hx, PageTop + 50f, hw, 14f), _h24 || !int.TryParse(h.At.Split(':')[0], out int hh) ? h.At : (hh % 12 == 0 ? 12 : hh % 12) + (hh < 12 ? " am" : " pm"), new Color(Soft, a), 10, true);
-                Ico(h.Icon, new Vector2(hx + hw * 0.5f - 13f, PageTop + 78f), 15f, new Color(SkyColor(h.Icon), a));
-                Mid(hx + hw * 0.5f, PageTop + 78f, h.Temp + "°", new Color(Colors.White, a), 12);
+                Centered(new Rect2(hx, y + 50f, hw, 14f), _h24 || !int.TryParse(h.At.Split(':')[0], out int hh) ? h.At : (hh % 12 == 0 ? 12 : hh % 12) + (hh < 12 ? " am" : " pm"), new Color(Soft, a), 10, true);
+                Ico(h.Icon, new Vector2(hx + hw * 0.5f - 13f, y + 78f), 15f, new Color(SkyColor(h.Icon), a));
+                Mid(hx + hw * 0.5f, y + 78f, h.Temp + "°", new Color(Colors.White, a), 12);
             }
         }
-        float ry = PageTop + 96f + Pad;
+    }
+
+    void PaintPending(float rx, float ry, float rw, float a)
+    {
         Card(new Rect2(rx, ry, rw, 108f), a);
         Mid(rx + 12f, ry + 17f, "Recordatorios", new Color(Colors.White, a), 12);
         float bx = rx + rw - 8f;
@@ -595,10 +603,16 @@ public sealed partial class Notch
 
     static string Cap(string s) => s.Length > 0 ? char.ToUpperInvariant(s[0]) + s[1..] : s;
 
-    void PageTime(float x0, float w, float a)
+    void PaintClock(string id, Rect2 r, float a)
     {
-        float tw = (w - Pad * 2f) / 3f, y = PageTop;
-        for (int i = 0; i < 3; i++) Card(new Rect2(x0 + i * (tw + Pad), y, tw, 142f), a);
+        Card(r, a);
+        if (id == "panel_temporizador") PaintTimer(r.Position.X, r.Position.Y, r.Size.X, a);
+        else if (id == "panel_cronometro") PaintWatch(r.Position.X, r.Position.Y, r.Size.X, a);
+        else PaintFocus(r.Position.X, r.Position.Y, r.Size.X, a);
+    }
+
+    void PaintTimer(float x0, float y, float tw, float a)
+    {
         bool plain = TimerOn && _pomo == 0;
         Mid(x0 + 14f, y + 18f, "Temporizador", new Color(Soft, a), 12, true);
         Mid(x0 + 14f, y + 48f, plain ? Remaining() : "0:00", new Color(plain ? Colors.White : Soft, a), 26);
@@ -611,13 +625,19 @@ public sealed partial class Notch
         }
         if (plain) Chip(new Rect2(x0 + 14f, y + 110f, tw - 28f, 22f), "Cancelar", false, a, StopTimer);
         else Mid(x0 + 14f, y + 121f, "minutos", new Color(Soft, a), 11, true);
-        float x1 = x0 + tw + Pad;
+    }
+
+    void PaintWatch(float x1, float y, float tw, float a)
+    {
         bool any = WatchOn || _watch > TimeSpan.Zero;
         Mid(x1 + 14f, y + 18f, "Cronómetro", new Color(Soft, a), 12, true);
         Mid(x1 + 14f, y + 48f, WatchText(), new Color(any ? Colors.White : Soft, a), 26);
         Chip(new Rect2(x1 + 14f, y + 82f, tw - 28f, 22f), WatchOn ? "Pausar" : any ? "Seguir" : "Iniciar", WatchOn, a, WatchToggle);
         if (any) Chip(new Rect2(x1 + 14f, y + 110f, tw - 28f, 22f), "Reiniciar", false, a, WatchReset);
-        float x2 = x1 + tw + Pad;
+    }
+
+    void PaintFocus(float x2, float y, float tw, float a)
+    {
         bool focus = _pomo % 2 == 1;
         Mid(x2 + 14f, y + 18f, _pomo == 0 ? "Foco 25 / 5" : focus ? "Foco" : "Descanso", new Color(Soft, a), 12, true);
         Mid(x2 + 14f, y + 48f, _pomo > 0 ? Remaining() : "25:00", new Color(_pomo > 0 ? Colors.White : Soft, a), 26);
@@ -644,85 +664,77 @@ public sealed partial class Notch
         _c.DrawPolyline(line.ToArray(), new Color(col, a), 1.6f, true);
     }
 
-    void PageSystem(float x0, float w, float a)
+    void PaintGraph(string id, Rect2 r, float a)
     {
-        float tw = (w - Pad) * 0.5f, y = PageTop;
         var h = SysStats.History();
         int peak = 64;
         foreach (var v in h.Net) peak = Math.Max(peak, v);
-        var rows = new (string Icon, string Name, string Val, string Sub, int[] Data, float Max, Color Col)[]
+        (string Icon, string Name, string Val, string Sub, int[] Data, float Max, Color Col) it = id switch
         {
-            ("cpu", "CPU", Pct(SysStats.Cpu), System.Environment.ProcessorCount + " hilos", h.Cpu, 100f, Water),
-            ("gpu", "GPU", Pct(SysStats.Gpu), "", h.Gpu, 100f, Spark),
-            ("memory-stick", "RAM", Pct(SysStats.Ram), SysStats.RamUsed.ToString("0.0") + " / " + SysStats.RamTotal.ToString("0") + " GB", h.Ram, 100f, Tummy),
-            ("network", "Red", SysStats.Down < 0 ? "--" : Rate(SysStats.Down), SysStats.Up < 0 ? "" : "sube " + Rate(SysStats.Up), h.Net, peak * 1.15f, Amber),
+            "g_cpu" => ("cpu", "CPU", Pct(SysStats.Cpu), System.Environment.ProcessorCount + " hilos", h.Cpu, 100f, Water),
+            "g_gpu" => ("gpu", "GPU", Pct(SysStats.Gpu), "", h.Gpu, 100f, Spark),
+            "g_ram" => ("memory-stick", "RAM", Pct(SysStats.Ram), SysStats.RamUsed.ToString("0.0") + " / " + SysStats.RamTotal.ToString("0") + " GB", h.Ram, 100f, Tummy),
+            _ => ("network", "Red", SysStats.Down < 0 ? "--" : Rate(SysStats.Down), SysStats.Up < 0 ? "" : "sube " + Rate(SysStats.Up), h.Net, peak * 1.15f, Amber),
         };
-        for (int i = 0; i < 4; i++)
-        {
-            var it = rows[i];
-            var r = new Rect2(x0 + i % 2 * (tw + Pad), y + i / 2 * (72f + Pad), tw, 72f);
-            Card(r, a);
-            Ico(it.Icon, r.Position + new Vector2(20f, 18f), 15f, new Color(Soft, a));
-            Mid(r.Position.X + 34f, r.Position.Y + 18f, it.Name, new Color(Soft, a), 12, true);
-            if (it.Sub.Length > 0) Mid(r.Position.X + 42f + Width(it.Name, 12, true), r.Position.Y + 18f, it.Sub, new Color(Soft, a * 0.75f), 11, true);
-            Right(r.End.X - 12f, r.Position.Y + 18f, it.Val, new Color(Colors.White, a), 14);
-            Graph(new Rect2(r.Position.X + 12f, r.Position.Y + 32f, tw - 24f, 31f), it.Data, it.Max, it.Col, a);
-        }
-        y += 2f * (72f + Pad);
-        PaintBatteries(x0, y + 46f, w, a);
-        bool bat = SysStats.Battery >= 0;
-        float dw = bat ? tw : w;
-        Card(new Rect2(x0, y, dw, 40f), a);
-        Ico("hard-drive", new Vector2(x0 + 20f, y + 20f), 15f, new Color(Soft, a));
-        var free = _diskFree + " GB libres";
-        Rail(new Rect2(x0 + 36f, y + 18f, dw - 36f - 24f - Width(free, 12), 4f), _disk / 100f, _disk > 90 ? Warn : Colors.White, a);
-        Right(x0 + dw - 12f, y + 20f, free, new Color(Colors.White, a), 12);
-        if (!bat) return;
-        float bx = x0 + tw + Pad;
-        Card(new Rect2(bx, y, tw, 40f), a);
-        Icon("bateria", new Vector2(bx + 20f, y + 20f), 7.5f, a);
-        Rail(new Rect2(bx + 36f, y + 18f, tw - 36f - 58f, 4f), SysStats.Battery / 100f, SysStats.Battery < 20 ? Warn : Tummy, a);
-        Right(bx + tw - 12f, y + 20f, SysStats.Battery + "%", new Color(Colors.White, a), 12);
+        Card(r, a);
+        Ico(it.Icon, r.Position + new Vector2(20f, 18f), 15f, new Color(Soft, a));
+        Mid(r.Position.X + 34f, r.Position.Y + 18f, it.Name, new Color(Soft, a), 12, true);
+        if (it.Sub.Length > 0) Mid(r.Position.X + 42f + Width(it.Name, 12, true), r.Position.Y + 18f, it.Sub, new Color(Soft, a * 0.75f), 11, true);
+        Right(r.End.X - 12f, r.Position.Y + 18f, it.Val, new Color(Colors.White, a), 14);
+        Graph(new Rect2(r.Position.X + 12f, r.Position.Y + 32f, r.Size.X - 24f, 31f), it.Data, it.Max, it.Col, a);
     }
 
-    void PageTools(float x0, float w, float a)
+    void PaintLevel(string id, Rect2 r, float a)
     {
-        float tw = (w - Pad * 5f) / 6f;
-        for (int i = 0; i < Tools.Length; i++)
+        float x = r.Position.X, cy = r.GetCenter().Y, w = r.Size.X;
+        Card(r, a);
+        if (id == "b_disco")
         {
-            var t = Tools[i];
-            var r = new Rect2(x0 + i % 6 * (tw + Pad), PageTop + i / 6 * (66f + Pad), tw, 66f);
-            bool lit = t.Id == "calma" && _in.Calm, off = _in.Game && t.Id is not "calma" || t.Id == "chat" && _in.Docked;
-            Round(r, 12, lit ? new Color(Red, a) : new Color(Tile, Tile.A * a));
-            Hit(r, () =>
-            {
-                if (off) return;
-                if (t.Id == "chat") _event = NotchEvent.Chat;
-                else if (t.Id == "calma") _event = NotchEvent.Calm;
-                else if (t.Id == "portapapeles" && _pages.Contains("portapapeles") && !NotchData.ClipsOff) { Go("portapapeles"); return; }
-                else NotchTools.Run(t.Id, _hwnd);
-                if (t.Id is "captura" or "portapapeles" or "chat") { _hover = _detail = false; }
-            }, a, 12);
-            var ink = lit ? OnAccent : off ? Dim : Colors.White;
-            Ico(t.Icon, new Vector2(r.GetCenter().X, r.Position.Y + 25f), 20f, new Color(ink, a));
-            Centered(new Rect2(r.Position.X, r.Position.Y + 42f, tw, 16f), t.Name, new Color(lit ? OnAccent : Soft, a), 11, true);
+            Ico("hard-drive", new Vector2(x + 20f, cy), 15f, new Color(Soft, a));
+            var free = _diskFree + " GB libres";
+            Rail(new Rect2(x + 36f, cy - 2f, w - 60f - Width(free, 12), 4f), _disk / 100f, _disk > 90 ? Warn : Colors.White, a);
+            Right(x + w - 12f, cy, free, new Color(Colors.White, a), 12);
+            return;
         }
+        Icon("bateria", new Vector2(x + 20f, cy), 7.5f, a);
+        Rail(new Rect2(x + 36f, cy - 2f, w - 94f, 4f), SysStats.Battery / 100f, SysStats.Battery < 20 ? Warn : Tummy, a);
+        Right(x + w - 12f, cy, SysStats.Battery + "%", new Color(Colors.White, a), 12);
+    }
+
+    void PaintTool(string id, Rect2 r, float a)
+    {
+        var t = Array.Find(Tools, x => "t_" + x.Id == id);
+        bool lit = t.Id == "calma" && _in.Calm, off = _in.Game && t.Id is not "calma" || t.Id == "chat" && _in.Docked;
+        Round(r, 12, lit ? new Color(Red, a) : new Color(Tile, Tile.A * a));
+        Hit(r, () =>
+        {
+            if (off) return;
+            var clips = Where("portapapeles", "lista_copiados");
+            if (t.Id == "chat") _event = NotchEvent.Chat;
+            else if (t.Id == "calma") _event = NotchEvent.Calm;
+            else if (t.Id == "portapapeles" && Has(clips, "lista_copiados") && clips != _page && !NotchData.ClipsOff) { Go(clips); return; }
+            else NotchTools.Run(t.Id, _hwnd);
+            if (t.Id is "captura" or "portapapeles" or "chat") { _hover = _detail = false; }
+        }, a, 12);
+        var ink = lit ? OnAccent : off ? Dim : Colors.White;
+        Ico(t.Icon, new Vector2(r.GetCenter().X, r.Position.Y + 25f), 20f, new Color(ink, a));
+        Centered(new Rect2(r.Position.X, r.Position.Y + 42f, r.Size.X, 16f), Fit(t.Name, r.Size.X - 6f, 11), new Color(lit ? OnAccent : Soft, a), 11, true);
     }
 
     float IaRowH => _ia.Count > 4 ? 48f : 70f;
 
-    void PageIa(float x0, float w, float a)
+    void PageIa(float x0, float y, float w, float h, float a)
     {
         if (_ia.Count == 0)
         {
-            Empty(x0, w, a, "gauge", "Sin cuentas de IA", "Agrega Claude o Codex en Preferencias.");
+            Empty(x0, y, w, a, "gauge", "Sin cuentas de IA", "Agrega Claude o Codex en Preferencias.");
             return;
         }
-        float rh = IaRowH, k = rh / 70f, bs = 40f * k;
-        for (int i = 0; i < Mathf.Min(6, _ia.Count); i++)
+        float rh = h + Pad < Mathf.Min(6, _ia.Count) * IaRowH - 0.5f ? 48f : IaRowH, k = rh / 70f, bs = 40f * k;
+        for (int i = 0; i < Mathf.Min((int)((h + Pad + 0.5f) / rh), Mathf.Min(6, _ia.Count)); i++)
         {
             var it = _ia[i];
-            var r = new Rect2(x0, PageTop + i * rh, w, rh - Pad);
+            var r = new Rect2(x0, y + i * rh, w, rh - Pad);
             Card(r, a);
             var box = new Rect2(x0 + 32f - bs * 0.5f, r.GetCenter().Y - bs * 0.5f, bs, bs);
             Round(box, Mathf.RoundToInt(11f * k), new Color(Brand(it.Who), 0.15f * a));
@@ -739,7 +751,7 @@ public sealed partial class Notch
         }
     }
 
-    static string KindOf(string id) => id switch
+    static string KindOf(string id) => Blocks.TryGetValue(id, out var block) ? block : id switch
     {
         "reloj" or "clima" or "recordatorio" => "tarjeta",
         "musica" => "cancion",
@@ -753,49 +765,131 @@ public sealed partial class Notch
     {
         "" => false,
         "cancion" => NotchData.HasMusic,
+        "baterias" => NotchData.Batteries.Count > 0,
+        "salidas" => NotchData.HasAudio && NotchData.Outs.Count > 0,
+        "barra" => id != "b_bateria" || SysStats.Battery >= 0,
         "ia" => _ia.Count > 0,
         "dato" => StatOf(id, out _, out _, out _),
         _ => true,
     };
 
-    float PageHome(float x0, float w, float a, bool dry)
+    static int Most(string kind, bool narrow) => kind switch
+    {
+        "tarjeta" or "panel" => narrow ? 2 : 3,
+        "dato" => narrow ? 2 : 4,
+        "boton" => narrow ? 1 : 3,
+        "grafica" or "barra" => narrow ? 1 : 2,
+        "herramienta" => narrow ? 4 : 6,
+        _ => 1,
+    };
+
+    static float Least(string kind) => kind switch { "avisos" => 128f, "copiados" => 104f, "apps" => 82f, "cuentas" => 90f, _ => 999f };
+
+    float Tall(string kind) => kind switch
+    {
+        "tarjeta" => 58f,
+        "cancion" => 52f,
+        "boton" => 26f,
+        "reproductor" => NotchData.HasMusic ? 124f : 84f,
+        "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
+        "copiados" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
+        "apps" => !NotchData.HasAudio || NotchData.Outs.Count == 0 ? 84f : Mathf.Max(1, Mathf.Min(AppRows, NotchData.Apps.Count)) * 44f - Pad,
+        "cuentas" => _ia.Count == 0 ? 84f : Mathf.Min(6, _ia.Count) * IaRowH - Pad,
+        "calendario" => CalH,
+        "horas" => 96f,
+        "pendientes" => 108f,
+        "panel" => 142f,
+        "grafica" => 72f,
+        "barra" or "baterias" => 40f,
+        "herramienta" => 66f,
+        "salidas" => 28f,
+        "juego" => GameH,
+        _ => TileH,
+    };
+
+    readonly record struct Slot(string Id, string Kind, Rect2 R, bool First);
+
+    float Plan(float w, out List<Slot> slots)
     {
         var ids = new List<string>();
-        foreach (var id in _abajo)
+        foreach (var id in Contents(_page))
             if (Live(id)) ids.Add(id);
-        if (ids.Count == 0)
+        slots = new List<Slot>();
+        int at = 0;
+        return ids.Count == 0 ? 84f : Flow(ids, ref at, w, H - 16f - PageTop, false, slots);
+    }
+
+    float Flow(List<string> ids, ref int at, float w, float room, bool narrow, List<Slot> into)
+    {
+        var rows = new List<(int At, int N, float Tall, float Want, List<Slot> Side)>();
+        float used = 0f;
+        while (at < ids.Count)
         {
-            if (!dry) Empty(x0, w, a, "plus", "Aquí no hay nada", "Agrega lo que quieras en Preferencias, Notch");
-            return 84f;
+            var kind = KindOf(ids[at]);
+            if (narrow && (kind is "calendario" or "apps" or "juego")) break;
+            int n = 1, most = Most(kind, narrow), start = at;
+            while (n < most && at + n < ids.Count && KindOf(ids[at + n]) == kind) n++;
+            float want = Tall(kind), tall = Mathf.Min(want, Least(kind)), next = used + (rows.Count > 0 ? Pad : 0f) + tall;
+            if (next > room) break;
+            used = next;
+            at += n;
+            List<Slot> side = null;
+            if (kind == "calendario") Flow(ids, ref at, w - CalW - Pad, CalH, true, side = new List<Slot>());
+            rows.Add((start, n, tall, want, side));
         }
-        float y = PageTop;
-        for (int i = 0; i < ids.Count;)
+        float spare = room - used, y = 0f;
+        foreach (var row in rows)
         {
-            var kind = KindOf(ids[i]);
-            int n = 1, most = kind switch { "tarjeta" or "boton" => 3, "dato" => 4, _ => 1 };
-            while (n < most && i + n < ids.Count && KindOf(ids[i + n]) == kind) n++;
-            float h = kind switch { "tarjeta" => 58f, "cancion" => 52f, "boton" => 26f, _ => TileH };
-            if (y + h > H - 16f) break;
-            if (!dry)
+            float more = Mathf.Min(spare, row.Want - row.Tall), tall = row.Tall + more, cw = (w - Pad * (row.N - 1)) / row.N;
+            spare -= more;
+            if (row.Side is { Count: > 0 })
             {
-                float cw = (w - Pad * (n - 1)) / n, bx = x0;
-                for (int j = 0; j < n; j++)
-                {
-                    var r = new Rect2(x0 + j * (cw + Pad), y, cw, h);
-                    switch (kind)
-                    {
-                        case "tarjeta": HomeCard(ids[i + j], r, a); break;
-                        case "cancion": HomeSong(r, a); break;
-                        case "ia": HomeIa(r, a); break;
-                        case "boton": bx = HomeButton(ids[i + j], bx, y, a); break;
-                        default: HomeStat(ids[i + j], r, a); break;
-                    }
-                }
+                cw = CalW;
+                foreach (var s in row.Side) into.Add(s with { R = new Rect2(s.R.Position + new Vector2(CalW + Pad, y), s.R.Size) });
             }
-            y += h + Pad;
-            i += n;
+            for (int j = 0; j < row.N; j++) into.Add(new Slot(ids[row.At + j], KindOf(ids[row.At + j]), new Rect2(j * (cw + Pad), y, cw, tall), j == 0));
+            y += tall + Pad;
         }
-        return y - Pad - PageTop;
+        return Mathf.Max(0f, y - Pad);
+    }
+
+    void PaintBlocks(float x0, float w, float a)
+    {
+        Plan(w, out var slots);
+        if (slots.Count == 0)
+        {
+            Empty(x0, PageTop, w, a, "plus", "Aquí no hay nada", "Agrega lo que quieras en Preferencias, Notch");
+            return;
+        }
+        float bx = x0;
+        foreach (var s in slots)
+        {
+            var r = new Rect2(s.R.Position + new Vector2(x0, PageTop), s.R.Size);
+            float x = r.Position.X, y = r.Position.Y, rw = r.Size.X, h = r.Size.Y;
+            switch (s.Kind)
+            {
+                case "tarjeta": HomeCard(s.Id, r, a); break;
+                case "cancion": HomeSong(r, a); break;
+                case "ia": HomeIa(r, a); break;
+                case "boton": bx = HomeButton(s.Id, s.First ? x : bx, y, a); break;
+                case "reproductor": PageMusic(x, y, rw, a); break;
+                case "avisos": PageNotices(x, y, rw, h, a); break;
+                case "calendario": PaintCalendar(x, y, rw, a); break;
+                case "horas": PaintHours(x, y, rw, a); break;
+                case "pendientes": PaintPending(x, y, rw, a); break;
+                case "panel": PaintClock(s.Id, r, a); break;
+                case "grafica": PaintGraph(s.Id, r, a); break;
+                case "barra": PaintLevel(s.Id, r, a); break;
+                case "baterias": PaintBatteries(x, y, rw, a); break;
+                case "herramienta": PaintTool(s.Id, r, a); break;
+                case "copiados": PageClips(x, y, rw, h, a); break;
+                case "salidas": PaintOuts(x, y, rw, a); break;
+                case "apps": PageVolume(x, y, rw, h, a); break;
+                case "juego": _arenaY = y; PageGame(x, y, rw, a); break;
+                case "cuentas": PageIa(x, y, rw, h, a); break;
+                default: HomeStat(s.Id, r, a); break;
+            }
+        }
     }
 
     void HomeCard(string id, Rect2 r, float a)
@@ -828,7 +922,7 @@ public sealed partial class Notch
     {
         float x = r.Position.X, y = r.Position.Y, w = r.Size.X;
         Card(r, a);
-        Hit(r, () => Go("musica"), a, 12);
+        Hit(r, () => TopClick("musica"), a, 12);
         Cover(new Rect2(x + 8f, y + 8f, 36f, 36f), a);
         Mid(x + 56f, y + 18f, Fit(NotchData.Title, w - 190f, 13), new Color(Colors.White, a), 13);
         Mid(x + 56f, y + 35f, Fit(NotchData.Artist, w - 190f, 11), new Color(Soft, a), 11, true);
@@ -843,7 +937,7 @@ public sealed partial class Notch
         {
             var r = new Rect2(area.Position.X + i * (iw + Pad), y, iw, TileH);
             Card(r, a);
-            Hit(r, () => Go("ia"), a, 12);
+            Hit(r, () => TopClick("ia"), a, 12);
             Ico(_ia[i].Who, new Vector2(r.Position.X + 22f, y + 21f), 18f, new Color(Brand(_ia[i].Who), a));
             Mid(r.Position.X + 42f, y + 14f, Fit(_ia[i].Name, iw - 100f, 12), new Color(Colors.White, a), 12);
             Right(r.End.X - 12f, y + 14f, _ia[i].Five < 0f ? "--" : Mathf.RoundToInt(_ia[i].Five) + "%", new Color(Colors.White, a), 12);

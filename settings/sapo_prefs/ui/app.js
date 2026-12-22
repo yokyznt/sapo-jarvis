@@ -741,8 +741,7 @@ function gallery() {
   if (own && own.svg) { $("#brand-img").src = svgUrl(own.svg); $("#about-img").src = svgUrl(own.svg); }
 }
 
-const ZONE_NAMES = ["izq", "der", "abajo", "pag"];
-const ROOM = { izq: 14, der: 14, abajo: 24, pag: 20 };
+const ROOM = { izq: 14, der: 14, pag: 20 };
 const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], abajo: ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"] };
 const level = (id, color, v) => `<defs><linearGradient id="lv-${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="${v}" stop-color="${color}"/><stop offset="${v}" stop-color="${color}" stop-opacity=".28"/></linearGradient></defs>`;
 const ICONS = {
@@ -755,9 +754,16 @@ const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
 const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
 const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 
+const itemOf = id => (S.notch_widgets || []).find(w => w.id === id) || {};
+const blocksOf = page => (S.notch_widgets || []).filter(w => w.page === page).map(w => w.id);
+const INNER = Object.keys(PAGES).filter(p => p !== "inicio");
+let view = "inicio", adding = null;
+const lowZone = () => view === "inicio" ? "abajo" : view;
+
 function draft() {
-  const p = S.config.pc, l = p.notch_layout;
-  return { izq: [...l.izq], der: [...l.der], abajo: [...l.abajo], pag: [...p.notch_paginas] };
+  const p = S.config.pc, l = p.notch_layout, inside = p.notch_contenido || {}, out = { izq: [...l.izq], der: [...l.der], abajo: [...l.abajo], pag: [...p.notch_paginas] };
+  INNER.forEach(k => (out[k] = [...(inside[k] || blocksOf(k))]));
+  return out;
 }
 
 function widgetName(id) {
@@ -765,33 +771,52 @@ function widgetName(id) {
   return w ? w.name : id;
 }
 
-const PETS = ["energia", "animo", "hambre"], BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"];
-const KINDS = { reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip" };
-const KIND_MAX = { card: 3, song: 1, ia: 1, chip: 3, tile: 4 }, KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42 };
-const LOW_TOP = 80, LOW_END = 424;
-const kindOf = id => KINDS[id] || "tile";
+const PETS = ["energia", "animo", "hambre"], BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"], TAB_ONLY = [...PETS, ...LOW_ONLY];
+const KINDS = {
+  reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip",
+  reproductor: "player", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel",
+  g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", baterias: "batteries", lista_copiados: "clips", salidas: "outs", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
+};
+const KIND_MAX = { card: 3, panel: 3, chip: 3, tile: 4, graph: 2, bar: 2, tool: 6 }, SIDE_MAX = { card: 2, panel: 2, tile: 2, tool: 4 };
+const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, outs: 28, apps: 126, game: 220, accounts: 110 };
+const KIND_MIN = { notices: 128, clips: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "apps", "game"], LOW_ROOM = 344;
+const kindOf = id => KINDS[id] || (id.startsWith("t_") ? "tool" : "tile");
 const groupOf = zone => zone === "izq" || zone === "der" ? "top" : zone;
 const zonesOf = group => group === "top" ? ["izq", "der"] : [group];
-const fits = (group, id) => group === "pag" ? !!PAGES[id] : !(group === "top" ? LOW_ONLY : BAR_ONLY).includes(id);
-const inRow = id => !PETS.includes(id) && !LOW_ONLY.includes(id);
-const boxOf = (zone, id) => $(zone === "pag" ? "#nn-pages" : zone !== "abajo" ? `#nn .zone[data-zone="${zone}"] .zitems` : PETS.includes(id) ? "#nn .zpets" : LOW_ONLY.includes(id) ? "#nn .ztitle" : "#nn .zrows");
-let adding = null;
+const fits = (group, id) => group === "pag" ? !!PAGES[id] : group === "top" ? !LOW_ONLY.includes(id) && !itemOf(id).page : !BAR_ONLY.includes(id) && (group === "abajo" || !TAB_ONLY.includes(id));
+const inRow = id => !TAB_ONLY.includes(id);
+const boxOf = (zone, id) => $(zone === "pag" ? "#nn-pages" : groupOf(zone) === "top" ? `#nn .zone[data-zone="${zone}"] .zitems` : PETS.includes(id) ? "#nn .zpets" : LOW_ONLY.includes(id) ? "#nn .ztitle" : "#nn .zrows");
 
-function rowsOf(ids) {
+function flow(ids, room, side, at = 0) {
   const rows = [];
-  ids.filter(inRow).forEach(id => {
-    const last = rows[rows.length - 1], kind = kindOf(id);
-    if (last && last.kind === kind && last.ids.length < KIND_MAX[kind]) last.ids.push(id);
-    else rows.push({ kind, ids: [id] });
-  });
-  return rows;
+  let used = 0;
+  while (at < ids.length) {
+    const kind = kindOf(ids[at]), most = (side ? SIDE_MAX : KIND_MAX)[kind] || 1, want = KIND_H[kind], h = Math.min(want, KIND_MIN[kind] || want);
+    if (side && NO_SIDE.includes(kind)) break;
+    let n = 1;
+    while (n < most && at + n < ids.length && kindOf(ids[at + n]) === kind) n++;
+    const next = used + (rows.length ? 6 : 0) + h;
+    if (next > room) break;
+    used = next;
+    const row = { kind, ids: ids.slice(at, at + n), h, want };
+    at += n;
+    if (kind === "calendar") { const s = flow(ids, KIND_H.calendar, true, at); row.side = s.rows; at = s.at; }
+    rows.push(row);
+  }
+  let spare = room - used;
+  rows.forEach(r => { const more = Math.min(spare, r.want - r.h); r.h += more; spare -= more; });
+  return { rows, at, used };
 }
 
-const lowEnd = ids => rowsOf(ids).reduce((y, r) => y + KIND_H[r.kind] + 6, LOW_TOP) - 6;
+const heightOf = ids => flow(ids.filter(inRow), Infinity).used;
 
-function freeOf(group) {
-  const l = draft(), used = zonesOf(group).flatMap(z => l[z]);
-  return (group === "pag" ? Object.keys(PAGES) : (S.notch_widgets || []).map(w => w.id)).filter(id => fits(group, id) && !used.includes(id));
+function freeOf(zone) {
+  const l = draft(), left = (group, ids) => ids.filter(id => fits(group, id) && !zonesOf(group).some(z => l[z].includes(id)));
+  const loose = (S.notch_widgets || []).filter(w => !w.page).map(w => w.id), part = (title, group, ids) => ({ title, group, ids: left(group, ids) });
+  if (zone === "top") return [part("", "top", loose)];
+  if (zone === "pag") return [part("Páginas", "pag", Object.keys(PAGES)), part("Junto a las páginas", "abajo", TAB_ONLY)];
+  const own = INNER.includes(zone) ? [part("De esta página", zone, blocksOf(zone))] : [];
+  return [...own, part("Datos y accesos", zone, loose), ...INNER.filter(p => p !== zone).map(p => part(PAGES[p][1], zone, blocksOf(p)))];
 }
 
 function iaText(who) {
@@ -801,25 +826,25 @@ function iaText(who) {
 
 function layoutWith(id, group, zone, index, quiet) {
   const no = text => { if (!quiet) toast(text); return null; };
-  const next = draft(), goal = zone && groupOf(zone), before = lowEnd(next.abajo);
+  const next = draft(), goal = zone && groupOf(zone), low = zone && goal !== "top" && goal !== "pag", before = low && heightOf(next[zone]);
   if (zone && !fits(goal, id)) return no("Eso no va ahí.");
   for (const g of new Set([group, goal])) if (g) zonesOf(g).forEach(z => (next[z] = next[z].filter(v => v !== id)));
   if (!next.pag.length && !zone) return no("Deja al menos una página.");
   if (!zone) return next;
-  if (next[zone].length >= ROOM[zone]) return no("Ya no cabe nada más ahí.");
+  if (next[zone].length >= (ROOM[zone] || 24)) return no("Ya no cabe nada más ahí.");
   if (typeof index === "string") index = next[zone].includes(index) ? next[zone].indexOf(index) : undefined;
   next[zone].splice(Math.max(0, Math.min(index ?? next[zone].length, next[zone].length)), 0, id);
-  const end = lowEnd(next.abajo);
-  if (end > LOW_END && end > before) return no("Ya no cabe. Quita algo primero.");
+  if (low && heightOf(next[zone]) > Math.max(LOW_ROOM, before)) return no("Ya no cabe. Quita algo primero.");
   return next;
 }
 
 async function saveLayout(next) {
   if (!next) { renderLayout(); return; }
-  const p = S.config.pc, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const old = { notch_layout: p.notch_layout, notch_paginas: p.notch_paginas };
-  const fresh = { notch_layout: { v: 2, izq: next.izq, der: next.der, abajo: next.abajo }, notch_paginas: next.pag };
-  const changed = Object.keys(fresh).filter(k => k === "notch_paginas" ? !same(fresh[k], old[k]) : ["izq", "der", "abajo"].some(z => !same(fresh[k][z], old[k][z])));
+  const p = S.config.pc, same = (a, b) => JSON.stringify(a) === JSON.stringify(b), was = draft();
+  const old = { notch_layout: p.notch_layout, notch_paginas: p.notch_paginas, notch_contenido: p.notch_contenido };
+  const fresh = { notch_layout: { v: 2, izq: next.izq, der: next.der, abajo: next.abajo }, notch_paginas: next.pag, notch_contenido: Object.fromEntries(INNER.filter(k => !same(next[k], blocksOf(k))).map(k => [k, next[k]])) };
+  const parts = { notch_layout: ["izq", "der", "abajo"], notch_paginas: ["pag"], notch_contenido: INNER };
+  const changed = Object.keys(fresh).filter(k => parts[k].some(z => !same(next[z], was[z])));
   Object.assign(p, fresh);
   renderLayout();
   for (const k of changed) if (!(await put("pc." + k, fresh[k]))) { p[k] = old[k]; renderLayout(); }
@@ -830,7 +855,7 @@ const brand = id => `<g fill="${BRAND_COLOR[id]}">${BRANDS[id]}</g>`;
 
 function icon(id) {
   if (id === "sapo") return '<svg class="wfrog" viewBox="0 0 44 36" aria-hidden="true"><use href="#frog" width="44" height="36"/></svg>';
-  const art = ICONS[id] || (BRANDS[id] ? brand(id) : id === "ia" ? brand("claude") : glyph(WIDGET_GLYPH[id] || "sparkles"));
+  const art = ICONS[id] || (BRANDS[id] ? brand(id) : id === "ia" ? brand("claude") : glyph(WIDGET_GLYPH[id] || itemOf(id).icon || "sparkles"));
   return `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${art}</svg>`;
 }
 
@@ -899,12 +924,20 @@ function dropIndex(box, x, y) {
 function dragWidget(e, el, id, group) {
   if (e.target.closest(".wx")) return;
   const stage = $("#notch-editor"), tray = $(".tray", stage);
-  let at = null, hole = el;
+  let at = null, wait = 0, tab = null;
   const inside = (n, x, y) => { const r = n.getBoundingClientRect(); return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4; };
+  const open = n => {
+    const to = n ? n.dataset.id : null;
+    if (to === tab) return;
+    tab = to;
+    clearTimeout(wait);
+    if (to && to !== view) wait = setTimeout(() => { at = null; paintLayout(draft()); setView(to); }, 380);
+  };
   lift(e, el, {
-    start() { disarm(); stage.classList.add("dragging"); stage.dataset.drag = group; el.classList.add("hole"); trayText(true); },
+    start() { disarm(); $("#npop").classList.add("away"); stage.classList.add("dragging"); stage.dataset.drag = group; el.classList.add("hole"); trayText(true); },
     move(x, y) {
-      const zones = $$("#nn .zone").filter(n => (group === "pag") === (n.dataset.zone === "pag"));
+      if (group !== "pag" && !TAB_ONLY.includes(id)) open($$("#nn-pages .w").find(n => inside(n, x, y)));
+      const zones = $$("#nn .zone").filter(n => (group === "pag") === (n.dataset.zone === "pag") && (view === "inicio" || !n.matches(".zone-tab") || TAB_ONLY.includes(id)));
       const z = zones.find(n => inside(n, x, y)), out = !z && inside(tray, x, y);
       $$("#nn .zone").forEach(n => n.classList.toggle("over", n === z));
       tray.classList.toggle("over", out);
@@ -918,13 +951,15 @@ function dragWidget(e, el, id, group) {
       if (!next) return;
       at = { zone, i, next };
       paintLayout(next);
-      hole = zone && $(`#nn .w[data-key="${groupOf(zone)}:${id}"]`);
+      const hole = zone && $(`#nn .w[data-key="${groupOf(zone)}:${id}"]`);
       if (hole) hole.classList.add("hole");
     },
     end(ok) {
+      clearTimeout(wait);
       stage.classList.remove("dragging");
       delete stage.dataset.drag;
       $$(".over", stage).forEach(n => n.classList.remove("over"));
+      closePop();
       const went = ok && at;
       if (went) saveLayout(at.next); else renderLayout();
       const n = $(`#notch-editor .w[data-key="${went ? at.zone && groupOf(at.zone) : group}:${id}"]`);
@@ -970,19 +1005,47 @@ const CARDS = {
   clima: () => `<i class="sun">${icon2("cloud-sun")}</i><span><b>21°</b><small>Algo nublado</small></span>`,
   recordatorio: () => `<i class="sun">${icon2("alarm-clock")}</i><span><b>Tomar agua</b><small>12 min</small></span>`,
 };
+const rail = (v, c = "#fff") => `<u style="--v:${v}%;--c:${c}"></u>`;
+const line = (glyphs, title, text, end = "") => `<span class="bl">${glyphs}<span><b>${title}</b>${text ? `<small>${text}</small>` : ""}</span>${end}</span>`;
+const GRAPHS = { g_cpu: ["CPU", "12%", "#5fb7f0", [8, 10, 9, 14, 12, 22, 16, 12, 11, 18, 13, 12]], g_gpu: ["GPU", "8%", "#a78bfa", [4, 5, 5, 9, 7, 6, 12, 9, 8, 7, 9, 8]], g_ram: ["RAM", "46%", "#7fd08a", [17, 17, 18, 18, 18, 19, 19, 18, 18, 19, 19, 19]], g_red: ["Red", "2.4 MB/s", "#ffb84d", [2, 4, 3, 12, 26, 20, 9, 6, 15, 24, 12, 10]] };
+
+function calendar() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth(), first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+  const name = d.toLocaleDateString("es-MX", { month: "long" });
+  return `<b>${name[0].toUpperCase() + name.slice(1)} ${y}</b><span class="cal">${[..."DLMMJVS"].map(x => `<small>${x}</small>`).join("")}${"<s></s>".repeat(first)}${Array.from({ length: days }, (_, i) => `<s${i + 1 === d.getDate() ? ' class="on"' : ""}>${i + 1}</s>`).join("")}</span>`;
+}
+
+const BLOCKS = {
+  player: () => `<i class="cover">${icon2("music")}</i><span class="bl-main"><b>Canción</b><small>Artista</small>${rail(40)}<span class="keys">${icon2("skip-back")}<i class="lit">${icon2("pause")}</i>${icon2("skip-forward")}</span></span>`,
+  notices: () => line(icon2("message-square"), "Mensaje nuevo", "Hace 2 min") + line(icon2("bell"), "Descarga lista", "Hace 10 min") + line(icon2("calendar"), "Junta a las 5", "Hace 1 h"),
+  calendar,
+  hours: () => `<span class="now"><i class="sun">${icon2("cloud-sun")}</i><b>21°</b></span>${[["1 pm", "sun", 23], ["2 pm", "sun", 24], ["3 pm", "cloud-sun", 23], ["4 pm", "cloud-rain", 20]].map(([h, g, t]) => `<span class="hour"><small>${h}</small>${icon2(g)}<b>${t}°</b></span>`).join("")}`,
+  pending: () => `<small>Pendientes</small>` + line(icon2("alarm-clock"), "Tomar agua", "", "<small>12 min</small>") + line(icon2("alarm-clock"), "Llamar al banco", "", "<small>18:00</small>"),
+  panel: id => { const [name, time, keys] = { panel_temporizador: ["Temporizador", "25:00", ["5", "15", "25", "45"]], panel_cronometro: ["Cronómetro", "00:00", ["Iniciar"]], panel_foco: ["Foco", "25 / 5", ["Empezar"]] }[id]; return `<small>${name}</small><b class="big">${time}</b><span class="ems">${keys.map(k => `<em>${k}</em>`).join("")}</span>`; },
+  graph: id => { const [name, val, col, data] = GRAPHS[id]; return `<span class="gh">${icon(id)}<small>${name}</small><b>${val}</b></span><svg class="spark" viewBox="0 0 110 31" preserveAspectRatio="none" aria-hidden="true"><polyline points="${data.map((v, i) => `${i * 10},${30 - v}`).join(" ")}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; },
+  bar: id => icon(id) + (id === "b_disco" ? rail(63) + "<b>352 GB libres</b>" : rail(87, "#7fd08a") + "<b>87%</b>"),
+  batteries: () => `${icon2("battery")}<small>Audífonos</small><b>80%</b>${icon2("battery")}<small>Control</small><b>60%</b>`,
+  tool: id => icon(id) + `<small>${widgetName(id)}</small>`,
+  clips: () => ["Texto que copiaste", "https://ejemplo.com", "Otra nota"].map(t => line(icon2("clipboard"), t, "")).join(""),
+  outs: () => '<em class="on">Bocinas</em><em>Audífonos</em>',
+  apps: () => [["Música", 70], ["Navegador", 45], ["Juego", 90]].map(([n, v]) => line(icon2("volume-2"), n, "", rail(v) + `<small>${v}%</small>`)).join(""),
+  game: () => `<span class="flies">${icon2("bug").repeat(4)}</span>${icon("sapo")}`,
+  accounts: iaCards,
+};
 const BARE = ["sapo", "sonido", "animo", "energia", "hambre", "temporizador", "cronometro", "ajustes", "flecha"];
 
 function lookOf(id, zone) {
   const val = `<b data-val>${id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || ""}</b>`;
   if (zone === "pag") return ["w-page", icon2(PAGES[id][0])];
-  if (zone !== "abajo") {
+  if (groupOf(zone) === "top") {
     if (BARE.includes(id)) return ["w-top", icon(id)];
     if (id === "ia") return ["w-top", ["claude", "codex"].filter(k => S.config.pc["notch_" + k]).map(k => icon(k) + `<b>${iaText(k)}</b>`).join("") || icon("ia")];
     return ["w-top", (id === "reloj" || id === "fecha" ? "" : icon(id)) + val];
   }
-  if (id === "titulo") return ["w-name", "Inicio"];
+  if (id === "titulo") return ["w-name", PAGES[view][1]];
   if (PETS.includes(id)) return ["w-pet", icon(id)];
   const kind = kindOf(id);
+  if (BLOCKS[kind]) return ["w-block b-" + kind, BLOCKS[kind](id)];
   if (kind === "card") return ["nn-card", CARDS[id]()];
   if (kind === "song") return ["nn-song", SONG()];
   if (kind === "ia") return ["w-ia", iaCards()];
@@ -996,7 +1059,14 @@ const nameOf = (id, group) => group === "pag" ? PAGES[id][1] : widgetName(id);
 const homeOf = (id, group) => group !== "top" ? group : ["sapo", "fecha", "reloj"].includes(id) ? "izq" : "der";
 
 function widget(id, zone, group = groupOf(zone)) {
-  const el = document.createElement("div"), name = nameOf(id, group), add = () => saveLayout(layoutWith(id, group, homeOf(id, group)));
+  const el = document.createElement("div"), name = nameOf(id, group);
+  const add = () => {
+    const next = layoutWith(id, group, homeOf(id, group));
+    if (!next) return;
+    if (group === "pag") view = id;
+    saveLayout(next);
+    paintPop();
+  };
   el.dataset.id = id;
   el.dataset.key = group + ":" + id;
   el.tabIndex = 0;
@@ -1006,20 +1076,21 @@ function widget(id, zone, group = groupOf(zone)) {
     const [look, html] = lookOf(id, zone);
     el.className = "w " + look;
     el.innerHTML = html;
-    el.title = name;
+    el.title = zone === "pag" ? "Abrir " + name : name;
+    if (zone === "pag") el.onclick = () => setView(id);
     el.ondblclick = () => arm(el, id, group, name);
   } else {
     el.className = "w w-add";
     el.innerHTML = (group === "pag" ? icon2(PAGES[id][0]) : icon(id)) + "<b></b>";
     $("b", el).textContent = name;
-    if (group !== "pag") el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || name;
+    if (group !== "pag") el.title = itemOf(id).desc || name;
     el.onclick = add;
   }
   el.onpointerdown = e => dragWidget(e, el, id, group);
   el.onkeydown = e => {
     if (e.target !== el) return;
     if (zone) widgetKey(e, el, id, zone);
-    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); add(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); add(); const n = $("#npop .w"); if (n) n.focus(); }
   };
   return el;
 }
@@ -1031,46 +1102,121 @@ function widgetKey(e, el, id, zone) {
   else if (e.key === "ArrowRight" && idx < list.length - 1) go(zone, idx + 1);
   else if (e.key === "ArrowLeft" && zone === "der") go("izq");
   else if (e.key === "ArrowRight" && zone === "izq") go("der", 0);
-  else if (e.key === "ArrowDown" && group === "top") go("abajo");
-  else if (e.key === "ArrowUp" && zone === "abajo") go(homeOf(id, "top"));
+  else if (e.key === "ArrowDown" && group === "top") go(TAB_ONLY.includes(id) ? "abajo" : lowZone());
+  else if (e.key === "ArrowUp" && group !== "top" && group !== "pag") go(homeOf(id, "top"));
+  else if ((e.key === "Enter" || e.key === " ") && zone === "pag" && id !== view) { e.preventDefault(); setView(id); }
   else if (e.key === "Enter") { e.preventDefault(); arm(el, id, group, nameOf(id, group)); $(".wx", el).focus(); }
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); saveLayout(layoutWith(id, group, null)); }
 }
 
 function trayText(drag) {
-  const free = adding ? freeOf(adding).length : 0;
-  $("#tray-t").textContent = drag || !adding ? "" : { top: "Agregar a la barra", abajo: "Agregar al abrir", pag: "Agregar página" }[adding];
-  $("#tray-hint").textContent = drag ? "Suelta aquí para quitarlo" : !adding ? "Doble clic en algo para quitarlo" : free ? "Toca o arrastra" : "Ya está todo puesto";
+  $("#tray-hint").textContent = drag ? "Suelta aquí para quitarlo. Para llevarlo a otra página, sostenlo sobre su icono." : "Doble clic en algo para quitarlo";
+  $("#npage-reset").textContent = `Restablecer ${PAGES[view][1]}`;
+}
+
+function rowEl(r, zone, cut) {
+  const row = document.createElement("div");
+  row.className = "zrow" + (cut ? " cut" : "");
+  if (cut) row.title = "Ya no cabe en el notch";
+  row.append(...r.ids.map(id => { const el = widget(id, zone); if (BLOCKS[r.kind]) el.style.height = r.h + "px"; return el; }));
+  if (r.side && r.side.length) {
+    const side = document.createElement("div");
+    side.className = "zside";
+    side.append(...r.side.map(s => rowEl(s, zone)));
+    row.append(side);
+  }
+  return row;
+}
+
+function paintLow(l) {
+  const zone = lowZone(), ids = l[zone].filter(inRow), main = flow(ids, LOW_ROOM), rest = flow(ids, Infinity, false, main.at);
+  $("#nn .zone-low").dataset.zone = zone;
+  $("#nn .nplus-w").dataset.add = zone;
+  $$("#nn-pages .w").forEach(n => { const on = n.dataset.id === view; n.classList.toggle("on", on); n.setAttribute("aria-current", on ? "page" : "false"); });
+  $("#nn .zpets").replaceChildren(...l.abajo.filter(id => PETS.includes(id)).map(id => widget(id, "abajo")));
+  $("#nn .ztitle").replaceChildren(...l.abajo.filter(id => LOW_ONLY.includes(id)).map(id => widget(id, "abajo")));
+  $("#nn .zrows").replaceChildren(...main.rows.map(r => rowEl(r, zone)), ...rest.rows.map(r => rowEl(r, zone, true)));
+  tick();
 }
 
 function paintLayout(l) {
+  if (!l.pag.includes(view)) view = l.pag[0];
   flip("#notch-editor .w", () => {
     ["izq", "der", "pag"].forEach(z => boxOf(z).replaceChildren(...l[z].map(id => widget(id, z))));
-    $("#nn .zpets").replaceChildren(...l.abajo.filter(id => PETS.includes(id)).map(id => widget(id, "abajo")));
-    $("#nn .ztitle").replaceChildren(...l.abajo.filter(id => LOW_ONLY.includes(id)).map(id => widget(id, "abajo")));
-    $("#nn .zrows").replaceChildren(...rowsOf(l.abajo).map(r => {
-      const row = document.createElement("div");
-      row.className = "zrow";
-      row.append(...r.ids.map(id => widget(id, "abajo")));
-      return row;
-    }));
-    tick();
+    paintLow(l);
   });
+}
+
+function setView(id) {
+  if (id === view) return;
+  view = id;
+  flip("#nn .zone-tab .w, #nn .zone-low .w", () => paintLow(draft()));
+  trayText($("#notch-editor").classList.contains("dragging"));
+  cloneOpen();
 }
 
 function renderLayout() {
   paintLayout(draft());
-  $("#npalette").replaceChildren(...(adding ? freeOf(adding).map(id => widget(id, null, adding)) : []));
-  $$("#nn .nplus").forEach(b => b.setAttribute("aria-expanded", b.dataset.add === adding));
   trayText(false);
   cloneOpen();
 }
 
+function paintPop() {
+  if (!adding) return;
+  const parts = freeOf(adding).filter(p => p.ids.length), body = $("#npalette");
+  $("#npop-t").textContent = adding === "top" ? "Agregar a la barra" : adding === "pag" ? "Agregar página" : "Agregar a " + PAGES[view][1];
+  body.replaceChildren(...parts.flatMap(p => {
+    const box = document.createElement("div");
+    box.className = "palette";
+    box.append(...p.ids.map(id => widget(id, null, p.group)));
+    if (!p.title) return [box];
+    const h = document.createElement("h4");
+    h.textContent = p.title;
+    return [h, box];
+  }));
+  if (!parts.length) body.textContent = "Ya está todo puesto.";
+}
+
+function openPop(b) {
+  const pop = $("#npop"), again = adding === b.dataset.add;
+  closePop();
+  if (again) return;
+  adding = b.dataset.add;
+  b.setAttribute("aria-expanded", "true");
+  paintPop();
+  pop.hidden = false;
+  pop.style.maxHeight = "";
+  const r = b.getBoundingClientRect(), gap = 8, top = 48, under = innerHeight - r.bottom - gap * 2, over = r.top - top - gap;
+  const down = under >= Math.min(pop.offsetHeight, 260) || under >= over, h = Math.min(pop.offsetHeight, Math.max(180, down ? under : over));
+  pop.style.maxHeight = h + "px";
+  pop.style.left = Math.max(gap, Math.min(r.left + r.width / 2 - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - gap)) + "px";
+  pop.style.top = Math.max(top, down ? r.bottom + gap : r.top - gap - h) + "px";
+  $("#npalette").scrollTop = 0;
+  const first = $("#npop .w");
+  if (first) first.focus({ preventScroll: true });
+}
+
+function closePop(back) {
+  const b = adding && $(`#nn .nplus[aria-expanded="true"]`);
+  adding = null;
+  $("#npop").hidden = true;
+  $("#npop").classList.remove("away");
+  $$("#nn .nplus").forEach(n => n.setAttribute("aria-expanded", "false"));
+  if (back && b) b.focus();
+}
+
 function bindEditor() {
-  $$("#nn .nplus").forEach(b => (b.onclick = () => { adding = adding === b.dataset.add ? null : b.dataset.add; renderLayout(); if (adding) $(".tray").scrollIntoView({ block: "nearest" }); }));
-  $("#nlayout-reset").onclick = () => saveLayout({ ...structuredClone(DEFAULT_LAYOUT), pag: Object.keys(PAGES) });
-  window.addEventListener("pointerdown", e => { if (!e.target.closest(".armed")) disarm(); }, true);
-  window.addEventListener("keydown", e => { if (e.key === "Escape") disarm(); });
+  $$("#nn .nplus").forEach(b => (b.onclick = () => openPop(b)));
+  $("#npop-x").onclick = () => closePop(true);
+  $("#nlayout-reset").onclick = () => saveLayout({ ...structuredClone(DEFAULT_LAYOUT), pag: Object.keys(PAGES), ...Object.fromEntries(INNER.map(p => [p, blocksOf(p)])) });
+  $("#npage-reset").onclick = () => saveLayout({ ...draft(), [lowZone()]: view === "inicio" ? [...DEFAULT_LAYOUT.abajo] : blocksOf(view) });
+  window.addEventListener("pointerdown", e => {
+    if (!e.target.closest(".armed")) disarm();
+    if (adding && !e.target.closest("#npop, .nplus")) closePop();
+  }, true);
+  window.addEventListener("keydown", e => { if (e.key !== "Escape") return; disarm(); if (adding) closePop(true); });
+  window.addEventListener("resize", () => adding && closePop());
+  window.addEventListener("wheel", e => { if (adding && !e.target.closest("#npop")) closePop(); }, { passive: true });
 }
 
 const ANCHORS = [[0, 0, "Arriba a la izquierda"], [0.5, 0, "Arriba al centro"], [1, 0, "Arriba a la derecha"], [0, 0.5, "Borde izquierdo"], [1, 0.5, "Borde derecho"], [0, 1, "Abajo a la izquierda"], [0.5, 1, "Abajo al centro"], [1, 1, "Abajo a la derecha"]];

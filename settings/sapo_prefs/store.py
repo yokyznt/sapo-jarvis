@@ -13,7 +13,7 @@ BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander"
 PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia")
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_contenido": {}, "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "hermes": True, "clip_history": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
@@ -224,6 +224,15 @@ def _notch_pages(v):
     return list(v)
 
 
+def _notch_content(v):
+    if not isinstance(v, dict) or any(p not in PAGES or p == "inicio" for p in v):
+        raise ValueError("página inválida")
+    for items in v.values():
+        if not isinstance(items, list) or len(items) > WIDGET_MAX["abajo"] or not all(_widget_id(i) for i in items) or len(set(items)) != len(items):
+            raise ValueError("contenido inválido")
+    return {p: list(items) for p, items in v.items()}
+
+
 LEGACY_POS = {"centro": "auto", "izquierda": {"x": 0.08, "y": 0.0}, "derecha": {"x": 0.92, "y": 0.0}}
 
 
@@ -343,6 +352,7 @@ SCHEMA = {
         "notch_pos": _notch_pos,
         "notch_layout": _notch_layout,
         "notch_paginas": _notch_pages,
+        "notch_contenido": _notch_content,
         "notch_claude": _bool,
         "notch_codex": _bool,
         "food": _choice("apagada", "poca", "normal", "mucha"),

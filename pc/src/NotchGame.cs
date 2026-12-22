@@ -25,9 +25,9 @@ public sealed partial class Notch
 
     public int Caught { get; private set; }
 
-    bool GameOn => _playing && _kind == NotchKind.Detail && _page == "juego";
+    bool GameOn => _playing && _kind == NotchKind.Detail && Has(_page, "moscas");
 
-    Rect2 Arena => new(Open(_size).Position.X + 14f, PageTop, _size.X - 28f, GameH);
+    Rect2 Arena => new(Open(_size).Position.X + 14f, _arenaY, _size.X - 28f, GameH);
 
     Vector2 FrogMouth => new(Arena.GetCenter().X, Arena.End.Y - 30f);
 
@@ -114,12 +114,12 @@ public sealed partial class Notch
         return true;
     }
 
-    void PageGame(float x0, float w, float a)
+    void PageGame(float x0, float y, float w, float a)
     {
-        var r = new Rect2(x0, PageTop, w, GameH);
+        var r = new Rect2(x0, y, w, GameH);
         Round(r, 12, new Color(new Color("2f5a6e"), a));
         _c.DrawRect(new Rect2(r.Position.X + 12f, r.End.Y - 14f, w - 24f, 3f), new Color(new Color("4f8a5b"), a));
-        float top = PageTop + 18f;
+        float top = y + 18f;
         Mid(x0 + 14f, top, _score + (_score == 1 ? " punto" : " puntos"), new Color(Colors.White, a), 14);
         Right(r.End.X - 14f, top, "Récord " + Best, new Color(1f, 1f, 1f, 0.75f * a), 12, true);
         var mouth = FrogMouth;
@@ -150,9 +150,9 @@ public sealed partial class Notch
         if (_popT < 1f) Mid(_popAt.X - 8f, _popAt.Y - 14f - 16f * _popT, _popText, new Color(_popText[0] == '+' ? Tummy : Warn, a * (1f - _popT)), 15);
         if (_playing) return;
         var head = !_over ? "Atrapa moscas con la lengua" : _score > 0 && _score >= Best ? "¡Récord nuevo!" : _score == 0 ? "Ni una mosca" : "Se acabó el tiempo";
-        Centered(new Rect2(x0, PageTop + 44f, w, 20f), head, new Color(Colors.White, a), 16);
-        Centered(new Rect2(x0, PageTop + 66f, w, 18f), "La dorada vale 3. La avispa quita 3.", new Color(1f, 1f, 1f, 0.8f * a), 12, true);
-        Chip(new Rect2(x0 + w * 0.5f - 55f, PageTop + 98f, 110f, 32f), _over ? "Otra vez" : "Jugar", true, a, StartGame);
+        Centered(new Rect2(x0, y + 44f, w, 20f), head, new Color(Colors.White, a), 16);
+        Centered(new Rect2(x0, y + 66f, w, 18f), "La dorada vale 3. La avispa quita 3.", new Color(1f, 1f, 1f, 0.8f * a), 12, true);
+        Chip(new Rect2(x0 + w * 0.5f - 55f, y + 98f, 110f, 32f), _over ? "Otra vez" : "Jugar", true, a, StartGame);
     }
 
     void Wasp(Bug b, float a)

@@ -123,7 +123,7 @@ public sealed partial class Notch
             _layoutKey = lk;
             _izq = Zone(layout, "izq", DefIzq);
             _der = Zone(layout, "der", DefDer);
-            _abajo = Zone(layout, "abajo", DefAbajo);
+            _abajo = Zone(layout, "abajo", DefAbajo, true);
             if (layout is JsonObject old && old["v"] == null) UpgradeLayout();
         }
         var pos = Config.GetNode("notch_pos");
@@ -170,12 +170,12 @@ public sealed partial class Notch
         catch (Exception) { return false; }
     }
 
-    static string[] Zone(JsonNode n, string key, string[] def)
+    static string[] Zone(JsonNode n, string key, string[] def, bool blocks = false)
     {
         if (n is not JsonObject o || o[key] is not JsonArray a) return def;
         var list = new List<string>();
         foreach (var x in a)
-            if (x is JsonValue v && v.TryGetValue<string>(out var s) && Known.Contains(s) && !list.Contains(s)) list.Add(s);
+            if (x is JsonValue v && v.TryGetValue<string>(out var s) && (Known.Contains(s) || blocks && Blocks.ContainsKey(s)) && !list.Contains(s)) list.Add(s);
         return list.ToArray();
     }
 
@@ -339,7 +339,7 @@ public sealed partial class Notch
             if (!_shown) return 0;
             if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging) return _hz;
             if (_open <= 0f) return 0;
-            if (GameOn || _page == "juego" && _kind == NotchKind.Detail && (_lickT < 1f || _popT < 1f)) return _hz;
+            if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
             return _kind is NotchKind.Say or NotchKind.Hermes ? 30 : _hz;
         }

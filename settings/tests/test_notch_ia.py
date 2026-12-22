@@ -84,6 +84,28 @@ def test_pages_and_food():
             store.validate("pc", key, bad)
 
 
+def test_page_content():
+    v = {"musica": ["reproductor", "g_cpu"], "ia": []}
+    assert store.validate("pc", "notch_contenido", v) == v
+    assert store.DEFAULTS["pc"]["notch_contenido"] == {}
+    for bad in ([], {"inicio": []}, {"otra": []}, {"ia": ["a", "a"]}, {"ia": "x"}, {"ia": ["A!"]}, {"ia": [f"w{i}" for i in range(25)]}):
+        with pytest.raises(ValueError):
+            store.validate("pc", "notch_contenido", bad)
+
+
+def test_blocks_match_notch():
+    import re
+
+    panel = (ROOT / "pc" / "src" / "NotchPanel.cs").read_text("utf-8")
+    body = panel[panel.index("DefContent = new()"):panel.index("const float CalW")]
+    real = {p: re.findall(r'"(\w+)"', items) for p, items in re.findall(r'\["(\w+)"\] = new\[\] \{(.*?)\}', body)}
+    shown = {}
+    for w in json.loads((ROOT / "pc" / "notch_widgets.json").read_text("utf-8")):
+        if "page" in w:
+            shown.setdefault(w["page"], []).append(w["id"])
+    assert shown == real
+
+
 def test_default_widgets_exist():
     known = {w["id"] for w in json.loads((ROOT / "pc" / "notch_widgets.json").read_text("utf-8"))}
     assert {i for z in store.ZONES for i in store.DEFAULTS["pc"]["notch_layout"][z]} <= known

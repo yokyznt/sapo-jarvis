@@ -143,6 +143,9 @@ def test_uses():
     assert not uses(pc, "musica", ("musica",))
     assert uses({**pc, "notch_paginas": ["musica"]}, "musica", ("musica",))
     assert uses({**pc, "notch_mini": "musica"}, "musica")
+    assert not uses({**pc, "notch_paginas": ["musica"], "notch_contenido": {"musica": ["g_cpu"]}}, "musica", ("musica",))
+    assert uses({**pc, "notch_contenido": {"sistema": ["reproductor"]}}, "musica", ("musica",))
+    assert not uses({**pc, "notch_contenido": {"ia": ["reproductor"]}}, "musica", ("musica",))
 
 
 def test_sky_icon():
