@@ -17,18 +17,32 @@ PREFIX = "sapo-ia:"
 PROVIDERS = ("claude", "codex")
 MAX_ACCOUNTS = 12
 
-COMMANDS = {
-    "claude": (
-        "powershell -NoProfile -Command \"$a=(Get-Content \\\"$env:USERPROFILE\\.claude\\.credentials.json\\\" -Raw|ConvertFrom-Json).claudeAiOauth;"
-        "$o=@{provider='claude';name=$env:COMPUTERNAME;token=$a.accessToken}|ConvertTo-Json -Compress;"
-        "'sapo-ia:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))\""
-    ),
-    "codex": (
-        "powershell -NoProfile -Command \"$a=Get-Content \\\"$env:USERPROFILE\\.codex\\auth.json\\\" -Raw|ConvertFrom-Json;"
-        "$o=@{provider='codex';name=$env:COMPUTERNAME;token=$a.tokens.access_token;account_id=$a.tokens.account_id}|ConvertTo-Json -Compress;"
-        "'sapo-ia:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($o))\""
-    ),
+SOURCES = {
+    "claude": (".claude\\.credentials.json", "claudeAiOauth.accessToken", "expires=(Get-Content {file} -Raw|ConvertFrom-Json).claudeAiOauth.expiresAt;", "Claude Code"),
+    "codex": (".codex\\auth.json", "tokens.access_token", "account_id=(Get-Content {file} -Raw|ConvertFrom-Json).tokens.account_id;", "Codex"),
 }
+
+
+def build(provider: str) -> str:
+    path, token, extra, title = SOURCES[provider]
+    file = f"(Join-Path ([Environment]::GetFolderPath('UserProfile')) '{path}')"
+    return (
+        f"powershell -NoProfile -Command \"if(Test-Path {file}){{"
+        f"'{PREFIX}'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@{{provider='{provider}';name=[Environment]::MachineName;"
+        f"{extra.format(file=file)}token=(Get-Content {file} -Raw|ConvertFrom-Json).{token}}}|ConvertTo-Json -Compress)))|Set-Clipboard;"
+        f"'Listo: el codigo ya esta copiado. Pegalo en Preferencias del Sapo.'}}else{{'Esta compu no tiene sesion de {title}.'}}\""
+    )
+
+
+COMMANDS = {p: build(p) for p in PROVIDERS}
+
+
+def expiry(token: str) -> float:
+    try:
+        body = token.split(".")[1]
+        return float(json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))["exp"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return 0.0
 
 
 def command(provider: str) -> str:
@@ -42,7 +56,7 @@ def account_id(provider: str, name: str) -> str:
 
 
 def parse(code: str) -> dict:
-    code = (code or "").strip()
+    code = "".join((code or "").split()).strip("'\"")
     if not code.startswith(PREFIX):
         raise ValueError("El código debe empezar con sapo-ia:")
     try:
@@ -56,12 +70,20 @@ def parse(code: str) -> dict:
         raise ValueError("Proveedor no soportado.")
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 40:
         raise ValueError("Nombre de cuenta inválido.")
+    if not token:
+        raise ValueError("Esa compu no tiene la sesión iniciada.")
     if not isinstance(token, str) or not 20 <= len(token) <= 8000 or any(c.isspace() for c in token):
         raise ValueError("Token inválido.")
     entry = {"provider": provider, "name": name.strip(), "token": token}
     extra = data.get("account_id")
     if provider == "codex" and isinstance(extra, str) and 0 < len(extra) <= 100 and not any(c.isspace() for c in extra):
         entry["account_id"] = extra
+    stamp = data.get("expires")
+    until = stamp / 1000 if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) else expiry(token)
+    if until and until <= time.time():
+        raise ValueError("Esa sesión ya caducó. Abre la app en la otra compu y copia otro código.")
+    if until:
+        entry["expires"] = until
     entry["id"] = account_id(provider, entry["name"])
     return entry
 
@@ -241,7 +263,7 @@ def remove(ident: str) -> None:
 
 
 def state() -> dict:
-    remote = [{"id": a["id"], "provider": a.get("provider"), "name": a.get("name")} for a in secrets.load_ia() if isinstance(a, dict) and "id" in a]
+    remote = [{"id": a["id"], "provider": a.get("provider"), "name": a.get("name"), "expired": 0 < (a.get("expires") or 0) <= time.time()} for a in secrets.load_ia() if isinstance(a, dict) and "id" in a]
     remote = [{"id": a["id"], "provider": "claude", "name": a["name"], "local": True} for a in profiles()] + remote
     usage = store.read_json(store.home() / "ia.json").get("accounts")
     return {"remote": remote, "usage": usage if isinstance(usage, list) else []}

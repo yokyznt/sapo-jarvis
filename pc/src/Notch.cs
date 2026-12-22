@@ -25,9 +25,10 @@ public struct NotchInput
 
 public sealed partial class Notch
 {
-    const int W = 720, H = 400, Row = 40, SlotW = 42, MiniH = 32, TileH = 42;
+    const int W = 720, H = 440, Row = 40, SlotW = 42, MiniH = 32, TileH = 42;
     static readonly Vector2 LineSize = new(72, 6), DotSize = new(14, 14);
-    const float ColW = 64f, ColFoot = 34f;
+    const float ColW = 64f;
+    float ColFoot => OnTop("ajustes") || OnTop("flecha") ? 34f : 6f;
     const float BarY = 5f, Gap = 13f, Pad = 6f;
     Color Red = new("d71921");
     static readonly Color Amber = new("ffb84d");
@@ -37,8 +38,8 @@ public sealed partial class Notch
     {
         ["rojo"] = new("d71921"), ["blanco"] = new("ededed"), ["verde"] = new("3ddc84"), ["azul"] = new("38a3ff"), ["ambar"] = new("ffb020"), ["morado"] = new("a970ff"),
     };
-    static readonly HashSet<string> Known = new() { "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "animo", "energia", "hambre", "musica", "clima", "avisos", "recordatorio", "red", "cronometro" };
-    static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "clima", "avisos", "ia" }, DefAbajo = { "animo", "energia", "hambre", "gpu", "red", "disco", "bateria", "temporizador" };
+    static readonly HashSet<string> Known = new() { "ajustes", "flecha", "titulo", "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "animo", "energia", "hambre", "musica", "clima", "avisos", "recordatorio", "red", "cronometro" };
+    static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha" }, DefAbajo = { "energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador" };
     bool _always = true, _hoverOpen = true, _secs, _h24, _pegar = true, _autoHide, _border;
     string _rest = "mini", _fill = "negro", _miniKind = "hora", _layoutKey = "", _posKey = "auto", _place = "";
     float _scale = 1f, _opacity = 1f, _round = 1f, _px = 0.5f, _py;
@@ -123,6 +124,7 @@ public sealed partial class Notch
             _izq = Zone(layout, "izq", DefIzq);
             _der = Zone(layout, "der", DefDer);
             _abajo = Zone(layout, "abajo", DefAbajo);
+            if (layout is JsonObject old && old["v"] == null) UpgradeLayout();
         }
         var pos = Config.GetNode("notch_pos");
         _posKey = pos?.ToJsonString() ?? "auto";
@@ -140,6 +142,21 @@ public sealed partial class Notch
             _py = 0f;
         }
     }
+
+    void UpgradeLayout()
+    {
+        var der = new List<string>(_der);
+        foreach (var id in new[] { "ajustes", "flecha" })
+            if (!der.Contains(id)) der.Add(id);
+        var low = new List<string> { "titulo", "reloj", "clima", "recordatorio", "musica" };
+        if (Array.IndexOf(_abajo, "ia") >= 0) low.Add("ia");
+        foreach (var id in _abajo)
+            if (id is not ("sapo" or "fecha") && !low.Contains(id)) low.Add(id);
+        _der = der.ToArray();
+        _abajo = low.ToArray();
+    }
+
+    bool OnTop(string id) => Array.IndexOf(_izq, id) >= 0 || Array.IndexOf(_der, id) >= 0;
 
     static bool TryNum(JsonNode n, out float v)
     {
@@ -621,9 +638,8 @@ public sealed partial class Notch
     List<string> TopLeft()
     {
         var l = new List<string>(_izq);
-        bool top(string s) => Array.IndexOf(_izq, s) >= 0 || Array.IndexOf(_der, s) >= 0;
-        if (_in.Docked && !top("sapo")) l.Insert(0, "sapo");
-        if (TimerOn && !top("temporizador")) l.Insert(l.Count > 0 && l[0] == "sapo" ? 1 : 0, "temporizador");
+        if (_in.Docked && !OnTop("sapo")) l.Insert(0, "sapo");
+        if (TimerOn && !OnTop("temporizador")) l.Insert(l.Count > 0 && l[0] == "sapo" ? 1 : 0, "temporizador");
         return l;
     }
 
@@ -675,6 +691,7 @@ public sealed partial class Notch
         switch (id)
         {
             case "sapo": return SlotW;
+            case "ajustes" or "flecha": return 18f;
             case "fecha": return Width(DateText(DateTime.Now), 12);
             case "reloj": return Width(Clock(DateTime.Now), 13);
             case "temporizador": return TimerOn ? 19f + Width(Remaining(), 13) : 13f;
@@ -686,11 +703,9 @@ public sealed partial class Notch
         return StatOf(id, out _, out var v, out _) ? 18f + Width(v, 12) : 0f;
     }
 
-    float Tail => 62f;
-
     float RestWidth()
     {
-        float w = 12f + Tail + Gap * 2f;
+        float w = 22f + Gap;
         foreach (var id in TopLeft()) { float t = TopWidth(id); if (t > 0f) w += t + Gap; }
         foreach (var id in _der) { float t = TopWidth(id); if (t > 0f) w += t + Gap; }
         return Mathf.Clamp(Mathf.Ceil(w), 240f, W - 4f);
@@ -701,8 +716,7 @@ public sealed partial class Notch
         _items.Clear();
         var r = Open(_size);
         _slot = new Rect2(r.Position.X + 4f, 0f, 40f, Row);
-        _chev = new Rect2(r.End.X - 32f, 7f, 26f, 26f);
-        _gear = new Rect2(r.End.X - 60f, 7f, 26f, 26f);
+        _chev = _gear = default;
         if (_kind is not (NotchKind.Idle or NotchKind.Detail) || MiniNow) return;
         if (Column)
         {
@@ -714,19 +728,18 @@ public sealed partial class Notch
                 if (id == "sapo") _slot = rr;
                 cy += h;
             }
-            _gear = new Rect2(cx + 5f, cy + 3f, 26f, 26f);
-            _chev = new Rect2(cx + 33f, cy + 3f, 26f, 26f);
+            bool gear = OnTop("ajustes"), chev = OnTop("flecha");
+            if (gear) _gear = new Rect2(cx + (chev ? 5f : 19f), cy + 3f, 26f, 26f);
+            if (chev) _chev = new Rect2(cx + (gear ? 33f : 19f), cy + 3f, 26f, 26f);
             return;
         }
-        float left = r.Position.X + 12f, right = _gear.Position.X - 6f;
+        float left = r.Position.X + 12f, right = r.End.X - 10f;
         foreach (var id in TopLeft())
         {
             float w = TopWidth(id);
             if (w <= 0f) continue;
             if (left + w > right - Gap) break;
-            var rr = new Rect2(left, 0f, w, Row);
-            _items.Add(new Item(id, rr, true));
-            if (id == "sapo") _slot = rr.Grow(4f);
+            PutTop(id, new Rect2(left, 0f, w, Row));
             left += w + Gap;
         }
         var der = new List<(string, float)>();
@@ -746,11 +759,18 @@ public sealed partial class Notch
         float x = right - total + Gap;
         foreach (var (id, w) in der)
         {
-            var rr = new Rect2(x, 0f, w, Row);
-            _items.Add(new Item(id, rr, true));
-            if (id == "sapo") _slot = rr.Grow(4f);
+            PutTop(id, new Rect2(x, 0f, w, Row));
             x += w + Gap;
         }
+    }
+
+    void PutTop(string id, Rect2 r)
+    {
+        var box = new Rect2(r.GetCenter() - new Vector2(13f, 13f), new Vector2(26f, 26f));
+        if (id == "ajustes") { _gear = box; return; }
+        if (id == "flecha") { _chev = box; return; }
+        _items.Add(new Item(id, r, true));
+        if (id == "sapo") _slot = r.Grow(4f);
     }
 
     List<(string Id, float H)> ColumnItems()
@@ -761,7 +781,7 @@ public sealed partial class Notch
         float sum = 6f;
         foreach (var id in ids)
         {
-            if (TopWidth(id) <= 0f) continue;
+            if (id is "ajustes" or "flecha" || TopWidth(id) <= 0f) continue;
             float h = id == "sapo" ? 40f : ColumnText(id, out _).Length > 0 ? 38f : 32f;
             if (sum + h > H - ColFoot - 4f) break;
             l.Add((id, h));
@@ -809,8 +829,9 @@ public sealed partial class Notch
             t = Fit(t, ColW - 8f, 11);
             Mid(c.X - Width(t, 11) * 0.5f, it.R.Position.Y + 28.5f, t, new Color(col, a), 11);
         }
-        Hit(_gear, () => _event = NotchEvent.Prefs, a, 8);
-        Ico("settings", _gear.GetCenter(), 15f, new Color(Soft, a));
+        if (_gear.HasArea()) Hit(_gear, () => _event = NotchEvent.Prefs, a, 8);
+        if (_gear.HasArea()) Ico("settings", _gear.GetCenter(), 15f, new Color(Soft, a));
+        if (!_chev.HasArea()) return;
         Hit(_chev, () => Go(_page), a, 8);
         Ico(_ax < 0.5f ? "chevron-right" : "chevron-left", _chev.GetCenter(), 16f, new Color(Soft, a));
     }
@@ -892,7 +913,7 @@ public sealed partial class Notch
             else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(3f).HasPoint(local))
             {
                 _pressNotch = true;
-                _pending = live && !MiniNow && _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : null;
+                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
                 _pressAt = cur;
                 _grab = cur - (Vector2)_origin;
             }
@@ -923,6 +944,12 @@ public sealed partial class Notch
             }
         }
         _prevLmb = lmb;
+    }
+
+    void Flip()
+    {
+        if (_detail) _detail = false;
+        else Go(_page);
     }
 
     void Drop(Vector2 cur)
@@ -1098,9 +1125,10 @@ public sealed partial class Notch
                     break;
             }
         }
-        Hit(_gear, () => _event = NotchEvent.Prefs, a, 8);
-        Ico("settings", _gear.GetCenter(), 16f, new Color(Soft, a));
-        Hit(_chev, () => { if (_detail) _detail = false; else Go(_page); }, a, 8);
+        if (_gear.HasArea()) Hit(_gear, () => _event = NotchEvent.Prefs, a, 8);
+        if (_gear.HasArea()) Ico("settings", _gear.GetCenter(), 16f, new Color(Soft, a));
+        if (!_chev.HasArea()) return;
+        Hit(_chev, Flip, a, 8);
         Ico(_detail ? "chevron-up" : "chevron-down", _chev.GetCenter(), 17f, new Color(Soft, a));
     }
 

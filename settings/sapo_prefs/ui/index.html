@@ -71,22 +71,18 @@
 </div>
 </div>
 <h2 class="nh">Contenido</h2>
-<p class="hint nh-sub">Es tu notch tal cual. Arrastra para mover y usa la × para quitar.</p>
+<p class="hint nh-sub">Es tu notch tal cual. Arrastra para mover, doble clic para quitar y + para agregar.</p>
 <div class="nstage" id="notch-editor">
 <div class="nn" id="nn">
-<div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div><span class="nn-ico" data-glyph="settings"></span><span class="nn-ico" data-glyph="chevron-up"></span></div>
-<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir">
-<div class="nn-tabs"><div class="nn-pages" id="nn-pages"></div><span id="nn-name"></span><div class="zpets"></div></div>
-<div class="nn-cards"><div class="nn-card"><span><b data-now></b><small data-day></small></span></div><div class="nn-card"><i data-glyph="cloud-sun" class="sun"></i><span><b>21°</b><small>Algo nublado</small></span></div><div class="nn-card"><i data-glyph="alarm-clock" class="sun"></i><span><b>Tomar agua</b><small>12 min</small></span></div></div>
-<div class="nn-song"><i data-glyph="music"></i><span><b>Canción</b><small>Artista</small></span><i data-glyph="skip-back"></i><i data-glyph="pause" class="lit"></i><i data-glyph="skip-forward"></i></div>
-<div class="ztiles"></div><div class="zchips"></div>
+<div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div><button class="nplus" data-add="top" aria-label="Agregar a la barra" title="Agregar a la barra"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+<div class="nn-tabs"><div class="zone zone-pag" data-zone="pag" role="list" aria-label="Páginas"><div class="nn-pages" id="nn-pages"></div></div><button class="nplus" data-add="pag" aria-label="Agregar página" title="Agregar página"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div class="zone zone-tab" data-zone="abajo" role="list" aria-label="Junto a las páginas"><div class="ztitle"></div><div class="zpets"></div></div></div>
+<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zrows"></div></div>
+<button class="nplus nplus-w" data-add="abajo" aria-label="Agregar al abrir"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Agregar</button>
 </div>
-</div>
-<div class="tray"><div class="tray-h"><strong>Disponibles</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
+<div class="tray"><div class="tray-h"><strong id="tray-t"></strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Disponibles"></div></div>
 </div>
 <div class="group">
-<h2>Páginas e IA</h2>
-<div class="row col"><div class="lbl"><h3>Páginas</h3><p class="hint">Toca para quitar o poner. Arrastra para cambiar el orden.</p></div><div class="npages" id="npages" role="list" aria-label="Páginas del panel"></div></div>
+<h2>IA en el notch</h2>
 <div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="claude"></svg><h3>Claude</h3></div><button class="btn small" id="go-accounts">Cuentas</button><label class="switch"><input type="checkbox" data-bind="pc.notch_claude" aria-label="Mostrar Claude"><span></span></label></div>
 <div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="codex"></svg><h3>Codex</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_codex" aria-label="Mostrar Codex"><span></span></label></div>
 </div>
@@ -195,7 +191,7 @@
 <div class="ia-wait" id="ia-wait" hidden><p>Se abrió tu navegador. Entra con la cuenta que quieres agregar; si aparece la de siempre, cambia de cuenta ahí mismo.</p><div class="keyline"><button class="btn" id="ia-link">Copiar enlace</button><input type="password" id="ia-paste" class="field" placeholder="Código, si te lo pide" autocomplete="off" spellcheck="false" aria-label="Código de inicio de sesión"><button class="btn" id="ia-send">Enviar</button><button class="btn danger" id="ia-cancel">Cancelar</button></div></div>
 <p class="result" id="ia-login-result" aria-live="polite"></p>
 <details class="more"><summary>Agregar cuenta de otra compu</summary>
-<p class="hint">1. Copia el comando y pégalo en PowerShell de la otra compu. 2. Pega aquí el código que imprime. Solo con permiso del dueño; se guarda cifrado.</p>
+<p class="hint">1. Copia el comando y pégalo en la otra compu, en PowerShell o CMD. 2. Ahí queda copiado un código: pásalo y pégalo aquí. Solo con permiso del dueño; se guarda cifrado. La sesión copiada caduca (la de Claude, en horas); para una cuenta fija usa «Agregar cuenta de Claude».</p>
 <div class="keyline"><button class="btn" id="ia-cmd-claude">Comando de Claude</button><button class="btn" id="ia-cmd-codex">Comando de Codex</button></div>
 <div class="keyline"><input type="password" id="ia-code" class="field" placeholder="sapo-ia:…" autocomplete="off" spellcheck="false" aria-label="Código de cuenta"><button class="btn primary" id="ia-add">Agregar</button></div>
 <p class="result" id="ia-result" aria-live="polite"></p>

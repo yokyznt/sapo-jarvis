@@ -31,9 +31,10 @@ def test_notch_defaults():
     assert pc["notch_pos"] == "auto" and pc["notch_pegar"] is True
     assert pc["notch_opacidad"] == 1 and pc["notch_escala"] == 1 and pc["notch_auto_ocultar"] is False
     zones = pc["notch_layout"]
-    assert set(zones) == {"izq", "der", "abajo"}
-    flat = sum(zones.values(), [])
-    assert len(flat) == len(set(flat))
+    assert set(zones) == {"v", "izq", "der", "abajo"}
+    assert zones.pop("v") == 2
+    for flat in (zones["izq"] + zones["der"], zones["abajo"]):
+        assert len(flat) == len(set(flat))
 
 
 @pytest.mark.parametrize("value", [
@@ -41,7 +42,7 @@ def test_notch_defaults():
     {"izq": ["a"], "der": ["a"], "abajo": []},
     {"izq": ["A"], "der": [], "abajo": []},
     {"izq": ["a", "a"], "der": [], "abajo": []},
-    {"izq": [f"w{i}" for i in range(13)], "der": [], "abajo": []},
+    {"izq": [f"w{i}" for i in range(15)], "der": [], "abajo": []},
     {"izq": [1], "der": [], "abajo": []},
     "x",
 ])
@@ -51,13 +52,22 @@ def test_layout_rejects(value):
 
 
 def test_layout_accepts():
-    v = {"izq": ["reloj"], "der": ["cpu", "ram_2"], "abajo": []}
+    v = {"v": 2, "izq": ["reloj"], "der": ["cpu", "ram_2"], "abajo": ["reloj"]}
     assert store.validate("pc", "notch_layout", v) == v
+    empty = {"v": 2, "izq": [], "der": [], "abajo": []}
+    assert store.validate("pc", "notch_layout", empty) == empty
 
 
 def test_layout_drops_retired():
-    v = {"izq": ["reloj"], "der": ["semana"], "abajo": ["cerebro", "energia", "encendida"]}
-    assert store.validate("pc", "notch_layout", v) == {"izq": ["reloj"], "der": [], "abajo": ["energia"]}
+    v = {"v": 2, "izq": ["reloj"], "der": ["semana"], "abajo": ["cerebro", "energia", "encendida"]}
+    assert store.validate("pc", "notch_layout", v) == {"v": 2, "izq": ["reloj"], "der": [], "abajo": ["energia"]}
+
+
+def test_old_layout_upgrades_once():
+    old = {"izq": ["sapo"], "der": ["cpu"], "abajo": ["energia", "ia", "gpu"]}
+    new = store.migrate({"pc": {"notch_layout": old}})
+    assert new["pc"]["notch_layout"] == {"v": 2, "izq": ["sapo"], "der": ["cpu", "ajustes", "flecha"], "abajo": ["titulo", "reloj", "clima", "recordatorio", "musica", "ia", "energia", "gpu"]}
+    assert store.migrate(new) == new
 
 
 def test_pages_and_food():
@@ -76,7 +86,7 @@ def test_pages_and_food():
 
 def test_default_widgets_exist():
     known = {w["id"] for w in json.loads((ROOT / "pc" / "notch_widgets.json").read_text("utf-8"))}
-    assert set(sum(store.DEFAULTS["pc"]["notch_layout"].values(), [])) <= known
+    assert {i for z in store.ZONES for i in store.DEFAULTS["pc"]["notch_layout"][z]} <= known
 
 
 def test_pos_and_ranges():
@@ -134,7 +144,31 @@ def test_ia_command():
     for p in ("claude", "codex"):
         r = api.ia_command(p)
         assert r["ok"] and "sapo-ia:" in r["command"] and "powershell" in r["command"]
+        assert "$" not in r["command"] and r["command"].count('"') == 2 and "%" not in r["command"]
     assert api.ia_command("x")["ok"] is False
+
+
+def test_ia_code_expiry_and_wrapping(sapo_home):
+    from sapo_prefs import ia
+
+    raw = code(expires=(time.time() + 600) * 1000)
+    ia.add(f' "{raw[:30]}\r\n{raw[30:]}" ')
+    assert ia.state()["remote"][0]["expired"] is False
+    with pytest.raises(ValueError, match="caducó"):
+        ia.parse(code(expires=1000))
+    with pytest.raises(ValueError, match="sesión iniciada"):
+        ia.parse(code(token=None))
+    body = base64.urlsafe_b64encode(json.dumps({"exp": 4}).encode()).decode().rstrip("=")
+    assert ia.expiry(f"a.{body}.c") == 4 and ia.expiry("sk-ant-x") == 0
+
+
+def test_window_follows_cursor(monkeypatch):
+    from sapo_prefs import chrome
+
+    rect = (100, 100, 1100, 820)
+    assert chrome.moved("caption", rect, -30, 40, (820, 560)) == (70, 140, 1070, 860)
+    assert chrome.moved("topleft", rect, 900, 900, (820, 560)) == (280, 260, 1100, 820)
+    assert chrome.moved("right", rect, 50, 90, (820, 560)) == (100, 100, 1150, 820)
 
 
 def test_ia_state_reads_usage(sapo_home):

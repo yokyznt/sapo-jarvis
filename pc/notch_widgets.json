@@ -108,5 +108,20 @@
     "id": "cronometro",
     "name": "Cronómetro",
     "desc": "Cuenta hacia arriba; se pausa con un clic."
+  },
+  {
+    "id": "ajustes",
+    "name": "Ajustes",
+    "desc": "Engrane que abre Preferencias."
+  },
+  {
+    "id": "flecha",
+    "name": "Flecha",
+    "desc": "Abre y cierra el panel."
+  },
+  {
+    "id": "titulo",
+    "name": "Nombre de la página",
+    "desc": "El texto junto a las páginas."
   }
 ]

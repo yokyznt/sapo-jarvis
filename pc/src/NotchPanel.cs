@@ -309,15 +309,16 @@ public sealed partial class Notch
             if (id == "avisos" && NotchData.Notices.Count > 0) _c.DrawCircle(t.GetCenter() + new Vector2(8f, -7f), 3f, new Color(Red, a), true, -1f, true);
         }
         float px = r.End.X - 24f;
-        for (int i = Pets.Length - 1; i >= 0; i--)
+        for (int i = _abajo.Length - 1; i >= 0; i--)
         {
-            if (Array.IndexOf(_abajo, Pets[i]) < 0) continue;
-            Icon(Pets[i], new Vector2(px, ty + 14f), 7.5f, a);
-            if (Pets[i] == "hambre") Hit(new Rect2(px - 12f, ty + 2f, 24f, 24f), () => _event = NotchEvent.Feed, a, 8);
+            var pet = _abajo[i];
+            if (Array.IndexOf(Pets, pet) < 0) continue;
+            Icon(pet, new Vector2(px, ty + 14f), 7.5f, a);
+            if (pet == "hambre") Hit(new Rect2(px - 12f, ty + 2f, 24f, 24f), () => _event = NotchEvent.Feed, a, 8);
             px -= 25f;
         }
         float left = x0 + _pages.Count * 34f + 8f;
-        Mid(left, ty + 14f, Fit(PageInfo[_page].Name, Mathf.Max(20f, px - left), 13), new Color(Soft, a), 13, true);
+        if (Array.IndexOf(_abajo, "titulo") >= 0) Mid(left, ty + 14f, Fit(PageInfo[_page].Name, Mathf.Max(20f, px - left), 13), new Color(Soft, a), 13, true);
         float k = Ease(_pageT), b = a * k;
         var keep = _rise;
         _rise += new Vector2((1f - k) * 22f * _slide, 0f);
@@ -738,111 +739,153 @@ public sealed partial class Notch
         }
     }
 
+    static string KindOf(string id) => id switch
+    {
+        "reloj" or "clima" or "recordatorio" => "tarjeta",
+        "musica" => "cancion",
+        "ia" => "ia",
+        "temporizador" or "cronometro" or "sonido" => "boton",
+        "animo" or "energia" or "hambre" or "titulo" or "sapo" or "ajustes" or "flecha" => "",
+        _ => "dato",
+    };
+
+    bool Live(string id) => KindOf(id) switch
+    {
+        "" => false,
+        "cancion" => NotchData.HasMusic,
+        "ia" => _ia.Count > 0,
+        "dato" => StatOf(id, out _, out _, out _),
+        _ => true,
+    };
+
     float PageHome(float x0, float w, float a, bool dry)
     {
-        float y = PageTop, tw = (w - Pad * 2f) / 3f;
-        if (!dry)
-        {
-            var now = DateTime.Now;
-            for (int i = 0; i < 3; i++)
-            {
-                var r = new Rect2(x0 + i * (tw + Pad), y, tw, 58f);
-                int at = i;
-                Card(r, a);
-                Hit(r, () => Go(at == 0 ? "tiempo" : "agenda"), a, 12);
-            }
-            Mid(x0 + 14f, y + 22f, Clock(now), new Color(Colors.White, a), 20);
-            Mid(x0 + 14f, y + 42f, DateText(now), new Color(Soft, a), 12, true);
-            float x1 = x0 + tw + Pad, x2 = x1 + tw + Pad;
-            var sky = NotchData.Sky;
-            Ico(sky?.Icon ?? "cloud", new Vector2(x1 + 27f, y + 29f), 26f, new Color(SkyColor(sky?.Icon), a));
-            Mid(x1 + 50f, y + 20f, sky == null ? "Clima" : sky.Temp + "°", new Color(Colors.White, a), 17);
-            Mid(x1 + 50f, y + 41f, Fit(sky == null ? "Cargando" : Cap(sky.Sky), tw - 60f, 11), new Color(Soft, a), 11, true);
-            bool has = NotchData.Reminders.Count > 0;
-            Ico("alarm-clock", new Vector2(x2 + 25f, y + 29f), 21f, new Color(has ? Amber : Soft, a));
-            Mid(x2 + 46f, y + 20f, Fit(has ? NotchData.Reminders[0].Text : "Recordatorios", tw - 56f, 13), new Color(Colors.White, a), 13);
-            Mid(x2 + 46f, y + 41f, has ? When(NotchData.Reminders[0].Due) : "Nada pendiente", new Color(Soft, a), 11, true);
-        }
-        y += 58f + Pad;
-        if (NotchData.HasMusic)
-        {
-            if (!dry)
-            {
-                var r = new Rect2(x0, y, w, 52f);
-                Card(r, a);
-                Hit(r, () => Go("musica"), a, 12);
-                Cover(new Rect2(x0 + 8f, y + 8f, 36f, 36f), a);
-                Mid(x0 + 56f, y + 18f, Fit(NotchData.Title, w - 190f, 13), new Color(Colors.White, a), 13);
-                Mid(x0 + 56f, y + 35f, Fit(NotchData.Artist, w - 190f, 11), new Color(Soft, a), 11, true);
-                Transport(x0 + w - 64f, y + 26f, a, 0.86f);
-            }
-            y += 52f + Pad;
-        }
-        if (Array.IndexOf(_abajo, "ia") >= 0 && _ia.Count > 0)
-        {
-            int n = Mathf.Min(2, _ia.Count);
-            float iw = (w - Pad * (n - 1)) / n;
-            for (int i = 0; i < n && !dry; i++)
-            {
-                var r = new Rect2(x0 + i * (iw + Pad), y, iw, TileH);
-                Card(r, a);
-                Hit(r, () => Go("ia"), a, 12);
-                Ico(_ia[i].Who, new Vector2(r.Position.X + 22f, y + 21f), 18f, new Color(Brand(_ia[i].Who), a));
-                Mid(r.Position.X + 42f, y + 14f, Fit(_ia[i].Name, iw - 100f, 12), new Color(Colors.White, a), 12);
-                Right(r.End.X - 12f, y + 14f, _ia[i].Five < 0f ? "--" : Mathf.RoundToInt(_ia[i].Five) + "%", new Color(Colors.White, a), 12);
-                Rail(new Rect2(r.Position.X + 42f, y + 28f, iw - 54f, 4f), _ia[i].Five / 100f, _ia[i].Five >= 70f ? IaColor(_ia[i].Five) : Brand(_ia[i].Who), a);
-            }
-            y += TileH + Pad;
-        }
-        var tiles = new List<string>();
+        var ids = new List<string>();
         foreach (var id in _abajo)
-            if (id is not ("animo" or "energia" or "hambre" or "ia" or "reloj" or "fecha" or "clima" or "recordatorio" or "musica" or "temporizador" or "sonido" or "sapo" or "cronometro") && StatOf(id, out _, out _, out _)) tiles.Add(id);
-        for (int i = 0; i < tiles.Count; i += 4)
+            if (Live(id)) ids.Add(id);
+        if (ids.Count == 0)
         {
-            int n = Mathf.Min(4, tiles.Count - i);
-            float cw = (w - Pad * (n - 1)) / n;
-            for (int j = 0; j < n && !dry; j++)
-            {
-                var id = tiles[i + j];
-                StatOf(id, out var name, out var val, out var col);
-                var r = new Rect2(x0 + j * (cw + Pad), y, cw, TileH);
-                Card(r, a);
-                Hit(r, () => TopClick(id), a, 12);
-                Icon(id, new Vector2(r.Position.X + 21f, y + 21f), 8.5f, a);
-                Mid(r.Position.X + 40f, y + 13f, name, new Color(Soft, a), 11, true);
-                Mid(r.Position.X + 40f, y + 29f, val, new Color(col, a), 13);
-            }
-            y += TileH + Pad;
+            if (!dry) Empty(x0, w, a, "plus", "Aquí no hay nada", "Agrega lo que quieras en Preferencias, Notch");
+            return 84f;
         }
-        bool timer = Array.IndexOf(_abajo, "temporizador") >= 0, watch = Array.IndexOf(_abajo, "cronometro") >= 0, sound = Array.IndexOf(_abajo, "sonido") >= 0;
-        if (timer || watch || sound)
+        float y = PageTop;
+        for (int i = 0; i < ids.Count;)
         {
+            var kind = KindOf(ids[i]);
+            int n = 1, most = kind switch { "tarjeta" or "boton" => 3, "dato" => 4, _ => 1 };
+            while (n < most && i + n < ids.Count && KindOf(ids[i + n]) == kind) n++;
+            float h = kind switch { "tarjeta" => 58f, "cancion" => 52f, "boton" => 26f, _ => TileH };
+            if (y + h > H - 16f) break;
             if (!dry)
             {
-                float bx = x0;
-                if (timer)
+                float cw = (w - Pad * (n - 1)) / n, bx = x0;
+                for (int j = 0; j < n; j++)
                 {
-                    Ico("hourglass", new Vector2(bx + 9f, y + 13f), 14f, new Color(Soft, a));
-                    bx += 24f;
-                    foreach (int m in TimerSteps)
+                    var r = new Rect2(x0 + j * (cw + Pad), y, cw, h);
+                    switch (kind)
                     {
-                        Chip(new Rect2(bx, y, 54f, 26f), m + " min", TimerOn && _pomo == 0 && _timerMin == m, a, () => { _pomo = 0; StartTimer(m); });
-                        bx += 54f + Pad;
+                        case "tarjeta": HomeCard(ids[i + j], r, a); break;
+                        case "cancion": HomeSong(r, a); break;
+                        case "ia": HomeIa(r, a); break;
+                        case "boton": bx = HomeButton(ids[i + j], bx, y, a); break;
+                        default: HomeStat(ids[i + j], r, a); break;
                     }
-                    if (TimerOn) Chip(new Rect2(bx, y, 72f, 26f), "Cancelar", false, a, StopTimer);
                 }
-                float ex = x0 + w;
-                if (sound)
-                {
-                    var r = new Rect2(ex - 34f, y, 34f, 26f);
-                    Chip(r, "", _soundOn, a, () => { _soundOn = !_soundOn; _event = NotchEvent.Sound; });
-                    Ico(_soundOn ? "volume-2" : "volume-x", r.GetCenter(), 15f, new Color(_soundOn ? OnAccent : Soft, a));
-                    ex -= 34f + Pad;
-                }
-                if (watch) Chip(new Rect2(ex - 88f, y, 88f, 26f), WatchOn ? WatchText() : "Cronómetro", WatchOn, a, WatchToggle);
             }
-            y += 26f + Pad;
+            y += h + Pad;
+            i += n;
         }
         return y - Pad - PageTop;
+    }
+
+    void HomeCard(string id, Rect2 r, float a)
+    {
+        float x = r.Position.X, y = r.Position.Y, w = r.Size.X;
+        Card(r, a);
+        Hit(r, () => TopClick(id), a, 12);
+        if (id == "reloj")
+        {
+            Mid(x + 14f, y + 22f, Clock(DateTime.Now), new Color(Colors.White, a), 20);
+            Mid(x + 14f, y + 42f, DateText(DateTime.Now), new Color(Soft, a), 12, true);
+        }
+        else if (id == "clima")
+        {
+            var sky = NotchData.Sky;
+            Ico(sky?.Icon ?? "cloud", new Vector2(x + 27f, y + 29f), 26f, new Color(SkyColor(sky?.Icon), a));
+            Mid(x + 50f, y + 20f, sky == null ? "Clima" : sky.Temp + "°", new Color(Colors.White, a), 17);
+            Mid(x + 50f, y + 41f, Fit(sky == null ? "Cargando" : Cap(sky.Sky), w - 60f, 11), new Color(Soft, a), 11, true);
+        }
+        else
+        {
+            bool has = NotchData.Reminders.Count > 0;
+            Ico("alarm-clock", new Vector2(x + 25f, y + 29f), 21f, new Color(has ? Amber : Soft, a));
+            Mid(x + 46f, y + 20f, Fit(has ? NotchData.Reminders[0].Text : "Recordatorios", w - 56f, 13), new Color(Colors.White, a), 13);
+            Mid(x + 46f, y + 41f, has ? When(NotchData.Reminders[0].Due) : "Nada pendiente", new Color(Soft, a), 11, true);
+        }
+    }
+
+    void HomeSong(Rect2 r, float a)
+    {
+        float x = r.Position.X, y = r.Position.Y, w = r.Size.X;
+        Card(r, a);
+        Hit(r, () => Go("musica"), a, 12);
+        Cover(new Rect2(x + 8f, y + 8f, 36f, 36f), a);
+        Mid(x + 56f, y + 18f, Fit(NotchData.Title, w - 190f, 13), new Color(Colors.White, a), 13);
+        Mid(x + 56f, y + 35f, Fit(NotchData.Artist, w - 190f, 11), new Color(Soft, a), 11, true);
+        Transport(x + w - 64f, y + 26f, a, 0.86f);
+    }
+
+    void HomeIa(Rect2 area, float a)
+    {
+        int n = Mathf.Min(2, _ia.Count);
+        float iw = (area.Size.X - Pad * (n - 1)) / n, y = area.Position.Y;
+        for (int i = 0; i < n; i++)
+        {
+            var r = new Rect2(area.Position.X + i * (iw + Pad), y, iw, TileH);
+            Card(r, a);
+            Hit(r, () => Go("ia"), a, 12);
+            Ico(_ia[i].Who, new Vector2(r.Position.X + 22f, y + 21f), 18f, new Color(Brand(_ia[i].Who), a));
+            Mid(r.Position.X + 42f, y + 14f, Fit(_ia[i].Name, iw - 100f, 12), new Color(Colors.White, a), 12);
+            Right(r.End.X - 12f, y + 14f, _ia[i].Five < 0f ? "--" : Mathf.RoundToInt(_ia[i].Five) + "%", new Color(Colors.White, a), 12);
+            Rail(new Rect2(r.Position.X + 42f, y + 28f, iw - 54f, 4f), _ia[i].Five / 100f, _ia[i].Five >= 70f ? IaColor(_ia[i].Five) : Brand(_ia[i].Who), a);
+        }
+    }
+
+    void HomeStat(string id, Rect2 r, float a)
+    {
+        StatOf(id, out var name, out var val, out var col);
+        Card(r, a);
+        Hit(r, () => TopClick(id), a, 12);
+        var c = new Vector2(r.Position.X + 21f, r.Position.Y + 21f);
+        if (id == "fecha") Ico("calendar-days", c, 17f, new Color(Soft, a));
+        else Icon(id, c, 8.5f, a);
+        Mid(r.Position.X + 40f, r.Position.Y + 13f, name, new Color(Soft, a), 11, true);
+        Mid(r.Position.X + 40f, r.Position.Y + 29f, Fit(val, r.Size.X - 48f, 13), new Color(col, a), 13);
+    }
+
+    float HomeButton(string id, float x, float y, float a)
+    {
+        if (id == "sonido")
+        {
+            var r = new Rect2(x, y, 34f, 26f);
+            Chip(r, "", _soundOn, a, () => { _soundOn = !_soundOn; _event = NotchEvent.Sound; });
+            Ico(_soundOn ? "volume-2" : "volume-x", r.GetCenter(), 15f, new Color(_soundOn ? OnAccent : Soft, a));
+            return x + 34f + Pad;
+        }
+        if (id == "cronometro")
+        {
+            Chip(new Rect2(x, y, 88f, 26f), WatchOn ? WatchText() : "Cronómetro", WatchOn, a, WatchToggle);
+            return x + 88f + Pad;
+        }
+        Ico("hourglass", new Vector2(x + 9f, y + 13f), 14f, new Color(Soft, a));
+        x += 24f;
+        foreach (int m in TimerSteps)
+        {
+            Chip(new Rect2(x, y, 54f, 26f), m + " min", TimerOn && _pomo == 0 && _timerMin == m, a, () => { _pomo = 0; StartTimer(m); });
+            x += 54f + Pad;
+        }
+        if (!TimerOn) return x;
+        Chip(new Rect2(x, y, 72f, 26f), "Cancelar", false, a, StopTimer);
+        return x + 72f + Pad;
     }
 }

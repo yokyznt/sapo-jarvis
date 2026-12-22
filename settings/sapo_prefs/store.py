@@ -13,7 +13,7 @@ BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander"
 PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia")
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia"], "abajo": ["animo", "energia", "hambre", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "hermes": True, "clip_history": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
@@ -51,8 +51,22 @@ def _section(data: dict, name: str) -> dict:
     return sec
 
 
+def upgrade_layout(v):
+    if not isinstance(v, dict) or "v" in v or not all(isinstance(v.get(z), list) for z in ZONES):
+        return v
+    low = ["titulo", "reloj", "clima", "recordatorio", "musica"] + (["ia"] if "ia" in v["abajo"] else [])
+    return {
+        "v": 2,
+        "izq": list(v["izq"]),
+        "der": [i for i in v["der"] if i not in ("ajustes", "flecha")] + ["ajustes", "flecha"],
+        "abajo": low + [i for i in v["abajo"] if i not in low and i not in ("sapo", "fecha")],
+    }
+
+
 def migrate(data: dict) -> dict:
     out = copy.deepcopy(data) if isinstance(data, dict) else {}
+    if isinstance(out.get("pc"), dict) and "notch_layout" in out["pc"]:
+        out["pc"]["notch_layout"] = upgrade_layout(out["pc"]["notch_layout"])
     if isinstance(out.get("voice"), str):
         out["voice"] = {"voice": out["voice"]}
     if isinstance(out.get("brain"), str):
@@ -182,7 +196,7 @@ def _accessory(v):
 
 ZONES = ("izq", "der", "abajo")
 RETIRED = {"cerebro", "encendida", "semana"}
-WIDGET_MAX = 12
+WIDGET_MAX = {"izq": 14, "der": 14, "abajo": 24}
 
 
 def _widget_id(v):
@@ -190,20 +204,18 @@ def _widget_id(v):
 
 
 def _notch_layout(v):
-    if not isinstance(v, dict) or set(v) != set(ZONES):
+    if not isinstance(v, dict) or set(v) - {"v"} != set(ZONES) or v.get("v", 2) != 2:
         raise ValueError("distribución inválida")
-    seen = set()
-    out = {}
+    out = {"v": 2}
     for zone in ZONES:
         items = v[zone]
-        if not isinstance(items, list) or len(items) > WIDGET_MAX or not all(_widget_id(i) for i in items):
+        if not isinstance(items, list) or len(items) > WIDGET_MAX[zone] or not all(_widget_id(i) for i in items):
             raise ValueError("distribución inválida")
-        items = [i for i in items if i not in RETIRED]
-        if seen & set(items) or len(set(items)) != len(items):
+        out[zone] = [i for i in items if i not in RETIRED]
+    for group in (out["izq"] + out["der"], out["abajo"]):
+        if len(set(group)) != len(group):
             raise ValueError("widget repetido")
-        seen |= set(items)
-        out[zone] = list(items)
-    return out
+    return out if "v" in v else upgrade_layout({z: out[z] for z in ZONES})
 
 
 def _notch_pages(v):
