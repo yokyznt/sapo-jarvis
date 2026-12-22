@@ -21,7 +21,9 @@ VersionInfoVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\Sapo
 DefaultGroupName=Sapo
 DisableProgramGroupPage=yes
-DisableDirPage=auto
+DisableWelcomePage=no
+DisableDirPage=yes
+DisableReadyPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -32,7 +34,11 @@ UninstallDisplayIcon={app}\Sapo.exe
 UninstallDisplayName=Sapo
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern light hidebevels
+WizardSizePercent=110,105
+WizardBackColor=#fffdf4
+WizardImageFile=arte\lado.png
+WizardSmallImageFile=arte\chico.png
 CloseApplications=no
 RestartApplications=no
 UsedUserAreasWarning=no
@@ -45,8 +51,17 @@ es.Autostart=Arrancar Sapo con Windows
 es.OpenSapo=Abrir Sapo ahora
 es.Prefs=Sapo Preferencias
 
-[Tasks]
-Name: "autostart"; Description: "{cm:Autostart}"
+[Messages]
+es.SetupWindowTitle=Instalar %1
+es.WelcomeLabel1=Hola, soy Sapo
+es.WelcomeLabel2=Vivo en tu escritorio, te contesto y te ayudo con la PC.%n%nAl terminar te enseño lo que sé hacer y cómo activarme. Puedes saltarte la guía.
+es.WizardInstalling=Instalando a Sapo
+es.InstallingLabel=Tarda un minuto. No tienes que hacer nada.
+es.FinishedHeadingLabel=¡Ya llegué!
+es.FinishedLabelNoIcons=Al abrirme sale la guía. Me actualizo solo cuando hay una versión nueva.
+es.FinishedLabel=Al abrirme sale la guía. Me actualizo solo cuando hay una versión nueva.
+es.ClickFinish=
+es.ButtonFinish=&Listo
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -57,7 +72,7 @@ Name: "{group}\{cm:Prefs}"; Filename: "{app}\SapoPreferencias.exe"; WorkingDir: 
 Name: "{group}\{cm:UninstallProgram,Sapo}"; Filename: "{uninstallexe}"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Sapo"; ValueData: """{app}\Sapo.exe"""; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Sapo"; ValueData: """{app}\Sapo.exe"""; Check: WantsAutostart
 
 [Run]
 Filename: "{app}\Sapo.exe"; Description: "{cm:OpenSapo}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
@@ -70,6 +85,9 @@ Type: filesandordirs; Name: "{localappdata}\Sapo"
 Type: filesandordirs; Name: "{userappdata}\Godot\app_userdata\Sapo"
 
 [Code]
+var
+  AutoBox: TNewCheckBox;
+
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
@@ -95,6 +113,35 @@ begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
 end;
 
+function WantsAutostart: Boolean;
+begin
+  Result := not IsUpdate and AutoBox.Checked;
+end;
+
+procedure InitializeWizard;
+begin
+  WizardForm.WelcomeLabel1.Font.Size := 20;
+  WizardForm.WelcomeLabel2.Font.Size := 11;
+  WizardForm.FinishedHeadingLabel.Font.Size := 20;
+  WizardForm.FinishedLabel.Font.Size := 11;
+  WizardForm.WelcomeLabel2.Height := ScaleY(150);
+  AutoBox := TNewCheckBox.Create(WizardForm);
+  AutoBox.Parent := WizardForm.WelcomePage;
+  AutoBox.Left := WizardForm.WelcomeLabel2.Left;
+  AutoBox.Top := WizardForm.WelcomeLabel2.Top + WizardForm.WelcomeLabel2.Height + ScaleY(8);
+  AutoBox.Width := WizardForm.WelcomeLabel2.Width;
+  AutoBox.Height := ScaleY(24);
+  AutoBox.Font.Size := 10;
+  AutoBox.Caption := CustomMessage('Autostart');
+  AutoBox.Checked := True;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   KillOurs(ExpandConstant('{app}'));
@@ -103,7 +150,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and not IsUpdate and not WizardIsTaskSelected('autostart') then
+  if (CurStep = ssPostInstall) and not IsUpdate and not AutoBox.Checked then
     RemoveRun(ExpandConstant('{app}'));
 end;
 

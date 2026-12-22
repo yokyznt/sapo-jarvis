@@ -29,7 +29,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
 | 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, temporizador y el estado del sapo. Tú eliges qué va en cada lado. |
 | 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
-| 🔄 **Se actualiza solo** | Revisa GitHub cada 6 horas y se instala en silencio cuando no estás jugando. |
+| 🔄 **Se actualiza solo** | Revisa GitHub cada media hora y se instala en silencio cuando no estás jugando. |
 | 🤫 **Sabe cuándo callarse** | Comenta lo que haces como mucho una vez cada 10 minutos y se calla en juegos, llamadas y pantalla completa. |
 
 <p align="center">
@@ -44,11 +44,11 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 
 1. Descarga **`Sapo-Setup-<versión>.exe`** de [la última versión](https://github.com/yokyznt/sapo-jarvis/releases/latest) y ábrelo. No pide permisos de administrador.
 2. Si sale *"Windows protegió tu PC"* (el instalador no está firmado): **Más información → Ejecutar de todas formas**.
-3. Listo: el sapo aparece en tu escritorio. Para configurarlo, clic derecho → **Configuración**, o abre **Sapo Preferencias** desde el menú Inicio.
+3. Listo: el sapo aparece en tu escritorio. Para configurarlo, clic derecho → **Ajustes**, o abre **Sapo Preferencias** desde el menú Inicio.
 
 Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → General → *Actualizarse solo*.
 
-Al abrirlo por primera vez, un recorrido te guía para conectar tu llave de Gemini, elegir cuándo te escucha y descargar los modelos de voz (433 MB).
+Al abrirlo por primera vez sale una guía: qué sabe hacer, cómo se maneja y cómo activarlo (llave de Gemini, cuándo te escucha y modelos de voz, 433 MB). Puedes saltarla con **Saltar guía**.
 
 ## Cerebro: Gemini o local
 
@@ -81,7 +81,7 @@ Actívalos en Preferencias → Clips.
 | Acción | Qué hace |
 |---|---|
 | Arrastrar / aventar | Lo mueves; rebota en las orillas |
-| Clic derecho en el sapo | Hablarle, darle de comer, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
+| Clic derecho en el sapo | Hablarle, Comida, Ajustes y Salir |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
 
@@ -115,9 +115,9 @@ python scripts/build_release.py
 
 ### Publicar una versión
 
-1. Sube la versión en `pc/export_presets.cfg`, `installer/sapo.iss` y `settings/sapo_prefs/__init__.py`.
-2. `python scripts/build_release.py` → `dist/Sapo-Setup-<v>.exe`.
-3. `gh release create v<v> dist/Sapo-Setup-<v>.exe`. Los sapos instalados la bajan solos.
+Cada cambio que llega a `main` se publica solo: GitHub corre las pruebas, construye el instalador, lo prueba en una Windows limpia (instalar, abrir, actualizar, desinstalar) y saca la versión `2.1.<n>`. Los Sapos instalados la bajan en menos de media hora. Los cambios que solo tocan documentación o Android no publican versión.
+
+El flujo está en [publicar.yml](.github/workflows/publicar.yml). Para construir a mano: `python scripts/build_release.py --version 2.1.0`.
 
 ## Licencia
 

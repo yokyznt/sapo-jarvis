@@ -297,11 +297,11 @@
 </main>
 <div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-t0" hidden>
 <div class="tour-in">
-<div class="tour-top"><ol class="tour-bar" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol><span id="tour-n" aria-live="polite"></span></div>
+<div class="tour-top"><ol class="tour-bar" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li></li></ol><span id="tour-n" aria-live="polite"></span><button class="btn" id="tour-skip">Saltar guía</button></div>
 
 <section class="tour-step" data-step="hola">
-<h1 id="tour-t0" tabindex="-1">Configura tu Sapo</h1>
-<p class="tour-lead">Un asistente que vive en tu escritorio y controla la PC cuando se lo pides. Esto toma unos tres minutos.</p>
+<h1 id="tour-t0" tabindex="-1">Conoce a tu Sapo</h1>
+<p class="tour-lead">Un asistente que vive en tu escritorio y controla la PC cuando se lo pides. Primero ves lo que sabe hacer y luego lo activas. Puedes saltarte la guía cuando quieras.</p>
 <ul class="tour-facts">
 <li><strong>Tu configuración se queda aquí</strong><span>No hay cuenta de Sapo, servidor propio ni telemetría.</span></li>
 <li><strong>Lo delicado va cifrado</strong><span>Tu llave y tus recuerdos solo se abren con tu usuario de Windows.</span></li>
@@ -309,33 +309,8 @@
 </ul>
 </section>
 
-<section class="tour-step" data-step="llave" hidden>
-<h1 id="tour-t1" tabindex="-1">Conecta tu llave de Gemini</h1>
-<p class="tour-lead">Sapo piensa con Gemini, de Google. La llave es gratis y necesaria para continuar.</p>
-<ol class="tour-how">
-<li><div><strong>Abre Google AI Studio</strong><span>Entra con tu cuenta de Google y acepta sus términos.</span></div><button class="btn" data-url="https://aistudio.google.com/apikey">Abrir AI Studio</button></li>
-<li><div><strong>Copia tu llave</strong><span>Si ya aparece una, cópiala. Si no, elige «Create API key» o «Crear clave de API».</span></div></li>
-<li><div><strong>Pégala aquí</strong><span>Se comprueba con Google y se guarda cifrada.</span></div></li>
-</ol>
-<div class="keyline"><input type="password" id="tour-key" class="field" placeholder="Llave de Gemini" autocomplete="off" spellcheck="false" aria-label="Llave de Gemini" aria-describedby="tour-key-result"><button class="btn primary" id="tour-key-go">Comprobar</button></div>
-<p class="result" id="tour-key-result" aria-live="polite"></p>
-<p class="tour-note">Lo que le pides, y tu pantalla cuando la mira, se envía a Google con esta llave. En el plan gratis, Google puede usarlo para mejorar sus productos y personas pueden revisarlo. No le mandes datos sensibles. Google pide ser mayor de 18 años. <a href="#" class="link" data-url="https://ai.google.dev/gemini-api/terms">Términos de Google</a></p>
-</section>
-
-<section class="tour-step" data-step="oido" hidden>
-<h1 id="tour-t2" tabindex="-1">Elige cuándo te escucha</h1>
-<p class="tour-lead">El micrófono sigue apagado hasta que termines este recorrido.</p>
-<div class="tour-opts" id="tour-listen" role="group" aria-labelledby="tour-t2">
-<button class="tour-opt" data-v="palabra" aria-pressed="false"><i></i><span><strong>Con la palabra</strong><small>Despierta cuando dices «oye sapo».</small></span></button>
-<button class="tour-opt" data-v="ptt" aria-pressed="false"><i></i><span><strong>Con tecla</strong><small>Te oye solo mientras mantienes F9.</small></span></button>
-<button class="tour-opt" data-v="siempre" aria-pressed="false"><i></i><span><strong>Siempre</strong><small>Oye todo y decide cuándo participar.</small></span></button>
-<button class="tour-opt" data-v="apagado" aria-pressed="false"><i></i><span><strong>Apagado</strong><small>No usa el micrófono. Le escribes con clic derecho → Hablarle.</small></span></button>
-</div>
-<p class="tour-note" id="tour-voice"></p>
-</section>
-
 <section class="tour-step" data-step="funciones" hidden>
-<h1 id="tour-t3" tabindex="-1">Pídeselo con tus palabras</h1>
+<h1 id="tour-t1" tabindex="-1">Pídeselo con tus palabras</h1>
 <p class="tour-lead">Por voz, o con clic derecho sobre el Sapo → Hablarle.</p>
 <ul class="tour-fun">
 <li><strong>Abrir programas</strong><q>abre Spotify</q></li>
@@ -348,8 +323,44 @@
 <p class="tour-note">WhatsApp, el enlace con tu celular y los clips están apagados. Actívalos en su sección cuando los quieras.</p>
 </section>
 
+<section class="tour-step" data-step="manejo" hidden>
+<h1 id="tour-t2" tabindex="-1">Así se maneja</h1>
+<p class="tour-lead">Todo pasa sobre el Sapo o en el notch de arriba.</p>
+<ul class="tour-fun">
+<li><strong>Clic derecho</strong><span>Hablarle, darle comida, abrir Ajustes o salir.</span></li>
+<li><strong>Arrastrar</strong><span>Agárralo y suéltalo donde quieras.</span></li>
+<li><strong>Notch</strong><span>Pasa el cursor arriba: música, agenda, sistema y avisos.</span></li>
+<li><strong>Ajustes</strong><span>Voz, tamaño, energía, accesorios y todo lo demás.</span></li>
+</ul>
+</section>
+
+<section class="tour-step" data-step="llave" hidden>
+<h1 id="tour-t3" tabindex="-1">Conecta tu llave de Gemini</h1>
+<p class="tour-lead">Sapo piensa con Gemini, de Google. La llave es gratis. Sin ella el Sapo te acompaña, pero no contesta.</p>
+<ol class="tour-how">
+<li><div><strong>Abre Google AI Studio</strong><span>Entra con tu cuenta de Google y acepta sus términos.</span></div><button class="btn" data-url="https://aistudio.google.com/apikey">Abrir AI Studio</button></li>
+<li><div><strong>Copia tu llave</strong><span>Si ya aparece una, cópiala. Si no, elige «Create API key» o «Crear clave de API».</span></div></li>
+<li><div><strong>Pégala aquí</strong><span>Se comprueba con Google y se guarda cifrada.</span></div></li>
+</ol>
+<div class="keyline"><input type="password" id="tour-key" class="field" placeholder="Llave de Gemini" autocomplete="off" spellcheck="false" aria-label="Llave de Gemini" aria-describedby="tour-key-result"><button class="btn primary" id="tour-key-go">Comprobar</button></div>
+<p class="result" id="tour-key-result" aria-live="polite"></p>
+<p class="tour-note">Lo que le pides, y tu pantalla cuando la mira, se envía a Google con esta llave. En el plan gratis, Google puede usarlo para mejorar sus productos y personas pueden revisarlo. No le mandes datos sensibles. Google pide ser mayor de 18 años. <a href="#" class="link" data-url="https://ai.google.dev/gemini-api/terms">Términos de Google</a></p>
+</section>
+
+<section class="tour-step" data-step="oido" hidden>
+<h1 id="tour-t4" tabindex="-1">Elige cuándo te escucha</h1>
+<p class="tour-lead">El micrófono sigue apagado hasta que termines este recorrido.</p>
+<div class="tour-opts" id="tour-listen" role="group" aria-labelledby="tour-t4">
+<button class="tour-opt" data-v="palabra" aria-pressed="false"><i></i><span><strong>Con la palabra</strong><small>Despierta cuando dices «oye sapo».</small></span></button>
+<button class="tour-opt" data-v="ptt" aria-pressed="false"><i></i><span><strong>Con tecla</strong><small>Te oye solo mientras mantienes F9.</small></span></button>
+<button class="tour-opt" data-v="siempre" aria-pressed="false"><i></i><span><strong>Siempre</strong><small>Oye todo y decide cuándo participar.</small></span></button>
+<button class="tour-opt" data-v="apagado" aria-pressed="false"><i></i><span><strong>Apagado</strong><small>No usa el micrófono. Le escribes con clic derecho → Hablarle.</small></span></button>
+</div>
+<p class="tour-note" id="tour-voice"></p>
+</section>
+
 <section class="tour-step" data-step="listo" hidden>
-<h1 id="tour-t4" tabindex="-1">Todo listo</h1>
+<h1 id="tour-t5" tabindex="-1">Todo listo</h1>
 <p class="tour-lead">El Sapo ya está en tu escritorio. Arrástralo para moverlo y pasa el cursor por el notch para ver tu día.</p>
 <div class="group tour-group"><div class="row models" hidden><div class="lbl"><h3>Modelos de voz</h3><p class="hint models-hint" aria-live="polite"></p></div><button class="btn models-go">Descargar</button></div>
 <div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint">Puedes cambiarlo en General.</p></div><label class="switch"><input type="checkbox" id="tour-auto" aria-label="Arrancar con Windows"><span></span></label></div></div>

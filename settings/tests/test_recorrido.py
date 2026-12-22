@@ -1,4 +1,5 @@
 import json
+import re
 import time
 
 import pytest
@@ -31,6 +32,17 @@ def test_odd_key_never_reaches_google(home, monkeypatch):
 def test_tour_state(home):
     assert store.effective()["startup"]["tour"] == "pendiente"
     assert Api().set("startup", "tour", "listo")["ok"] and not Api().set("startup", "tour", "otro")["ok"]
+
+
+def test_tour_can_be_skipped():
+    from sapo_prefs.app import UI
+
+    html, js = (UI / "index.html").read_text("utf-8"), (UI / "app.js").read_text("utf-8")
+    steps = re.findall(r'class="tour-step" data-step="(\w+)"', html)
+    assert steps == json.loads(re.search(r"const TOUR = (\[.*?\]);", js).group(1))
+    assert [int(n) for n in re.findall(r'<h1 id="tour-t(\d)"', html)] == list(range(len(steps)))
+    assert html.split('class="tour-bar"')[1].split("</ol>")[0].count("<li>") == len(steps)
+    assert 'id="tour-skip"' in html and '$("#tour-skip").onclick = tourEnd' in js
 
 
 class Proc:

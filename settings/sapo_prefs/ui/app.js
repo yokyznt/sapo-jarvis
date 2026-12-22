@@ -1731,7 +1731,7 @@ function initIa() {
   }, 30000);
 }
 
-const TOUR = ["hola", "llave", "oido", "funciones", "listo"];
+const TOUR = ["hola", "funciones", "manejo", "llave", "oido", "listo"];
 let tourAt = 0;
 let tourHeard = false;
 let tourBusy = false;
@@ -1752,10 +1752,13 @@ function renderTour() {
   $("#tour-n").textContent = `Paso ${tourAt + 1} de ${TOUR.length}`;
   $("#tour").setAttribute("aria-labelledby", "tour-t" + tourAt);
   $("#tour-back").hidden = tourAt === 0;
+  $("#tour-skip").hidden = step === "listo";
   const next = $("#tour-next");
-  next.textContent = step === "hola" ? "Empezar" : step === "listo" ? "Terminar" : step === "oido" && tourWantsModels() ? "Descargar y continuar" : "Continuar";
+  const later = (step === "llave" && !tourKeyed()) || (step === "oido" && !tourHeard);
+  next.classList.toggle("primary", !later);
+  next.textContent = later ? "Ahora no" : step === "hola" ? "Empezar" : step === "listo" ? "Terminar" : step === "oido" && tourWantsModels() ? "Descargar y continuar" : "Continuar";
   $("#tour-voice").textContent = tourWantsModels() ? "Tu voz se convierte a texto en esta PC. Para eso se descargan 433 MB de modelos, una sola vez." : "";
-  next.disabled = tourBusy || (step === "llave" && !tourKeyed()) || (step === "oido" && !tourHeard);
+  next.disabled = tourBusy;
   $("#tour-key-go").disabled = tourBusy;
   $$("#tour-listen button").forEach(b => b.setAttribute("aria-pressed", tourHeard && b.dataset.v === S.config.voice.listen));
   $("#tour-auto").checked = S.startup.enabled;
@@ -1776,6 +1779,17 @@ function tourOpen() {
   $("main").inert = $(".side").inert = true;
   meterStop();
   tourGo(0);
+}
+
+async function tourEnd() {
+  if (!tourHeard && S.config.startup.tour !== "listo") {
+    const r = await pywebview.api.set_listen("apagado");
+    if (!r.ok) return toast("No se guardó: " + r.error);
+    S.config.voice.listen = r.value;
+    S.config.brain.ambient = r.ambient;
+  }
+  await put("startup.tour", "listo");
+  if (S.config.startup.tour === "listo") tourClose();
 }
 
 function tourClose() {
@@ -1843,9 +1857,9 @@ function bindTour() {
     if (TOUR[tourAt] === "hola" && S.config.startup.tour === "pendiente") await put("startup.tour", "empezado");
     if (TOUR[tourAt] === "oido" && tourWantsModels()) await modelsStart();
     if (TOUR[tourAt] !== "listo") return tourGo(tourAt + 1);
-    await put("startup.tour", "listo");
-    if (S.config.startup.tour === "listo") tourClose();
+    await tourEnd();
   };
+  $("#tour-skip").onclick = tourEnd;
   $("#tour-key-go").onclick = tourKey;
   $("#tour-key").onkeydown = e => { if (e.key === "Enter") tourKey(); };
   $$("#tour-listen button").forEach(b => (b.onclick = async () => {
@@ -1857,7 +1871,7 @@ function bindTour() {
     renderTour();
   }));
   $("#tour-auto").onchange = async () => { await applyStartup($("#tour-auto").checked); renderTour(); };
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tour").hidden && S.config.startup.tour === "listo") tourClose(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tour").hidden && !tourBusy) tourEnd(); });
 }
 
 async function start() {

@@ -152,6 +152,7 @@ public partial class Frog : Node2D
         R = _baseR * SizeScale;
         _jelly = new Jelly(R);
         _pos = new Vector2(area.Work.Position.X + area.Work.Size.X * 0.5f, area.Work.Position.Y + R * 2f);
+        if (at is { } spot) _pos.X = Mathf.Clamp(spot.X, area.Work.Position.X + R * 1.5f, area.Work.End.X - R * 1.5f);
         SetupWindow(WinRect());
         SetupBubble();
         SetupSound();
