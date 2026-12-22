@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -19,6 +20,8 @@ from ..config import LiveConfig, Settings
 from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
 from . import models
+from .gate import Gate
+from .ptt import Ptt
 from .engine import END_SILENCE, RATE, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
 from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels, reader
 
@@ -32,6 +35,24 @@ def unfinished(text: str) -> bool:
     words = normalize(text).split()
     return bool(words) and words[-1] in DANGLING
 REPLY_WINDOW = 60.0
+ENGLISH = {"the", "that", "that's", "it's", "is", "are", "was", "what", "what's", "you", "your", "i", "i'm", "and", "to", "of", "on", "in", "this", "it", "okay", "yeah", "yes", "oh", "my", "we", "they", "he", "she", "do", "don't", "can", "with", "for", "be", "have", "so", "just", "right", "now", "go", "get", "but", "all", "out", "up", "how", "why", "who", "where", "when", "please", "thanks", "thank", "hello", "hi", "hey"}
+SPANISH_END = set("aeiouáéíóúnslrdzyjx")
+
+
+def foreign_word(word: str) -> bool:
+    if word in ENGLISH or "'" in word:
+        return True
+    if re.search(r"th|sh|w|k|ee|oo|ph", word):
+        return True
+    return word[-1] not in SPANISH_END
+
+
+def foreign(text: str) -> bool:
+    words = re.findall(r"[a-záéíóúüñ']+", text.lower())
+    if not words or re.search(r"[áéíóúñ¿¡]", text.lower()):
+        return False
+    bad = sum(foreign_word(w) for w in words)
+    return bad * 2 > len(words)
 
 
 def chat(text: str) -> dict[str, Any]:
@@ -77,6 +98,8 @@ class Listener:
         self.last_stt = 0.0
         self.last_reused = False
         self.reused = 0
+        self.direct = False
+        self.report = True
         self.lock = threading.Lock()
         self.decoding = threading.Lock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stt-especulativo")
@@ -106,7 +129,7 @@ class Listener:
             log.warning("kws falló, lo desactivo: %r", e)
             self.kws = None
             return []
-        if not hit or self.armed or self.prefix:
+        if not hit or self.armed or self.prefix or self.direct:
             return []
         log.info("palabra clave oída por kws (%.2f)", getattr(self.kws, "score", 0.0))
         self.armed_until = self.clock() + self.timeout
@@ -179,7 +202,7 @@ class Listener:
             self.reused += 1
         self.last_stt = time.perf_counter() - start
         self.last_text = text
-        log.info("stt %.0f ms%s (%.1f s de audio): %r", self.last_stt * 1000, " especulativo" if self.last_reused else "", len(segment) / RATE, text)
+        log.info("stt %.0f ms%s (%.1f s de audio)", self.last_stt * 1000, " especulativo" if self.last_reused else "", len(segment) / RATE)
         return text
 
     def notify(self, msg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -189,7 +212,7 @@ class Listener:
         return []
 
     def peek(self) -> list[dict[str, Any]]:
-        if self.armed or self.prefix:
+        if self.armed or self.prefix or self.direct:
             return []
         part = getattr(self.vad, "partial", None)
         found = part() if part is not None else None
@@ -208,7 +231,7 @@ class Listener:
                 text = ""
             if key == start and self.wake.match(text).found:
                 self.woke = start
-                log.info("palabra clave oída a media frase: %r", text)
+                log.info("palabra clave oída a media frase")
                 return self.notify(listening(True))
         size = len(audio)
         if self.early is None and 0.5 * RATE <= size <= 4 * RATE:
@@ -240,7 +263,10 @@ class Listener:
             return quick
         if not text:
             return quick
-        log.info("stt preciso %.0f ms: %r", (time.perf_counter() - start) * 1000, text)
+        log.info("stt preciso %.0f ms", (time.perf_counter() - start) * 1000)
+        if foreign(text) and quick.strip():
+            log.info("stt preciso en otro idioma, uso el rápido")
+            return quick
         hit = self.wake.match(text)
         if hit.found:
             return hit.rest
@@ -249,10 +275,10 @@ class Listener:
     def finish(self, command: str, out: list[dict[str, Any]]) -> list[dict[str, Any]]:
         command = " ".join(f"{self.prefix} {command}".split())
         self.prefix = ""
-        if unfinished(command):
+        if unfinished(command) and not self.direct:
             self.prefix = command
             self.armed_until = self.clock() + 3.5
-            log.info("frase a medias, espero el resto: %r", command)
+            log.info("frase a medias, espero el resto")
             return out + [listening(True)]
         if len(command) >= MIN_COMMAND:
             self.heard_line(command)
@@ -261,7 +287,6 @@ class Listener:
 
     def heard_line(self, command: str) -> None:
         self.heard = command
-        print(f"oí: {command}", flush=True)
 
     def segment(self, segment: np.ndarray) -> list[dict[str, Any]]:
         self.refresh()
@@ -275,13 +300,18 @@ class Listener:
         return result
 
     def handle(self, segment: np.ndarray) -> list[dict[str, Any]]:
+        if self.direct:
+            text = self.transcribe(segment)
+            hit = self.wake.match(text)
+            command = self.better(segment, hit.rest if hit.found else text, True)
+            return self.finish(command, [])
         if self.armed:
             text = self.transcribe(segment)
             hit = self.wake.match(text)
             rest = hit.rest if hit.found else " ".join(text.split())
             if not self.prefix and len(rest) < MIN_COMMAND:
                 self.armed_until = self.clock() + self.timeout
-                log.info("solo oí la palabra clave o ruido, sigo escuchando: %r", text)
+                log.info("solo oí la palabra clave o ruido, sigo escuchando")
                 return []
             self.armed_until = None
             out = self.notify(listening(False))
@@ -291,7 +321,7 @@ class Listener:
         hit = self.wake.match(text)
         if not hit.found:
             clean = " ".join(text.split())
-            return [heard(clean)] if len(clean) >= 3 else []
+            return [heard(clean)] if self.report and len(clean) >= 3 else []
         if len(hit.rest) >= MIN_COMMAND:
             out = self.notify(listening(True))
             command = self.better(segment, hit.rest, False)
@@ -332,7 +362,7 @@ class Barge:
         text = self.transcribe(self.buf)
         if not text or not wake.match(text).found:
             return False
-        log.info("me interrumpieron: %r", text)
+        log.info("me interrumpieron")
         self.reset()
         return True
 
@@ -483,7 +513,7 @@ class Speaker:
             log.info("no hablo esta vez: %s", e)
             return
         self.last_first_audio = time.perf_counter() - start
-        log.info("tts %s %s %.0f ms: %r", getattr(self.voice, "last_engine", "local"), getattr(getattr(self.voice, "gemini", None), "used", ""), self.last_first_audio * 1000, text)
+        log.info("tts %s %s %.0f ms", getattr(self.voice, "last_engine", "local"), getattr(getattr(self.voice, "gemini", None), "used", ""), self.last_first_audio * 1000)
         self.on_mouth(speaking(True))
         try:
             self.play(samples, rate)
@@ -622,7 +652,7 @@ class Speaker:
                         if self.gen != gen:
                             return
                         if not got:
-                            log.info("live primer audio %.0f ms: %r", (time.perf_counter() - start) * 1000, text)
+                            log.info("live primer audio %.0f ms", (time.perf_counter() - start) * 1000)
                         got.append(block)
                         blocks.put(block)
                 finally:
@@ -642,7 +672,7 @@ class Speaker:
         human = getattr(self.voice, "human", None)
         if human is None or not human():
             self.last_engine = "silencio"
-            log.info("sin voz humana, me callo: %r", text)
+            log.info("sin voz humana, me callo")
             return
         try:
             samples, rate = self.voice.synth(text)
@@ -669,6 +699,8 @@ def build_voice(args: argparse.Namespace, conf: LiveConfig) -> Voice:
     v = conf.voice
     local_voice = v.voice if v.voice[:3] in ("ef_", "em_") else args.voz
     local = Tts(voice=local_voice, pitch=v.pitch, speed=v.speed)
+    if v.engine == "local":
+        local.load()
     gemini = GeminiTts(KeyStore().get, conf.voice.tts_model, conf.voice.gemini_voice)
     live = LiveTts(KeyStore().get, conf.voice.live_model, conf.voice.gemini_voice)
     def engine() -> str:
@@ -738,20 +770,22 @@ async def run(args: argparse.Namespace) -> None:
     speaker = Speaker(build_voice(args, conf), args.salida, live=live)
     print(f"Modelos listos en {time.perf_counter() - start:.1f} s. Di '{phrase()}'.", flush=True)
     mic_choice = args.mic if args.mic is not None else pick_mic(conf.voice.mic)
+    ptt = Ptt(lambda: conf.voice.ptt_key)
+    ptt.start()
     with Mic(mic_choice) as mic:
         while True:
             try:
                 async with connect(args.url) as ws:
                     await ws.send(encode({"type": "hello", "version": VERSION}))
                     print(f"Conectado a {args.url}", flush=True)
-                    await session(ws, loop, mic, listener, speaker, conf, barge)
+                    await session(ws, loop, mic, listener, speaker, conf, ptt, barge)
             except (OSError, ConnectionClosed) as e:
                 log.info("sin conexión (%r)", e)
                 print(f"Esperando al cerebro en {args.url}...", flush=True)
                 await asyncio.sleep(3)
 
 
-async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, barge: Barge | None = None) -> None:
+async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, ptt: Ptt | None = None, barge: Barge | None = None) -> None:
     sayings: asyncio.Queue[tuple[int, str | Utterance]] = asyncio.Queue()
     talks: dict[str, Utterance] = {}
     state = {"quiet": False, "asked": 0.0, "barged": False}
@@ -762,6 +796,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
 
     speaker.on_mouth = emit
     listener.on_event = emit
+    gate = Gate(conf, listener, ptt.pressed if ptt is not None else lambda: False) if conf is not None else None
+
     def next_chunk() -> tuple[bool, np.ndarray | None]:
         talking = spoken is not None and mic.muted.is_set()
         try:
@@ -784,13 +820,15 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 continue
             if mic.muted.is_set():
                 continue
-            msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
+            if gate is not None:
+                msgs = await loop.run_in_executor(None, gate.step, chunk)
+            else:
+                msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
             for msg in msgs:
                 if msg["type"] == "listening" and msg["on"]:
                     await ws.send(encode({"type": "hush"}))
                 if msg["type"] == "chat":
                     state["asked"] = time.monotonic()
-                    print(f"tú (voz)> {msg['text']}", flush=True)
                 await ws.send(encode(msg))
 
     def hush() -> None:
@@ -823,7 +861,6 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     talks[talk.id] = talk
                     await sayings.put((speaker.gen, talk))
             elif kind == "say_part" and isinstance(msg.get("text"), str) and msg["text"].strip():
-                print(f"sapo> {msg['text']}", flush=True)
                 if barge is not None:
                     barge.said.append(msg["text"])
                 talk = talks.get(str(msg.get("id")))
@@ -834,9 +871,10 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 if talk is not None:
                     talk.end()
             elif kind == "say" and msg.get("text"):
-                print(f"sapo> {msg['text']}", flush=True)
                 if barge is not None:
                     barge.said.append(msg["text"])
+                if msg.get("private") and speaker_in_cloud(conf):
+                    continue
                 if should_speak(state, conf, urgent=bool(msg.get("urgent"))):
                     await sayings.put((speaker.gen, msg["text"]))
 
@@ -873,6 +911,13 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
     finally:
         for task in tasks:
             task.cancel()
+
+
+def speaker_in_cloud(conf: LiveConfig | None) -> bool:
+    if conf is None:
+        return True
+    conf.poll()
+    return conf.voice.engine != "local"
 
 
 def should_speak(state: dict[str, Any], conf: LiveConfig | None, now: float | None = None, urgent: bool = False) -> bool:
@@ -956,8 +1001,7 @@ def main() -> None:
         print(sd.query_devices())
         return
     if args.descargar:
-        models.main()
-        return
+        raise SystemExit(models.main())
     if args.decir:
         conf = LiveConfig()
         Speaker(build_voice(args, conf), args.salida, live=build_live(conf)).say(args.decir)

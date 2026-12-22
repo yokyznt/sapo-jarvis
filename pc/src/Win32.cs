@@ -37,8 +37,29 @@ public static class Win32
     public const int SW_HIDE = 0;
     public const int SW_SHOWNOACTIVATE = 4;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public const uint SWP_NOOWNERZORDER = 0x200;
+
+    public static bool OnTop(IntPtr h) => ((long)GetWindowLongPtr(h, GWL_EXSTYLE) & 0x8) != 0;
+    public static void Raise(IntPtr h, uint extra = 0) => SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | extra);
+    public static void Lower(IntPtr h) => SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
     [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GUITHREADINFO
+    {
+        public int Size, Flags;
+        public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public RECT CaretRect;
+    }
+
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+
+    public static bool FileDrag()
+    {
+        var info = new GUITHREADINFO { Size = Marshal.SizeOf<GUITHREADINFO>() };
+        return GetGUIThreadInfo(0, ref info) && info.Capture != IntPtr.Zero && Desktop.ClassOf(info.Capture) == "CLIPBRDWNDCLASS";
+    }
 
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc cb, IntPtr data);

@@ -73,8 +73,7 @@ def gist(text: str, limit: int = 220) -> str:
 
 
 class Ambient:
-    def __init__(self, folder: Path | None, clock=time.monotonic, roast_gap: float = 240.0, laugh_gap: float = 45.0):
-        self.folder = folder
+    def __init__(self, clock=time.monotonic, roast_gap: float = 240.0, laugh_gap: float = 45.0):
         self.clock = clock
         self.roast_gap = roast_gap
         self.laugh_gap = laugh_gap
@@ -82,21 +81,8 @@ class Ambient:
         self.last_roast = float("-inf")
         self.last_laugh = float("-inf")
 
-    def note(self, text: str, now: datetime | None = None) -> None:
-        now = now or datetime.now()
+    def note(self, text: str) -> None:
         self.lines.append((self.clock(), text))
-        if self.folder is None:
-            return
-        try:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            day = self.folder / f"{now:%Y-%m-%d}.md"
-            new = not day.exists()
-            with day.open("a", encoding="utf-8") as f:
-                if new:
-                    f.write(f"# Lo que te oí el {now:%d/%m/%Y}\n\n")
-                f.write(f"- {now:%H:%M} {text}\n")
-        except OSError:
-            pass
 
     def recent(self, seconds: float = 900.0, n: int = 8) -> list[str]:
         now = self.clock()

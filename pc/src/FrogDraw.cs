@@ -94,7 +94,6 @@ public partial class Frog
         _mouthOpen.To(mo, 320f, 24f, dt);
         _mouthRound.To(mr, 320f, 24f, dt);
 
-        StepParticles(_puffs, dt, 0.88f);
         StepParticles(_notes, dt, 1f);
     }
 
@@ -148,7 +147,7 @@ public partial class Frog
         var (l, r, er) = Eyes();
         AddCircle(pts, xf * l, er + 7f);
         AddCircle(pts, xf * r, er + 7f);
-        if (_tonguePhase >= 0) AddCircle(pts, _tip - Origin, R * 0.25f);
+        if (_tonguePhase >= 0) AddCircle(pts, _tip - Origin, _grab == Grab.Food ? Mathf.Max(20f, R * 0.64f) : R * 0.25f);
         var o = _pos - Origin;
         if (ShowListen) { AddCircle(pts, o + new Vector2(R * 1.25f, -R * 0.2f), R * 0.8f); AddCircle(pts, o + new Vector2(-R * 1.25f, -R * 0.2f), R * 0.8f); }
         if (_state is State.Sleep or State.Dance || _happy > 0f)
@@ -156,7 +155,6 @@ public partial class Frog
             pts.Add(o + new Vector2(R * 2f, -R * 3.4f));
             pts.Add(o + new Vector2(-R * 1.4f, -R * 3.4f));
         }
-        foreach (var p in _puffs) AddCircle(pts, p.P - Origin, p.Size * 2f);
         foreach (var p in _notes) AddCircle(pts, p.P - Origin + new Vector2(0, -p.Size * 2f), p.Size * 2.5f);
         if (BubbleRect(out var rect, out _, out _))
         {
@@ -166,7 +164,6 @@ public partial class Frog
             pts.Add(new Vector2(rect.Position.X - 4f, rect.Position.Y - 4f));
             pts.Add(rect.End + new Vector2(4f, 16f));
         }
-        AddPadRegion(pts);
         AddMenuRegion(pts);
         AddReactionRegion(pts);
         AddAnimRegion(pts);
@@ -208,14 +205,6 @@ public partial class Frog
     public override void _Draw()
     {
         if (_hidden) return;
-        foreach (var p in _puffs)
-        {
-            float k = p.T / p.Life;
-            var dust = Color.FromHsv(Skin.H, Skin.S * 0.35f, Mathf.Min(1f, Skin.V * 1.05f));
-            DrawCircle(p.P - Origin, p.Size * (1f + k * 0.8f), new Color(dust, 0.35f * (1f - k) * (1f - k)), true, -1f, true);
-        }
-
-        DrawPad();
         var xf = BaseXf();
         DrawSetTransformMatrix(xf);
         DrawSetTransformMatrix(Transform2D.Identity);
@@ -235,6 +224,8 @@ public partial class Frog
             DrawLine(m, tip, TongueColor, R * 0.16f, true);
             DrawCircle(tip, R * 0.14f, TongueColor, true, -1f, true);
         }
+        DrawSetTransformMatrix(Transform2D.Identity);
+        DrawCarry();
 
         DrawSetTransformMatrix(Transform2D.Identity);
         var o = _pos - Origin;

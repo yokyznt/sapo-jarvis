@@ -11,6 +11,7 @@ EVENTS = frozenset(
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
+NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "output")
 CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024
 MAX_SAY = 280
@@ -64,6 +65,14 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         if not isinstance(cid, str) or not cid or not isinstance(ok, bool):
             raise ProtocolError("confirm_reply necesita id y ok")
         return {"type": "confirm_reply", "id": cid[:64], "ok": ok}
+    if kind == "notch":
+        do = data.get("do")
+        if not isinstance(do, str) or do not in NOTCH_ACTIONS:
+            raise ProtocolError(f"acción de notch desconocida: {do!r}")
+        value = data.get("value", 0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+            value = 0
+        return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:32], "value": float(value), "text": str(data.get("text") or "")[:120]}
     if kind == "hush":
         return hush()
     if kind == "heard":
@@ -80,7 +89,10 @@ def decode(raw: str | bytes) -> dict[str, Any]:
             seconds = 0
         return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False)), "title": str(data.get("title") or "")[:120]}
     if kind == "hermes_status":
-        return {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
+        status = {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
+        if isinstance(data.get("rid"), str) and data["rid"]:
+            status["rid"] = data["rid"][:32]
+        return status
     raise ProtocolError(f"tipo desconocido: {kind!r}")
 
 
@@ -88,15 +100,21 @@ def confirm(cid: str, text: str) -> dict[str, Any]:
     return {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
 
 
-def say(text: str, mood: str = "sarcastic", urgent: bool = False) -> dict[str, Any]:
+def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False) -> dict[str, Any]:
     msg = {"type": "say", "text": text[:MAX_SAY], "mood": mood if mood in MOODS else "sarcastic"}
     if urgent:
         msg["urgent"] = True
+    if private:
+        msg["private"] = True
     return msg
 
 
 def hermes_write(text: str) -> dict[str, Any]:
     return {"type": "hermes_write", "text": text[:MAX_CHAT]}
+
+
+def hermes_order(op: str, rid: str, session: str = "", text: str = "") -> dict[str, Any]:
+    return {"type": "hermes_order", "op": op, "rid": rid, "session": session, "text": text}
 
 
 SAY_IDS = itertools.count(1)

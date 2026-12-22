@@ -46,9 +46,9 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 2. Si sale *"Windows protegió tu PC"* (el instalador no está firmado): **Más información → Ejecutar de todas formas**.
 3. Listo: el sapo aparece en tu escritorio. Para configurarlo, clic derecho → **Configuración**, o abre **Sapo Preferencias** desde el menú Inicio.
 
-Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → Inicio → *Actualizarse solo*.
+Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → General → *Actualizarse solo*.
 
-La voz local necesita unos 510 MB de modelos que se bajan aparte la primera vez.
+Al abrirlo por primera vez, un recorrido te guía para conectar tu llave de Gemini, elegir cuándo te escucha y descargar los modelos de voz (433 MB).
 
 ## Cerebro: Gemini o local
 
@@ -67,17 +67,21 @@ Actívalos en Preferencias → Clips.
 
 ## Privacidad
 
-- Todo corre en tu PC salvo lo que mandes a Gemini si lo activas.
+- Sin cuenta, servidor propio ni telemetría. Con Ollama y la voz local, las respuestas y la voz se hacen en tu PC; con Gemini, lo que le pides se procesa en Google.
+- Tus pláticas, lo que se oye y tus chats de WhatsApp viven en memoria y se pierden al cerrar.
+- Llaves, recuerdos, recordatorios y sesiones se cifran con DPAPI de Windows.
 - Lista negra editable: nunca comenta ni captura bancos, gestores de contraseñas, WhatsApp, correo ni ventanas de incógnito.
 - No lee archivos `.env`, llaves ni carpetas `.ssh`.
 - El cerebro solo escucha en `127.0.0.1` y rechaza conexiones desde páginas web.
+
+[SECURITY.md](SECURITY.md) detalla cada archivo que guarda y cada servidor con el que se conecta, con pruebas que lo comparan con el código.
 
 ## Controles
 
 | Acción | Qué hace |
 |---|---|
 | Arrastrar / aventar | Lo mueves; rebota en las orillas |
-| Clic derecho en el sapo | Hablarle, fijar, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
+| Clic derecho en el sapo | Hablarle, darle de comer, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
 
@@ -87,7 +91,7 @@ Actívalos en Preferencias → Clips.
 
 **¿Consume mucho?** En reposo usa poca CPU; el cerebro local (Ollama) es lo más pesado. Con Gemini casi todo corre en la nube.
 
-**¿Cómo lo desinstalo?** Configuración de Windows → Aplicaciones → Sapo → Desinstalar. Tus ajustes quedan en `%APPDATA%\Sapo` por si lo vuelves a instalar.
+**¿Cómo lo desinstalo?** Configuración de Windows → Aplicaciones → Sapo → Desinstalar. También se borran tus ajustes, recuerdos, modelos y sesiones. Tus clips y notas se quedan.
 
 ## Desarrollo
 

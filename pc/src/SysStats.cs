@@ -1,4 +1,5 @@
 using System;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -8,6 +9,56 @@ public static class SysStats
 {
     public static volatile int Cpu = -1, Gpu = -1, Ram = -1, Battery = -1;
     public static volatile bool Charging;
+    public static long Down = -1, Up = -1;
+    public static float RamUsed, RamTotal;
+    const int Points = 60;
+    static readonly int[][] _hist = { Blank(), Blank(), Blank(), Blank() };
+    static long _rx = -1, _tx, _netAt;
+
+    static int[] Blank()
+    {
+        var a = new int[Points];
+        Array.Fill(a, -1);
+        return a;
+    }
+
+    public static (int[] Cpu, int[] Gpu, int[] Ram, int[] Net) History()
+    {
+        lock (_hist) return ((int[])_hist[0].Clone(), (int[])_hist[1].Clone(), (int[])_hist[2].Clone(), (int[])_hist[3].Clone());
+    }
+
+    static void Record(params int[] v)
+    {
+        lock (_hist)
+            for (int i = 0; i < _hist.Length; i++)
+            {
+                Array.Copy(_hist[i], 1, _hist[i], 0, Points - 1);
+                _hist[i][Points - 1] = v[i];
+            }
+    }
+
+    static void ReadNet()
+    {
+        long rx = 0, tx = 0;
+        try
+        {
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.GetIPProperties().GatewayAddresses.Count == 0) continue;
+                var s = n.GetIPStatistics();
+                rx += s.BytesReceived;
+                tx += s.BytesSent;
+            }
+        }
+        catch (Exception) { return; }
+        long now = Environment.TickCount64;
+        if (_rx >= 0 && now > _netAt && now - _netAt < 5000 && rx >= _rx && tx >= _tx)
+        {
+            Down = (rx - _rx) * 1000 / (now - _netAt);
+            Up = (tx - _tx) * 1000 / (now - _netAt);
+        }
+        (_rx, _tx, _netAt) = (rx, tx, now);
+    }
     static long _wanted;
     static Thread _thread;
     static readonly AutoResetEvent _wake = new(false);
@@ -61,7 +112,12 @@ public static class SysStats
                 i0 = i1; k0 = k1; u0 = u1;
             }
             var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
-            if (GlobalMemoryStatusEx(ref m)) Ram = (int)m.dwMemoryLoad;
+            if (GlobalMemoryStatusEx(ref m))
+            {
+                Ram = (int)m.dwMemoryLoad;
+                RamTotal = m.a / 1073741824f;
+                RamUsed = (m.a - m.b) / 1073741824f;
+            }
             if (GetSystemPowerStatus(out var p))
             {
                 bool has = p.Flag != 128 && p.Flag != 255 && p.Percent <= 100;
@@ -69,6 +125,8 @@ public static class SysStats
                 Charging = p.AC == 1;
             }
             if (gpu != IntPtr.Zero) Gpu = ReadGpu(q, gpu);
+            ReadNet();
+            Record(Cpu, Gpu, Ram, Down < 0 ? -1 : (int)Math.Min(int.MaxValue, Down / 1024));
         }
     }
 

@@ -12,8 +12,16 @@ from urllib.parse import quote, quote_plus
 import httpx
 
 from .clips import ClipResult, Clipper
+from .deshacer import Pila
 from .facts import calculate
+from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
+from .archivos import ArchivoError, Archivos
+from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
+from .agentes import AgentError
+from .mezclador import MixerError, pick
+from .portapapeles import ClipError
+from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
 
@@ -135,8 +143,16 @@ def clip_seconds(text: str) -> float | None:
     return value if value > 0 else None
 
 
+MAX_WHATSAPP = 2000
+
+
 class ToolError(Exception):
     pass
+
+
+def connect_obs() -> Any:
+    _, port, password = ws_settings(read_ws_config(ws_config_path()))
+    return ObsClient(port=port, password=password).connect()
 
 
 @dataclass
@@ -155,6 +171,7 @@ class Tool:
     handler: Handler
     desktop: bool = False
     confirms: bool = False
+    private: bool = False
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -233,11 +250,18 @@ class Toolbox:
         agent: Callable[..., Any] | None = None,
         look: See | None = None,
         spotify: Any = None,
+        brightness: Any = None,
+        obs: Callable[[], Any] | None = None,
+        extra_roots: list[Path] | None = None,
     ):
+        self.archivos = Archivos(pc.folder, FOLDERS, extra_roots)
+        self.obs = obs or connect_obs
+        self.brightness = brightness if brightness is not None else Brillo()
         self.look = look
         self.spotify = spotify
         self.in_game = False
         self.pc = pc
+        self.clips: Any = None
         self.fetch = fetch
         self.agent = agent
         self.clipper = clipper
@@ -248,8 +272,161 @@ class Toolbox:
         self.now = now
         self.sleep = sleep
         self.notify: Notify | None = None
+        self.reminders: Any = None
         self.timers: set[asyncio.Task] = set()
+        self.pila = Pila()
+        self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
+        self.whatsapp: Any = None
         self.tools = {t.name: t for t in self.build()}
+
+    def attach_clips(self, clips: Any) -> None:
+        self.clips = clips
+        for tool in (
+            Tool("copy_selection", "Copia lo que el usuario tiene seleccionado en su ventana actual.", {}, (), self.copy_selection, desktop=True),
+            Tool("paste", "Pega en la ventana actual. text: texto a pegar; vacío pega lo que ya está copiado.", {"text": text("texto a pegar")}, (), self.paste, desktop=True),
+        ):
+            self.tools[tool.name] = tool
+
+    def attach_mixer(self, mixer: Any) -> None:
+        self.mixer = mixer
+        for tool in (
+            Tool(
+                "app_volume",
+                "Volumen de una sola app que esté sonando (Spotify, Discord, un juego): subir, bajar, fijar %, silenciar.",
+                {"app": text("nombre de la app"), "action": {"type": "string", "enum": ["up", "down", "set", "mute", "unmute"]}, "percent": {"type": "integer", "description": "0-100; para set o cuánto subir/bajar"}},
+                ("app", "action"),
+                self.app_volume,
+            ),
+            Tool(
+                "audio_output",
+                "Cambia por dónde sale el audio (audífonos, bocinas, tele). Con app, solo esa app.",
+                {"output": text("nombre de la salida"), "app": text("app; vacío para toda la PC")},
+                ("output",),
+                self.audio_output,
+            ),
+        ):
+            self.tools[tool.name] = tool
+
+    async def app_volume(self, a, ask) -> str:
+        try:
+            app = pick(str(a.get("app") or ""), (await self.call(self.mixer.read))["apps"])
+            action, pct = a.get("action"), a.get("percent")
+            has = isinstance(pct, (int, float)) and not isinstance(pct, bool)
+            if action in ("mute", "unmute"):
+                await self.call(self.mixer.set_mute, app["id"], action == "mute")
+                return f"{app['name']}: " + ("silenciado" if action == "mute" else "con sonido")
+            if action == "set" and not has:
+                raise ToolError("falta percent")
+            if action not in ("up", "down", "set"):
+                raise ToolError("acción inválida")
+            step = int(pct) if has and pct else 10
+            level = int(pct) if action == "set" else app["volume"] + (step if action == "up" else -step)
+            level = max(0, min(100, level))
+            await self.call(self.mixer.set_volume, app["id"], level)
+            return f"volumen de {app['name']}: {level}%"
+        except MixerError as e:
+            raise ToolError(str(e)) from e
+
+    async def audio_output(self, a, ask) -> str:
+        try:
+            now = await self.call(self.mixer.read)
+            out = pick(str(a.get("output") or ""), now["outputs"])
+            if str(a.get("app") or "").strip():
+                app = pick(str(a["app"]), now["apps"])
+                await self.call(self.mixer.route, app["id"], out["id"])
+                return f"{app['name']} sale por {out['name']}"
+            await self.call(self.mixer.use, out["id"])
+            return f"el audio sale por {out['name']}"
+        except MixerError as e:
+            raise ToolError(str(e)) from e
+
+    async def copy_selection(self, a, ask) -> str:
+        return await self.call(self.clips.copy)
+
+    async def paste(self, a, ask) -> str:
+        return await self.call(self.clips.paste, str(a.get("text") or "") or None)
+
+    def attach_agents(self, agents: Any) -> None:
+        self.agents = agents
+        app = {"type": "string", "enum": ["hermes", "claude"]}
+        for tool in (
+            Tool("agent_chats", "Muestra los chats recientes de Hermes o Claude Code.", {"app": app}, ("app",), self.agent_chats, private=True),
+            Tool("agent_read", "Muestra lo último de un chat de Hermes o Claude Code.", {"app": app, "chat": text("nombre del chat")}, ("app", "chat"), self.agent_read, private=True),
+            Tool(
+                "agent_write",
+                "Escribe un mensaje en un chat de Hermes o Claude Code (pide confirmación). text: solo el mensaje, tal cual.",
+                {"app": app, "chat": text("nombre del chat"), "text": text("mensaje")},
+                ("app", "chat", "text"),
+                self.agent_write,
+                confirms=True,
+                private=True,
+            ),
+        ):
+            self.tools[tool.name] = tool
+
+    async def agent_chats(self, a, ask) -> str:
+        return await self.agents.overview(str(a.get("app") or ""))
+
+    async def agent_read(self, a, ask) -> str:
+        return await self.agents.read(str(a.get("app") or ""), str(a.get("chat") or ""))
+
+    async def agent_write(self, a, ask) -> str:
+        body = str(a.get("text") or "").strip()
+        if not body:
+            raise ToolError("falta el mensaje")
+        app = str(a.get("app") or "")
+        chat = await self.agents.find(app, str(a.get("chat") or ""))
+        if not await self.confirmed(ask, f"¿Escribo en «{chat.title}» de {app.capitalize()}: «{body}»?"):
+            return "ok: no escribí nada"
+        return await self.agents.write(app, chat, body)
+
+    def attach_whatsapp(self, wa: Any) -> None:
+        self.whatsapp = wa
+        wa.on_change = self.sync_whatsapp
+        self.sync_whatsapp()
+
+    def sync_whatsapp(self) -> None:
+        for tool in self.whatsapp_tools():
+            if tool.name != "whatsapp_send" or self.whatsapp.linked:
+                self.tools[tool.name] = tool
+            else:
+                self.tools.pop(tool.name, None)
+
+    def whatsapp_tools(self) -> list[Tool]:
+        return [
+            Tool("whatsapp_chats", "Muestra los chats recientes de WhatsApp. unread: solo los que tienen mensajes sin leer.", {"unread": {"type": "boolean"}}, (), self.whatsapp_chats, private=True),
+            Tool("whatsapp_read", "Muestra los últimos mensajes del chat de WhatsApp con una persona o grupo.", {"who": text("persona o grupo")}, ("who",), self.whatsapp_read, private=True),
+            Tool("whatsapp_search", "Busca un texto en los chats de WhatsApp.", {"query": text("qué buscar")}, ("query",), self.whatsapp_search, private=True),
+            Tool(
+                "whatsapp_send",
+                "Manda un mensaje de WhatsApp a una persona o grupo (pide confirmación). text: solo lo que hay que decir, tal cual.",
+                {"to": text("persona o grupo"), "text": text("mensaje")},
+                ("to", "text"),
+                self.whatsapp_send,
+                confirms=True,
+                private=True,
+            ),
+        ]
+
+    async def whatsapp_chats(self, a, ask) -> str:
+        return self.whatsapp.overview(bool(a.get("unread")))
+
+    async def whatsapp_read(self, a, ask) -> str:
+        return self.whatsapp.conversation(str(a.get("who") or "").strip())
+
+    async def whatsapp_search(self, a, ask) -> str:
+        return self.whatsapp.lookup(str(a.get("query") or "").strip())
+
+    async def whatsapp_send(self, a, ask) -> str:
+        body = str(a.get("text") or "").strip()[:MAX_WHATSAPP]
+        if not body:
+            raise ToolError("falta el mensaje")
+        jid, name = self.whatsapp.pick(str(a.get("to") or "").strip())
+        body = body[0].upper() + body[1:]
+        if not await self.confirmed(ask, f"¿Le mando a {name}: «{body}»?"):
+            return "ok: no mandé nada"
+        await self.whatsapp.send(jid, body)
+        return f"ok: mandado a {name}"
 
     def build(self) -> list[Tool]:
         return [
@@ -261,6 +438,7 @@ class Toolbox:
                 ("text",),
                 self.set_timer,
             ),
+            Tool("list_timers", "Lista los recordatorios y temporizadores pendientes.", {}, (), self.list_timers),
             Tool(
                 "volume",
                 "Volumen de la PC: subir, bajar, fijar %, silenciar o consultar.",
@@ -268,6 +446,21 @@ class Toolbox:
                 ("action",),
                 self.volume,
             ),
+            Tool(
+                "brightness",
+                "Brillo de la pantalla: subir, bajar, fijar % o consultar.",
+                {"action": enum("up", "down", "set", "get"), "percent": {"type": "integer", "description": "0-100; para set o cuánto subir/bajar"}},
+                ("action",),
+                self.set_brightness,
+            ),
+            Tool(
+                "obs_record",
+                "Empieza o detiene la grabación de OBS (graba, deja de grabar).",
+                {"action": enum("start", "stop")},
+                ("action",),
+                self.obs_record,
+            ),
+            Tool("obs_scene", "Cambia la escena activa de OBS por nombre.", {"name": text("nombre de la escena")}, ("name",), self.obs_scene),
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
             Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web")}, ("url",), self.open_url, desktop=True),
@@ -285,6 +478,15 @@ class Toolbox:
                 self.window,
                 desktop=True,
             ),
+            Tool(
+                "move_window",
+                "Mueve una ventana a la posición x, y de la pantalla (en píxeles, esquina superior izquierda).",
+                {"title": text("título o app de la ventana"), "x": {"type": "integer", "description": "posición horizontal"}, "y": {"type": "integer", "description": "posición vertical"}},
+                ("title", "x", "y"),
+                self.move_window,
+                desktop=True,
+            ),
+            Tool("undo", "Deshace la última acción reversible (volumen, mover ventana). Minimizar, maximizar y cerrar no se deshacen.", {}, (), self.undo),
             Tool("minimize_all", "Minimiza todas las ventanas (minimiza todo, muestra el escritorio).", {}, (), self.minimize_all, desktop=True),
             Tool("calcular", "Hace cuentas exactas (+ - * / ^ y paréntesis).", {"expresion": text("la cuenta, por ejemplo 144/12+7*3")}, ("expresion",), self.calcular),
             Tool("close_window", "Cierra una ventana o app (pide confirmación).", {"title": text("título o app de la ventana")}, ("title",), self.close_window, desktop=True, confirms=True),
@@ -321,11 +523,43 @@ class Toolbox:
                 (),
                 self.clip,
             ),
+            Tool(
+                "file_search",
+                "Busca archivos o carpetas por nombre en Escritorio, Documentos, Descargas, Imágenes, Videos y D:.",
+                {"query": text("qué buscar"), "folder": text("carpeta donde buscar, si la dijo (descargas, documentos...)")},
+                ("query",),
+                self.file_search,
+            ),
+            Tool(
+                "file_copy",
+                "Copia un archivo o carpeta a otra carpeta. source: nombre o ruta; dest: carpeta.",
+                {"source": text("archivo o carpeta a copiar"), "dest": text("carpeta destino")},
+                ("source", "dest"),
+                self.file_copy,
+            ),
+            Tool(
+                "file_move",
+                "Mueve un archivo o carpeta a otra carpeta (pide confirmación).",
+                {"source": text("archivo o carpeta a mover"), "dest": text("carpeta destino")},
+                ("source", "dest"),
+                self.file_move,
+                confirms=True,
+            ),
+            Tool(
+                "file_rename",
+                "Cambia el nombre de un archivo o carpeta (pide confirmación).",
+                {"path": text("archivo o carpeta"), "new_name": text("nombre nuevo")},
+                ("path", "new_name"),
+                self.file_rename,
+                confirms=True,
+            ),
+            Tool("file_undo", "Deshace lo último que se movió o renombró.", {}, (), self.file_undo),
             Tool("delete_file", "Manda un archivo o carpeta a la papelera (pide confirmación).", {"path": text("ruta o nombre del archivo")}, ("path",), self.delete_file, confirms=True),
         ]
 
     def specs(self) -> list[dict[str, Any]]:
-        return [t.spec() for t in self.tools.values()]
+        hide = self.whatsapp is not None and not self.whatsapp.linked
+        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_"))]
 
     async def run(self, name: str, args: Any, game: bool = False, ask: Ask | None = None) -> Result:
         tool = self.tools.get(name)
@@ -343,7 +577,7 @@ class Toolbox:
         self.in_game = game
         try:
             return Result(await tool.handler(args, ask))
-        except ToolError as e:
+        except (ToolError, WhatsAppError, AgentError, ClipError) as e:
             return Result(f"error: {e}", ok=False)
         except Exception as e:
             log.warning("la herramienta %s falló: %r", name, e)
@@ -378,10 +612,27 @@ class Toolbox:
             due = now + timedelta(seconds=seconds)
         if not 0 < seconds <= MAX_TIMER:
             raise ToolError("el tiempo debe ser entre 1 segundo y 7 días")
-        task = asyncio.create_task(self.fire(seconds, what))
-        self.timers.add(task)
-        task.add_done_callback(self.timers.discard)
+        if self.reminders is not None:
+            self.reminders.add(what, due)
+        else:
+            task = asyncio.create_task(self.fire(seconds, what))
+            self.timers.add(task)
+            self.pending[task] = (due, what)
+            task.add_done_callback(self.timers.discard)
+            task.add_done_callback(lambda t: self.pending.pop(t, None))
         return f"listo: aviso a las {due:%H:%M} ({round(seconds / 60, 1)} min): {what}"
+
+    async def list_timers(self, a, ask) -> str:
+        now = self.now()
+        if self.reminders is not None:
+            items = [(datetime.fromisoformat(i["due"]), i["text"]) for i in self.reminders.items()]
+        else:
+            items = sorted((d, w) for t, (d, w) in self.pending.items() if not t.done())
+        if not items:
+            return "no tienes recordatorios pendientes"
+        def when(d: datetime) -> str:
+            return f"{d:%H:%M}" + ("" if d.date() == now.date() else " de mañana" if (d.date() - now.date()).days == 1 else f" del {d:%d/%m}")
+        return f"tienes {len(items)}: " + "; ".join(f"{when(d)}: {w}" for d, w in items)
 
     async def fire(self, seconds: float, what: str) -> None:
         await self.sleep(seconds)
@@ -391,6 +642,7 @@ class Toolbox:
     async def volume(self, a, ask) -> str:
         action = a.get("action")
         pct = a.get("percent")
+        before = await self.call(self.pc.volume) if action != "get" else None
         if action in ("up", "down"):
             current, _ = await self.call(self.pc.volume)
             step = int(pct) if isinstance(pct, (int, float)) and pct else 10
@@ -404,7 +656,83 @@ class Toolbox:
         elif action != "get":
             raise ToolError("acción inválida")
         level, muted = await self.call(self.pc.volume)
+        if before is not None and before != (level, muted):
+            self.pila.meter(f"volumen de {before[0]}%" + (" (silenciado)" if before[1] else ""), self.restore_volume(*before))
         return f"volumen: {level}%" + (" (silenciado)" if muted else "")
+
+    def restore_volume(self, level: int, muted: bool):
+        async def back() -> None:
+            await self.call(self.pc.set_volume, level)
+            await self.call(self.pc.set_mute, muted)
+
+        return back
+
+    async def set_brightness(self, a, ask) -> str:
+        action = a.get("action")
+        pct = a.get("percent")
+        if action not in ("up", "down", "set", "get"):
+            raise ToolError("acción inválida")
+        try:
+            if action in ("up", "down"):
+                current = await self.call(self.brightness.get)
+                step = int(pct) if isinstance(pct, (int, float)) and pct else 10
+                await self.call(self.brightness.set, max(0, min(100, current + (step if action == "up" else -step))))
+            elif action == "set":
+                if not isinstance(pct, (int, float)):
+                    raise ToolError("falta percent")
+                await self.call(self.brightness.set, max(0, min(100, int(pct))))
+            return f"brillo: {await self.call(self.brightness.get)}%"
+        except BrilloError as e:
+            return f"no pude cambiar el brillo: {e}"
+
+    def obs_do(self, work: Callable[[Any], str]) -> str:
+        try:
+            client = self.obs()
+        except ObsError:
+            raise ToolError("no pude hablar con OBS, ¿está abierto?")
+        try:
+            return work(client)
+        except ObsError as e:
+            raise ToolError(f"OBS dice: {e}")
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+
+    async def obs_record(self, a, ask) -> str:
+        action = a.get("action")
+        if action not in ("start", "stop"):
+            raise ToolError("acción inválida")
+
+        def work(c) -> str:
+            active = bool(c.request("GetRecordStatus").get("outputActive"))
+            if action == "start":
+                if active:
+                    return "ya estoy grabando"
+                c.request("StartRecord")
+                return "ok: empecé a grabar en OBS"
+            if not active:
+                return "no estoy grabando nada"
+            out = c.request("StopRecord").get("outputPath")
+            return "ok: dejé de grabar" + (f", quedó en {out}" if out else "")
+
+        return await self.call(self.obs_do, work)
+
+    async def obs_scene(self, a, ask) -> str:
+        want = str(a.get("name") or "").strip()
+        if not want:
+            raise ToolError("falta name")
+
+        def work(c) -> str:
+            names = [s.get("sceneName", "") for s in c.request("GetSceneList").get("scenes") or []]
+            hit = best_match(want, names)
+            if hit is None:
+                raise ToolError(f"no hay una escena «{want}» en OBS" + (": " + ", ".join(names[:8]) if names else ""))
+            c.request("SetCurrentProgramScene", {"sceneName": hit})
+            return f"ok: escena {hit}"
+
+        return await self.call(self.obs_do, work)
 
     async def media(self, a, ask) -> str:
         action = a.get("action")
@@ -492,7 +820,7 @@ class Toolbox:
         return f"ok: nota guardada en {path}"
 
     async def clipboard_read(self, a, ask) -> str:
-        content = await self.call(self.pc.clipboard)
+        content = await self.call(self.clips.current if self.clips else self.pc.clipboard)
         if not content:
             return "el portapapeles está vacío o no tiene texto"
         return "portapapeles: " + content[:1000]
@@ -520,12 +848,38 @@ class Toolbox:
             raise ToolError("acción inválida")
         w = await self.target(a)
         await self.call(self.pc.window_do, w.hwnd, action)
+        self.pila.meter(f"{action} {w.title}")
         return f"ok: {action} {w.title}"
+
+    async def move_window(self, a, ask) -> str:
+        try:
+            x, y = int(a["x"]), int(a["y"])
+        except (KeyError, TypeError, ValueError):
+            raise ToolError("faltan x e y")
+        w = await self.target(a)
+        old = await self.call(self.pc.window_rect, w.hwnd)
+        await self.call(self.pc.window_move, w.hwnd, x, y, old[2], old[3])
+
+        async def back() -> None:
+            await self.call(self.pc.window_move, w.hwnd, *old)
+
+        self.pila.meter(f"la ventana {w.title} en su lugar de antes", back)
+        return f"ok: moví {w.title}"
+
+    async def undo(self, a, ask) -> str:
+        item = self.pila.sacar()
+        if item is None:
+            raise ToolError("no hay nada que deshacer")
+        if item.inversa is None:
+            raise ToolError(f"eso no se deshace ({item.texto})")
+        await item.inversa()
+        return f"ok: regresé {item.texto}"
 
     async def minimize_all(self, a, ask) -> str:
         windows = await self.call(self.pc.windows)
         for w in windows:
             await self.call(self.pc.window_do, w.hwnd, "minimize")
+        self.pila.meter(f"minimizar {len(windows)} ventanas")
         return f"ok: minimicé {len(windows)} ventanas"
 
     async def calcular(self, a, ask) -> str:
@@ -542,6 +896,7 @@ class Toolbox:
         if not await self.confirmed(ask, f"¿Cierro «{w.title[:50]}»?"):
             return "cancelado: el usuario no confirmó"
         await self.call(self.pc.window_do, w.hwnd, "close")
+        self.pila.meter(f"cerrar {w.title}")
         return f"ok: cerré {w.title}"
 
     async def screen(self, a, ask) -> str:
@@ -738,6 +1093,54 @@ class Toolbox:
             return "cancelado: el usuario no confirmó"
         await self.call(self.pc.trash, path)
         return f"ok: {path} está en la papelera"
+
+    def short(self, p: Path) -> str:
+        return f"{p.parent.name}/{p.name}" if p.parent.name else str(p)
+
+    async def file_search(self, a, ask) -> str:
+        q = str(a.get("query") or "").strip()
+        if not q:
+            raise ToolError("falta query")
+        try:
+            hits = await self.call(self.archivos.buscar, q, str(a.get("folder") or ""))
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        if not hits:
+            return f"no encontré nada que se llame «{q}»"
+        return f"encontré {len(hits)}: " + "; ".join(str(p) for p in hits)
+
+    async def file_copy(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.copiar, str(a.get("source") or ""), str(a.get("dest") or ""))
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: copié {src.name} a {dst.parent}"
+
+    async def file_move(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.plan_mover, str(a.get("source") or ""), str(a.get("dest") or ""))
+            if not await self.confirmed(ask, f"¿Muevo «{src.name[:50]}» a {dst.parent.name}?"):
+                return "cancelado: el usuario no confirmó"
+            await self.call(self.archivos.mover, src, dst)
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: moví {src.name} a {dst.parent}"
+
+    async def file_rename(self, a, ask) -> str:
+        try:
+            src, dst = await self.call(self.archivos.plan_renombrar, str(a.get("path") or ""), str(a.get("new_name") or ""))
+            if not await self.confirmed(ask, f"¿Le cambio el nombre a «{src.name[:40]}» por «{dst.name[:40]}»?"):
+                return "cancelado: el usuario no confirmó"
+            await self.call(self.archivos.renombrar, src, dst)
+        except ArchivoError as e:
+            raise ToolError(str(e))
+        return f"ok: ahora se llama {dst.name}"
+
+    async def file_undo(self, a, ask) -> str:
+        try:
+            return "ok: " + await self.call(self.archivos.deshacer)
+        except ArchivoError as e:
+            raise ToolError(str(e))
 
     async def take_clip(self, seconds: float | None = None) -> ClipResult:
         if self.clipper is None:

@@ -2,7 +2,7 @@
   {
     "id": "sapo",
     "name": "Sapo",
-    "desc": "Luz de conexión o el sapo guardado."
+    "desc": "El sapo guardado, con todo y accesorio."
   },
   {
     "id": "fecha",
@@ -21,7 +21,7 @@
   },
   {
     "id": "sonido",
-    "name": "Croacs",
+    "name": "Sonido",
     "desc": "Prende o apaga los sonidos del sapo."
   },
   {
@@ -66,22 +66,47 @@
   },
   {
     "id": "hambre",
-    "name": "Hambre",
-    "desc": "Cuánta hambre tiene."
+    "name": "Comida",
+    "desc": "Qué tan lleno está el sapo."
   },
   {
-    "id": "cerebro",
-    "name": "Cerebro",
-    "desc": "Si el cerebro está conectado."
+    "id": "musica",
+    "name": "Música",
+    "desc": "Lo que suena, con anterior, pausa y siguiente."
   },
   {
-    "id": "encendida",
-    "name": "Encendida",
-    "desc": "Cuánto lleva prendida la PC."
+    "id": "clima",
+    "name": "Clima",
+    "desc": "Temperatura y cielo de tu ciudad."
   },
   {
-    "id": "semana",
-    "name": "Semana",
-    "desc": "Número de semana del año."
+    "id": "avisos",
+    "name": "Avisos",
+    "desc": "Notificaciones de Windows sin leer."
+  },
+  {
+    "id": "recordatorio",
+    "name": "Recordatorio",
+    "desc": "El próximo pendiente y cuánto falta."
+  },
+  {
+    "id": "claude",
+    "name": "Claude",
+    "desc": "Uso de Claude Code en 5 h y 7 días."
+  },
+  {
+    "id": "codex",
+    "name": "Codex",
+    "desc": "Uso de Codex en 5 h y 7 días."
+  },
+  {
+    "id": "red",
+    "name": "Red",
+    "desc": "Velocidad de bajada y subida."
+  },
+  {
+    "id": "cronometro",
+    "name": "Cronómetro",
+    "desc": "Cuenta hacia arriba; se pausa con un clic."
   }
 ]

@@ -1,17 +1,21 @@
 import os
 import threading
 
-from . import __version__, autostart, gemini, ia, phone, secrets, store, system
+from . import __version__, autostart, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
-LISTEN = {"siempre": True, "palabra": False, "apagado": False}
+LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
 
 
 class Api:
-    def __init__(self, run_key: str = autostart.RUN_KEY, run_name: str = autostart.NAME):
+    def __init__(self, run_key: str = autostart.RUN_KEY, run_name: str = autostart.NAME, meter: mic.Meter | None = None, voice_test: voicetest.VoiceTest | None = None):
+        self._meter = meter or mic.Meter()
+        self._voice_test = voice_test or voicetest.VoiceTest()
         self._run_key = run_key
         self._run_name = run_name
         self._lock = threading.Lock()
+        self._login = ia.Login()
+        self._models = modelos.Models()
         self._frame = None
 
     def state(self) -> dict:
@@ -19,7 +23,7 @@ class Api:
             store.drop_legacy()
         except OSError:
             pass
-        cfg = store.effective()
+        cfg = {**store.effective(), **store.lists()}
         return {
             "config": cfg,
             "accessories": system.accessories(),
@@ -31,7 +35,9 @@ class Api:
             "has_key": secrets.has_key(),
             "env_key": bool(os.environ.get("GEMINI_API_KEY")),
             "startup": self._startup(cfg),
+            "models": self._models.state(),
             "phone": phone.state(),
+            "whatsapp": whatsapp.state(),
             "voice_off": (store.home() / "oido_apagado").is_file(),
             "maximized": bool(self._frame and self._frame.maximized()),
             "about": {"version": __version__, "home": str(store.home()), "config": str(store.config_path())},
@@ -47,6 +53,15 @@ class Api:
         try:
             with self._lock:
                 return {"ok": True, "value": store.update(section, key, value)}
+        except (KeyError, ValueError) as e:
+            return {"ok": False, "error": str(e).strip("'")}
+        except OSError:
+            return {"ok": False, "error": "No pude guardar el archivo de configuración."}
+
+    def set_list(self, name: str, value) -> dict:
+        try:
+            with self._lock:
+                return {"ok": True, "value": store.update_list(name, value)}
         except (KeyError, ValueError) as e:
             return {"ok": False, "error": str(e).strip("'")}
         except OSError:
@@ -72,6 +87,29 @@ class Api:
 
     def ia_state(self) -> dict:
         return {"ok": True, "ia": ia.state()}
+
+    def ia_login(self, name: str) -> dict:
+        try:
+            self._login.start(name)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        except OSError:
+            return {"ok": False, "error": "No pude crear la carpeta de la cuenta."}
+        return {"ok": True, "login": self._login.view()}
+
+    def ia_login_state(self) -> dict:
+        return {"ok": True, "login": self._login.view(), "ia": ia.state()}
+
+    def ia_login_code(self, code: str) -> dict:
+        try:
+            self._login.code(code)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True}
+
+    def ia_login_cancel(self) -> dict:
+        self._login.stop()
+        return {"ok": True}
 
     def ia_command(self, provider: str) -> dict:
         try:
@@ -100,37 +138,44 @@ class Api:
     def win_drag(self, edge: str = "caption") -> bool:
         return bool(self._frame and self._frame.drag(edge))
 
-    def pin(self):
-        return store.effective()["pc"]["pin"]
-
-    def unpin(self) -> dict:
-        try:
-            with self._lock:
-                store.remove("pc", "pin")
-            return {"ok": True}
-        except OSError:
-            return {"ok": False, "error": "No pude guardar el archivo de configuración."}
-
     def save_key(self, key: str) -> dict:
         try:
             secrets.save_key(key or "")
         except ValueError:
-            return {"ok": False, "error": "Eso no parece una key. Cópiala completa desde AI Studio."}
+            return {"ok": False, "error": "Eso no parece una llave. Cópiala completa desde AI Studio."}
         except OSError:
-            return {"ok": False, "error": "Windows no pudo cifrar o guardar la key."}
+            return {"ok": False, "error": "Windows no pudo cifrar o guardar la llave."}
         return {"ok": True, "has_key": True}
+
+    def models_state(self) -> dict:
+        return self._models.state()
+
+    def models_start(self) -> dict:
+        with self._lock:
+            return self._models.start()
+
+    def setup_key(self, key: str) -> dict:
+        try:
+            key = secrets.clean_key(key or "")
+        except ValueError:
+            return {"ok": False, "status": "bad", "error": "Eso no parece una llave. Cópiala completa desde AI Studio."}
+        status, message = gemini.probe(key)
+        if status not in ("ok", "limit"):
+            return {"ok": False, "status": status, "error": message.replace(key, "•••")}
+        saved = self.save_key(key)
+        return {**saved, "status": status, "message": message.replace(key, "•••")}
 
     def delete_key(self) -> dict:
         try:
             secrets.delete_key()
         except OSError:
-            return {"ok": False, "error": "No pude borrar la key."}
+            return {"ok": False, "error": "No pude borrar la llave."}
         return {"ok": True, "has_key": False}
 
     def test_key(self) -> dict:
         key = secrets.load_key() or os.environ.get("GEMINI_API_KEY")
         if not key:
-            return {"ok": False, "message": "Primero pega una key."}
+            return {"ok": False, "message": "Primero pega una llave."}
         ok, message = gemini.test_key(key)
         return {"ok": ok, "message": message.replace(key, "•••")}
 
@@ -157,6 +202,16 @@ class Api:
         except OSError:
             return {"ok": False, "error": "Windows no me dejó cambiar el inicio automático.", "startup": self._startup()}
         return {"ok": True, "startup": self._startup()}
+
+    def whatsapp_state(self) -> dict:
+        return whatsapp.state()
+
+    def whatsapp_order(self, op: str) -> dict:
+        try:
+            whatsapp.order(op)
+        except (OSError, ValueError):
+            return {"ok": False, "error": "No pude avisarle al Sapo."}
+        return {"ok": True}
 
     def phone_state(self) -> dict:
         return phone.state()
@@ -186,6 +241,21 @@ class Api:
         if not found:
             return {"ok": False, "error": "Ese celular ya no estaba vinculado.", "phone": phone.state()}
         return {"ok": True, "phone": phone.state()}
+
+    def mic_level(self, name: str | None = None) -> dict:
+        if name is None:
+            name = store.effective()["voice"]["mic"]
+        return self._meter.level(name if isinstance(name, str) else "")
+
+    def mic_stop(self) -> dict:
+        self._meter.stop()
+        return {"ok": True}
+
+    def test_voice(self, voice: str | None = None) -> dict:
+        return self._voice_test.start(voice if isinstance(voice, str) else None)
+
+    def test_voice_state(self) -> dict:
+        return self._voice_test.state()
 
     def devices(self) -> dict:
         return system.audio_devices()

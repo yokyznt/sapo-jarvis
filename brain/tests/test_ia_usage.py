@@ -109,3 +109,18 @@ def test_urlopen_is_used(monkeypatch):
     monkeypatch.setattr(ia_usage.urllib.request, "urlopen", fake_open)
     assert ia_usage.fetch_claude("t")["five_hour"] == 5.0
     assert seen["h"]["Authorization"] == "Bearer t"
+
+
+def test_crossings_warn_once_and_announce_reset():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 1, 1, 3, tzinfo=timezone.utc)
+    acc = {"name": "Claude", "five_hour": 81.0, "seven_day": 10.0, "resets_at": "2026-01-01T05:00:00Z"}
+    news, warned = ia_usage.crossings([acc], {}, now)
+    assert [n[1] for n in news] == ["Llevas 81% del límite de 5 horas"]
+    assert ia_usage.crossings([{**acc, "five_hour": 95.0}], warned, now) == ([], warned)
+    assert ia_usage.crossings([{**acc, "five_hour": None}], warned, now) == ([], warned)
+    later = datetime(2026, 1, 1, 5, 1, tzinfo=timezone.utc)
+    news, warned = ia_usage.crossings([acc], warned, later)
+    assert [n[1] for n in news] == ["Se reinició el límite de 5 horas"] and warned == {}
+    assert ia_usage.crossings([acc], warned, later) == ([], {})

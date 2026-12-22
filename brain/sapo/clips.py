@@ -306,11 +306,16 @@ def trim(folder: Path, keep: int) -> int:
     files = sorted(folder.glob("seg*.ts"), key=lambda p: p.stat().st_mtime if p.exists() else 0)
     removed = 0
     for p in files[: max(0, len(files) - keep)]:
-        try:
-            p.unlink()
-            removed += 1
-        except OSError:
-            pass
+        for _ in range(5):
+            try:
+                p.unlink()
+                removed += 1
+            except PermissionError:
+                time.sleep(0.02)
+                continue
+            except OSError:
+                pass
+            break
     return removed
 
 
@@ -471,7 +476,9 @@ class Recorder:
         picker: EncoderPicker | None = None,
         audio_factory: Callable[[float], Any] | None = AudioRing,
         settle: float = 2.5,
+        wall: Callable[[], float] = time.time,
     ):
+        self.wall = wall
         self.ffmpeg = ffmpeg
         self.folder = folder or buffer_dir()
         self.popen = popen
@@ -563,7 +570,7 @@ class Recorder:
         return wrap_for(self.conf.buffer if self.conf else 120)
 
     def clip(self, seconds: float, out: Path) -> tuple[Path, float]:
-        now = time.time()
+        now = self.wall()
         segments = timeline(self.folder, now, live=self.running)
         chosen = select(segments, seconds)
         if not chosen:
@@ -1056,7 +1063,7 @@ class Clipper:
         except Exception as e:
             log.warning("clip falló: %r", e)
             return ClipResult("error", reason="failed", via=method)
-        log.info("clip guardado: %s (%.1f s, %s)", path, length, method)
+        log.info("clip guardado (%.1f s, %s)", length, method)
         return ClipResult("saved", path, length, via=method)
 
     def wanted(self) -> tuple | None:

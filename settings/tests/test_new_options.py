@@ -68,7 +68,7 @@ def test_quiet_hours_empty_turns_off(sapo_home):
     assert read_config(sapo_home)["voice"]["quiet_hours"] == ""
 
 
-@pytest.mark.parametrize("mode,ambient", [("siempre", True), ("palabra", False), ("apagado", False)])
+@pytest.mark.parametrize("mode,ambient", [("siempre", True), ("palabra", False), ("apagado", False), ("ptt", False)])
 def test_listen_mode_maps_to_ambient(sapo_home, mode, ambient):
     (sapo_home / "config.json").write_text(json.dumps({"brain": {"vision": False}, "voice": {"mic": "x"}}), "utf-8")
     r = Api().set_listen(mode)
@@ -76,6 +76,18 @@ def test_listen_mode_maps_to_ambient(sapo_home, mode, ambient):
     data = read_config(sapo_home)
     assert data["brain"] == {"vision": False, "ambient": ambient}
     assert data["voice"] == {"mic": "x", "listen": mode}
+
+
+def test_ptt_key_default_and_validation(sapo_home):
+    assert store.effective()["voice"]["ptt_key"] == "F9"
+    api = Api()
+    assert api.set("voice", "ptt_key", "f10")["value"] == "F10"
+    assert api.set("voice", "ptt_key", "k")["value"] == "K"
+    assert api.set("voice", "ptt_key", "Alt derecho")["value"] == "Alt derecho"
+    assert api.set("voice", "ptt_key", "XBUTTON1")["value"] == "XBUTTON1"
+    for bad in ("Ctrl+Shift+Space", "ctrl shift espacio", "space", "F25", "", "a+b", "hola"):
+        assert not api.set("voice", "ptt_key", bad)["ok"]
+    assert read_config(sapo_home)["voice"]["ptt_key"] == "XBUTTON1"
 
 
 def test_listen_mode_rejects_unknown(sapo_home):
@@ -121,6 +133,6 @@ def test_maximize_fits_work_area():
 def test_page_embeds_local_fonts():
     html = app.page()
     assert "{{CSS}}" not in html and "{{JS}}" not in html
-    assert html.count("@font-face") == 4
-    assert "font/woff2;base64," in html
+    assert html.count("@font-face") == 1
+    assert "font/ttf;base64," in html
     assert "googleapis" not in html and "gstatic" not in html

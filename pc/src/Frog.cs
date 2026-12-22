@@ -7,7 +7,7 @@ namespace Sapo;
 public partial class Frog : Node2D
 {
     enum State { Idle, Crouch, Air, Held, Tongue, Sleep, Dance }
-    enum Grab { Cursor, Window }
+    enum Grab { Cursor, Window, Food }
 
     sealed class Spring
     {
@@ -77,7 +77,7 @@ public partial class Frog : Node2D
     readonly Spring2 _gaze = new();
     Vector2 _gazeTarget;
     float _gazeTimer, _blinkTimer = 3f, _blinkHold, _lookAroundTimer;
-    readonly List<Particle> _puffs = new(), _notes = new();
+    readonly List<Particle> _notes = new();
     Vector2[] _region = Array.Empty<Vector2>();
     string _argAcc;
     float _cfgTimer = 1f;
@@ -125,6 +125,7 @@ public partial class Frog : Node2D
             if (a.StartsWith("--accessory=")) _argAcc = a[12..];
             if (a.StartsWith("--mood=") && Enum.TryParse<Palette.Mood>(a[7..], true, out var md)) _argMood = md;
             ParseAnimArg(a);
+            ParseFoodArg(a);
             if (a == "--menu") _argMenu = 2.5f;
             if (a.StartsWith("--fake-game="))
             {
@@ -156,7 +157,6 @@ public partial class Frog : Node2D
         SetupSound();
         _desk.Refresh(MinTopGap);
         _rng.Randomize();
-        RestorePin();
         if (_argAcc != null) _acc = _accs.Find(k => k.Id == _argAcc) ?? _acc;
         SetupWin();
         SetupCore();
@@ -173,7 +173,7 @@ public partial class Frog : Node2D
         ex = (ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE) & ~Win32.WS_EX_APPWINDOW;
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, w.Size.X, w.Size.Y, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_NOOWNERZORDER);
         _win = w;
         _reveal = 4;
         Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
@@ -278,6 +278,7 @@ public partial class Frog : Node2D
         Animate(dt);
         PollBrain(dt);
         UpdatePet();
+        UpdateFood(dt);
         UpdateNotch(dt);
         TickTray(dt);
         TickUpdate(dt);
@@ -285,7 +286,7 @@ public partial class Frog : Node2D
         QueueRedraw();
         if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         bool sleeping = _state == State.Sleep && !_speaking;
-        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _puffs.Count == 0 && _notes.Count == 0)
+        bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _notes.Count == 0)
             && Mathf.Abs(_stretch.Vel) < 0.15f && Mathf.Abs(_tilt.Vel) < 0.08f && Mathf.Abs(_hop.Vel) < 8f;
         _quietT = quiet ? _quietT + dt : 0f;
         int fps = _quietT <= 0.5f ? 60 : sleeping ? 10 : _quietT > 8f ? 15 : 24;
@@ -293,6 +294,7 @@ public partial class Frog : Node2D
         _fpsCur = _cursor;
         _nearT -= dt;
         if (_nearT > 0f) fps = Math.Max(fps, 30);
+        if (_food is { Moving: true }) fps = Math.Max(fps, 60);
         if (_docked || _userHidden) fps = 8;
         if (_notch != null) fps = Math.Max(fps, _notch.Fps);
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
@@ -310,7 +312,7 @@ public partial class Frog : Node2D
 
     void UpdateVisibility(bool monitors)
     {
-        var bounds = Desktop.Union(_desk.Areas, _desk.GameRunning ? _desk.GameMonitor : null);
+        var bounds = Desktop.Union(_desk.Areas, _desk.Busy());
         bool hide = bounds.Size.X <= 0 || _userHidden || _docked;
         if (!hide && (bounds != _desk.Bounds || monitors))
         {
@@ -322,7 +324,6 @@ public partial class Frog : Node2D
                 EndTongue();
                 EndDance();
                 _platform = null;
-                _pinned = false;
                 _state = State.Air;
                 _vel = Vector2.Zero;
                 _pos = new Vector2(a.Position.X + a.Size.X * 0.5f, a.Position.Y + R * 2f);
@@ -332,7 +333,7 @@ public partial class Frog : Node2D
         if (hide == _hidden) return;
         _hidden = hide;
         Win32.ShowWindow(_hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOWNOACTIVATE);
-        if (!hide) Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        if (!hide) Win32.Raise(_hwnd);
         _lowered = false;
         Sleep(hide && !_docked && _desk.GameRunning);
     }
@@ -349,7 +350,8 @@ public partial class Frog : Node2D
         bool low = bar || _lowHold > 0f || cls is "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow" or "#32768" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
         if (low == _lowered) return;
         _lowered = low;
-        Win32.SetWindowPos(_hwnd, low ? Win32.HWND_NOTOPMOST : Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+        if (low) Win32.Lower(_hwnd);
+        else Win32.Raise(_hwnd);
     }
 
     void PollMouse(float dt)
@@ -360,7 +362,7 @@ public partial class Frog : Node2D
         _cursorVel = _cursorVel.Lerp((c - _cursor) / dt, 0.35f);
         _cursor = c;
         bool rmb = Win32.KeyDown(0x02);
-        if (rmb && !_prevRmb && !_hidden && _state != State.Held && (OnFrog(c) || OnPad(c)))
+        if (rmb && !_prevRmb && !_hidden && _state != State.Held && OnFrog(c))
         {
             if (_menuOpen) CloseMenu();
             else OpenMenu();
@@ -389,7 +391,7 @@ public partial class Frog : Node2D
             _prevLmb = lmb;
             return;
         }
-        if (lmb && !_prevLmb && !_hidden && (OnFrog(c) || OnPad(c)))
+        if (lmb && !_prevLmb && !_hidden && OnFrog(c))
         {
             _pressPos = c;
             _pressTime = _time;
@@ -401,16 +403,6 @@ public partial class Frog : Node2D
             bool click = _time - _pressTime < 0.25f && c.DistanceTo(_pressPos) < 8f;
             if (!click && TryDock(c))
             {
-                if (_pinned) Unpin();
-                _prevLmb = lmb;
-                return;
-            }
-            if (_pinned)
-            {
-                _state = State.Idle;
-                Pin(new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f));
-                if (click) { Pet(c); _hop.Vel += R * 4f; }
-                else Croak("plop");
                 _prevLmb = lmb;
                 return;
             }
@@ -448,13 +440,24 @@ public partial class Frog : Node2D
         SendEvent("petted");
     }
 
+    static readonly Vector2[] TopProbes = { new(0f, -0.15f), new(-0.5f, -0.6f), new(0.5f, -0.6f), new(0f, 0.5f) };
+
     void KeepOnTop()
     {
         if (_hidden || _lowered || _hwnd == IntPtr.Zero) return;
-        var c = _pos + new Vector2(0, -R * 0.15f);
-        var hit = Win32.WindowFromPoint(new Win32.POINT { X = (int)c.X, Y = (int)c.Y });
-        if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | 0x2 | Win32.SWP_NOACTIVATE);
+        if (!Win32.OnTop(_hwnd))
+        {
+            Win32.Raise(_hwnd);
+            return;
+        }
+        foreach (var d in TopProbes)
+        {
+            var c = _pos + d * R;
+            var hit = Win32.WindowFromPoint(new Win32.POINT { X = (int)c.X, Y = (int)c.Y });
+            if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) continue;
+            Win32.Raise(_hwnd);
+            return;
+        }
     }
 
     bool OnFrog(Vector2 c)
@@ -472,15 +475,12 @@ public partial class Frog : Node2D
                 if (_menuOpen || _chatOpen || _eatT >= 0f) break;
                 if (StepWalk(dt)) break;
                 _actionTimer -= dt;
-                if (!_pinned)
+                _jumpTimer -= dt;
+                if (_jumpTimer <= 0f)
                 {
-                    _jumpTimer -= dt;
-                    if (_jumpTimer <= 0f)
-                    {
-                        ResetJumpTimer();
-                        JumpNow();
-                        break;
-                    }
+                    ResetJumpTimer();
+                    JumpNow();
+                    break;
                 }
                 if (_actionTimer <= 0f) ChooseAction();
                 break;
@@ -553,27 +553,12 @@ public partial class Frog : Node2D
         if (p.Hwnd != IntPtr.Zero && Desktop.BoundsOf(p.Hwnd) is { } r) _platformWinPos = r.Position;
         _actionTimer = _rng.RandfRange(2.5f, 5f);
         _stretch.Vel -= impact * 0.0011f;
-        if (impact > 1000f) SpawnPuffs(p.Y, impact);
         if (impact > 1100f)
         {
             _blinkHold = 0.12f;
             Croak("aterrizaje");
         }
         if (_energy == Energy.Travieso && p.Hwnd != IntPtr.Zero && CanTouch && _boredom > 0.6f && _rng.Randf() < 0.5f && !Win32.IsZoomed(p.Hwnd)) StartStomp(p.Hwnd);
-    }
-
-    void SpawnPuffs(float y, float impact)
-    {
-        float k = Mathf.Clamp(impact / 2000f, 0.4f, 0.9f);
-        for (int s = -1; s <= 1; s += 2)
-            for (int i = 0; i < 2; i++)
-                _puffs.Add(new Particle
-                {
-                    P = new Vector2(_pos.X + s * R * _rng.RandfRange(0.4f, 0.8f), y - 6f),
-                    V = new Vector2(s * _rng.RandfRange(110f, 260f) * k, -_rng.RandfRange(10f, 60f)),
-                    Life = _rng.RandfRange(0.35f, 0.55f),
-                    Size = R * _rng.RandfRange(0.07f, 0.12f) * k
-                });
     }
 
     void FollowPlatform()
@@ -619,13 +604,13 @@ public partial class Frog : Node2D
     void ChooseAction()
     {
         float b = _boredom;
-        bool wild = _energy == Energy.Travieso && !_pinned;
+        bool wild = _energy == Energy.Travieso;
         _actionTimer = (_energy == Energy.Zen ? 9f : 6f) * _rng.RandfRange(0.7f, 1.6f);
         var options = new (float w, Func<bool> act)[]
         {
             (2.2f, () => true),
             (1f, LookAround),
-            (_pinned ? 0f : 0.8f, StartWalk),
+            (0.8f, StartWalk),
             (b > 0.4f ? 0.5f : 0.12f, StartYawn),
             (_energy switch { Energy.Zen => 0.05f, Energy.Normal => 0.15f, _ => 0.3f }, StartDance),
             (b < 0.3f ? (_energy == Energy.Zen ? 0.35f : 0.15f) : 0f, StartNap),
@@ -743,7 +728,6 @@ public partial class Frog : Node2D
     {
         if (AnimAction(name)) return;
         if (_state != State.Idle) return;
-        if (_pinned && name is "jump" or "steal_cursor") return;
         if (name == "steal_cursor" && _energy != Energy.Travieso) return;
         switch (name)
         {
@@ -802,6 +786,11 @@ public partial class Frog : Node2D
             case 0:
                 _tongueT = Mathf.Min(1f, _tongueT + dt / 0.16f);
                 var goal = _grab == Grab.Cursor ? _cursor : _tongueTo;
+                if (_grab == Grab.Food)
+                {
+                    if (!FoodSeen) { Retract(); return; }
+                    goal = _food.Pos;
+                }
                 if (_grab == Grab.Window && Desktop.BoundsOf(_tongueHwnd) is { } r) goal = (Vector2)r.Position + _winGrabOffset;
                 _tip = mouth.Lerp(goal, EaseOut(_tongueT));
                 if (_tongueT >= 1f)
@@ -809,6 +798,13 @@ public partial class Frog : Node2D
                     _tonguePhase = 1;
                     _tongueT = 0f;
                     _tongueFrom = goal;
+                    if (_grab == Grab.Food)
+                    {
+                        _bite = _food.Kind;
+                        _foodCarry = true;
+                        _food.Hide();
+                        break;
+                    }
                     if (_grab == Grab.Window)
                     {
                         if (Desktop.OuterPosition(_tongueHwnd) is not { } o) { Retract(); return; }
@@ -816,6 +812,11 @@ public partial class Frog : Node2D
                     }
                     SendEvent(_grab == Grab.Cursor ? "stole_cursor" : "moved_window");
                 }
+                break;
+            case 1 when _grab == Grab.Food:
+                _tongueT = Mathf.Min(1f, _tongueT + dt / 0.24f);
+                _tip = _tongueFrom.Lerp(mouth, EaseInOut(_tongueT));
+                if (_tongueT >= 1f) EndTongue();
                 break;
             case 1:
                 if (!CanTouch || Win32.KeyDown(0x01)) { Retract(); return; }
@@ -849,6 +850,7 @@ public partial class Frog : Node2D
     {
         _tonguePhase = -1;
         if (_state == State.Tongue) _state = State.Idle;
+        if (_foodCarry) Swallow(_bite);
     }
 
     void StartStomp(IntPtr h)

@@ -110,7 +110,7 @@ def test_recorder_clip_takes_last_seconds(tmp_path):
     now = time.time()
     folder = tmp_path / "clipbuf"
     make_segments(folder, 20, now - 20)
-    rec = Recorder(FFMPEG, folder, audio_factory=None)
+    rec = Recorder(FFMPEG, folder, audio_factory=None, wall=lambda: now)
     rec.proc = AliveProc()
     rec.conf = ClipsConfig(enabled=True, buffer=120)
     ring = AudioRing(30)
@@ -317,3 +317,19 @@ def test_clipper_apply_follows_config():
 def test_clip_result_message():
     assert ClipResult("saved", Path("C:/v/a.mp4"), 10.04).message() == {"type": "clip", "state": "saved", "path": str(Path("C:/v/a.mp4")), "seconds": 10.0}
     assert ClipResult("error").message() == {"type": "clip", "state": "error"}
+
+
+def test_trim_retries_a_file_in_use(tmp_path, monkeypatch):
+    for i in range(3):
+        p = tmp_path / f"seg{i:03d}.ts"
+        p.write_bytes(b"x")
+        os.utime(p, (1000 + i, 1000 + i))
+    real, fails = Path.unlink, [PermissionError(), PermissionError()]
+
+    def unlink(self, *a, **k):
+        if fails:
+            raise fails.pop()
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert trim(tmp_path, 1) == 2

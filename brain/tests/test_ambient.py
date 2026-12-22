@@ -1,3 +1,4 @@
+import pytest
 import json
 
 from sapo.ambient import Ambient, for_hermes, gist, laughing, toggle
@@ -28,12 +29,11 @@ def test_gist_prefers_result_line_and_drops_markdown():
     assert gist("## Hecho\n\nYa quedó. Todo bien. Otra cosa larga") .startswith("Hecho Ya quedó.")
 
 
-def test_ambient_writes_daily_file(tmp_path):
-    from datetime import datetime
-    amb = Ambient(tmp_path / "recuerdos", clock=lambda: 0.0)
-    amb.note("hoy me compré unos tenis", datetime(2026, 11, 17, 15, 4))
-    day = (tmp_path / "recuerdos" / "2026-11-17.md").read_text(encoding="utf-8")
-    assert "- 15:04 hoy me compré unos tenis" in day and day.startswith("# Lo que te oí")
+def test_ambient_only_lives_in_memory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    amb = Ambient(clock=lambda: 0.0)
+    amb.note("hoy me compré unos tenis")
+    assert list(tmp_path.iterdir()) == []
     assert amb.recent() == ["hoy me compré unos tenis"]
 
 
@@ -72,11 +72,11 @@ async def test_heard_is_saved_and_roasted_once(make_brain, outbox, memory, clock
     assert memory.heard_count() == 2 and not [m for m in outbox if m["type"] == "say"]
 
 
-async def test_heard_personal_fact_is_kept(make_brain, memory, clock):
+async def test_overheard_talk_never_becomes_a_saved_fact(make_brain, memory, clock):
     brain = make_brain(FakeLLM())
     brain.ambient.last_roast = clock.now = 50.0
     await brain.handle({"type": "heard", "text": "me gusta mucho el rap argentino"})
-    assert any("rap argentino" in f for f in memory.all_facts())
+    assert memory.all_facts() == [] and memory.search_heard("rap argentino")
 
 
 async def test_heard_stays_quiet_in_call_and_when_turned_off(make_brain, outbox, memory, clock):
@@ -208,3 +208,78 @@ async def test_tell_hermes_needs_the_plugin(make_brain, outbox, clock):
     await brain.handle({"type": "hermes_status", "composer": True, "sent": None})
     await brain.handle({"type": "chat", "text": "dile a hermes que siga con el sapo"})
     assert {"type": "hermes_write", "text": "Siga con el sapo"} in outbox
+
+
+ORDERS = [
+    "abre spotify por favor",
+    "apaga la compu ahorita mismo",
+    "oye sapo pon música de los beatles",
+    "oye sapa abre el navegador porfa",
+    "hey zapo cierra todo lo que tengo abierto",
+    "toma una captura de pantalla y guárdala",
+    "sube el volumen al máximo ya mismo",
+]
+
+
+class SpyTools:
+    def __init__(self):
+        self.reads = []
+        self.calls = []
+        self.notify = None
+        self.emit = None
+
+    @property
+    def tools(self):
+        self.reads.append("tools")
+        return {}
+
+    def __getattr__(self, name):
+        self.reads.append(name)
+
+        async def run(*a, **k):
+            self.calls.append(name)
+
+        return run
+
+
+def trap(brain, monkeypatch, seen):
+    for name in ("route", "fast", "act", "attempt", "think_tools", "respond", "respond_stream", "respond_full", "quick_clip", "on_chat"):
+        def boom(*a, _n=name, **k):
+            seen.append(_n)
+            raise AssertionError(_n)
+
+        monkeypatch.setattr(brain, name, boom)
+    import sapo.brain as mod
+
+    for name in ("despachar", "wants_tools", "wants_clip"):
+        monkeypatch.setattr(mod, name, lambda *a, _n=name, **k: seen.append(_n))
+
+
+@pytest.mark.parametrize("router", [False, True])
+async def test_ambient_never_acts_even_if_it_sounds_like_an_order(make_brain, outbox, memory, clock, monkeypatch, router):
+    spy = SpyTools()
+    brain = make_brain(FakeLLM(), router=router, tools=spy)
+    seen = []
+    trap(brain, monkeypatch, seen)
+    spy.reads.clear()
+    for i, text in enumerate(ORDERS):
+        clock.now = 1000.0 * (i + 1)
+        brain.ambient.last_roast = clock.now - 10_000
+        await brain.on_heard(text)
+        await brain.handle({"type": "heard", "text": text})
+    assert seen == [] and spy.calls == [] and spy.reads == []
+    assert memory.heard_count() == len(ORDERS) * 2
+    assert not [m for m in outbox if m["type"] in ("confirm", "event", "tool")]
+
+
+async def test_ambient_roast_path_never_touches_tools(make_brain, outbox, clock, monkeypatch):
+    spy = SpyTools()
+    llm = FakeLLM(['{"say": "abre spotify tú solito", "mood": "happy", "action": "none", "tool_calls": [{"function": {"name": "spotify.play"}}]}'])
+    brain = make_brain(llm, router=True, tools=spy)
+    seen = []
+    trap(brain, monkeypatch, seen)
+    spy.reads.clear()
+    brain.ambient.last_roast = clock.now = 0.0
+    clock.now = 10_000.0
+    await brain.on_heard("oye sapo abre spotify y pon algo de rock")
+    assert llm.calls and seen == [] and spy.calls == [] and spy.reads == []

@@ -67,7 +67,11 @@ public partial class Frog
     void UpdateTint(float dt)
     {
         _madT = Mathf.Max(0f, _madT - dt);
-        _tint = _tint.Lerp(Palette.For(CurrentMood()), 1f - Mathf.Exp(-dt * 3f));
+        var mood = CurrentMood();
+        var goal = Palette.For(mood);
+        if (mood is Palette.Mood.Base or Palette.Mood.Bored or Palette.Mood.Sad)
+            goal = Palette.Feel(goal, Starving, Tired, _pet is { } p ? Mathf.SmoothStep(0.7f, 0.95f, p.Mood) : 0f);
+        _tint = _tint.Lerp(goal, 1f - Mathf.Exp(-dt * 3f));
     }
 
     void Shape(Vector2[] poly, Color fill, Color edge, float width)

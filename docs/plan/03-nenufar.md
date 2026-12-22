@@ -1,5 +1,7 @@
 # 03 · Nenúfar y menú
 
+Retirado el 2026-12-21: el sapo ya no se puede fijar. Lo que sigue queda como historial; el menú de clic derecho sigue vigente.
+
 Etiqueta: `s03-nenufar` · Archivos: pc/src/FrogMenu.cs, pc/src/Frog.cs
 
 ## Tareas

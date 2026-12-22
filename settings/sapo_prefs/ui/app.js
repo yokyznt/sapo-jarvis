@@ -5,11 +5,12 @@ let savedTimer = 0;
 let pairTimer = 0;
 
 const ENERGY = { Zen: "Casi no se mueve. Ideal para concentrarte.", Normal: "Brinca y curiosea de vez en cuando.", Travieso: "Más inquieto y juguetón." };
-const NOTCH = { principal: "Isla arriba del monitor principal.", arriba: "Isla en el monitor de arriba.", apagado: "Sin isla." };
+const FOOD = { apagada: "Solo come lo que tú le des.", poca: "Aparece cuando ya tiene mucha hambre.", normal: "Aparece cuando le va dando hambre y va por ella.", mucha: "Aparece seguido, aunque tenga poca hambre." };
 const LISTEN = {
   siempre: "Oye todo y decide cuándo meterse a la plática.",
   palabra: "Solo despierta cuando dices la palabra clave.",
   apagado: "No usa el micrófono para nada.",
+  ptt: "Solo te oye mientras mantienes la tecla; lo que digas es una orden.",
 };
 const ENGINE = { texto: "Busca la frase en lo que transcribe. No necesita modelo.", oww: "Modelo de palabra clave. Más rápido y ligero." };
 const SIZES = ["Chico", "Mediano", "Grande"];
@@ -87,17 +88,19 @@ function render() {
   $$("input[type=checkbox][data-bind]").forEach(i => (i.checked = !!get(i.dataset.bind)));
   $$("input[type=range][data-bind]").forEach(i => { i.value = get(i.dataset.bind); paintRange(i); });
   $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
+  $$("select[data-static]").forEach(s => (s.value = String(get(s.dataset.bind))));
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
-  $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
-  renderNotch();
   renderLayout();
+  renderPages();
   renderPos();
+  $("#food-hint").textContent = FOOD[c.pc.food] || "";
+  $("#food-row").classList.toggle("dim", c.pc.food === "apagada");
+  renderFoodMons();
   renderIa();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
   $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
-  renderPin(c.pc.pin);
   renderStage();
 
   const voices = S.voices[c.voice.engine === "local" ? "local" : "gemini"];
@@ -105,62 +108,95 @@ function render() {
   fillSelect($("#mic"), [["", "Predeterminado de Windows"], ...S.devices.inputs.map(d => [d, d.trim()])], c.voice.mic);
   fillSelect($("#speaker"), [["", "Predeterminado de Windows"], ...S.devices.outputs.map(d => [d, d.trim()])], c.voice.speaker);
 
+  renderVoiceTest();
   renderListen();
   $("#comment-row").classList.toggle("dim", !c.brain.chatty);
+  $("#black-box").classList.toggle("dim", !c.brain.vision);
+  $("#clips-more").classList.toggle("dim", !c.clips.enabled);
+  $("#talk-more").classList.toggle("dim", !c.voice.enabled);
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
   renderKey();
   renderChips();
   renderStartup();
   renderPhone();
+  renderWa();
+  renderMacros();
+  renderApps();
+}
+
+let voiceBusy = false;
+
+function renderVoiceTest(message) {
+  const local = S.config.voice.engine === "local";
+  const noKey = !S.has_key && !S.env_key;
+  $("#voice-test").disabled = voiceBusy || local || noKey;
+  if (message !== undefined) $("#voice-hint").textContent = message;
+  else if (!voiceBusy) $("#voice-hint").textContent = local ? "La voz local no se prueba desde aquí." : noKey ? "Pega tu llave en Cerebro para probarla." : "Suena una frase corta con la voz elegida.";
+}
+
+async function testVoice() {
+  if (voiceBusy) return;
+  voiceBusy = true;
+  renderVoiceTest("Generando…");
+  const r = await pywebview.api.test_voice($("#voice").value);
+  if (!r.ok) { voiceBusy = false; renderVoiceTest(r.error); return; }
+  let st;
+  do {
+    await new Promise(res => setTimeout(res, 300));
+    st = await pywebview.api.test_voice_state();
+    renderVoiceTest(st.message);
+  } while (st.state === "busy" || st.state === "playing");
+  voiceBusy = false;
+  renderVoiceTest(st.state === "done" ? undefined : st.message);
 }
 
 const REST = { barra: "Una línea fina; se abre al acercarte.", mini: "Pastilla chica con la hora.", abierto: "Siempre abierto con toda la información." };
 const ACCENT = { rojo: "#d71921", blanco: "#ededed", verde: "#3ddc84", azul: "#38a3ff", ambar: "#ffb020", morado: "#a970ff" };
+const FILL = { negro: "#000", vidrio: "rgba(14, 18, 22, 0.72)", sapo: "#163a20" };
+const ROUND = { cuadrado: 6, normal: 17, redondo: 29 };
 
 function clockText(d, p) {
   const s = p.notch_segundos ? ":" + String(d.getSeconds()).padStart(2, "0") : "";
   const m = String(d.getMinutes()).padStart(2, "0");
   if (p.notch_reloj === "24") return String(d.getHours()).padStart(2, "0") + ":" + m + s;
-  const h = d.getHours() % 12 || 12;
-  return String(h).padStart(2, "0") + ":" + m + s + (d.getHours() < 12 ? " a. m." : " p. m.");
+  return (d.getHours() % 12 || 12) + ":" + m + s + (d.getHours() < 12 ? " am" : " pm");
+}
+
+function tick() {
+  const p = S.config.pc, d = new Date();
+  const day = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "").replace(" de ", " ");
+  $$('#nn [data-id="reloj"] [data-val]').forEach(e => (e.textContent = clockText(d, p)));
+  $("#npill [data-clock]").textContent = clockText(d, { ...p, notch_segundos: false });
+  $$('#nn [data-id="fecha"] [data-val]').forEach(e => (e.textContent = day));
+  $("#nn [data-now]").textContent = clockText(d, p);
+  $("#nn [data-day]").textContent = day;
 }
 
 function renderNotch() {
-  const p = S.config.pc, n = $("#npre");
-  if (!n) return;
-  const d = new Date();
-  n.dataset.rest = p.notch_reposo;
-  n.classList.toggle("off", p.notch === "apagado");
-  n.classList.toggle("nostats", !p.notch_stats);
-  n.classList.toggle("nodate", !p.notch_fecha || !(p.notch_layout || DEFAULT_LAYOUT).izq.concat((p.notch_layout || DEFAULT_LAYOUT).der).includes("fecha"));
-  n.dataset.pos = "centro";
-  const L = p.notch_layout || DEFAULT_LAYOUT, top = L.izq.concat(L.der);
-  n.querySelector(".ndot").hidden = !top.includes("sapo");
-  n.querySelector(".nfrog").hidden = !top.includes("sapo");
-  $("#nclock").hidden = !top.includes("reloj");
-  n.querySelector(".nbat").hidden = true;
-  const usage = ((S.ia || {}).usage || []).map(u => u.five_hour).filter(v => typeof v === "number");
-  const sample = { cpu: ["CPU", "12%"], gpu: ["GPU", "8%"], ram: ["RAM", "46%"], bateria: ["BAT", "87%"], disco: ["DISCO", "63%"], ia: ["IA", usage.length ? Math.round(Math.max(...usage)) + "%" : "--"], animo: ["ÁNIMO", "80%"], energia: ["ENERGÍA", "64%"], hambre: ["HAMBRE", "20%"], cerebro: ["CEREBRO", "conectado"], encendida: ["ENCENDIDA", "3h 12m"], semana: ["SEMANA", "51"], sonido: ["CROACS", "sí"], temporizador: ["TIMER", ""] };
-  const st = $("#nstats");
-  st.replaceChildren();
-  L.der.filter(id => sample[id] && (p.notch_stats || !["cpu", "gpu", "ram", "bateria", "disco"].includes(id))).forEach(id => { const em = document.createElement("em"); em.textContent = sample[id][0]; st.append(em, " " + sample[id][1] + " "); });
-  const shape = $("#nshape");
-  shape.style.outline = p.notch_borde ? "1px solid " + (ACCENT[p.notch_color] || ACCENT.rojo) : "";
-  shape.style.borderRadius = p.notch_redondez === "cuadrado" ? "0 0 5px 5px" : p.notch_redondez === "redondo" ? "0 0 22px 22px" : "";
-  n.dataset.fill = p.notch_fondo || "negro";
-  n.dataset.mini = p.notch_mini || "hora";
-  n.classList.toggle("notimer", !p.notch_timer);
-  n.classList.toggle("nosnd", !p.notch_sonido);
+  const p = S.config.pc, n = $("#nn");
   n.style.setProperty("--acc", ACCENT[p.notch_color] || ACCENT.rojo);
-  n.style.setProperty("--spring", p.notch_anim === "suave" ? "cubic-bezier(0.4, 0, 0.2, 1)" : p.notch_anim === "rapida" ? "cubic-bezier(0.2, 1.2, 0.4, 1)" : "cubic-bezier(0.3, 1.5, 0.5, 1)");
-  n.style.setProperty("--dur", p.notch_anim === "rapida" ? "0.28s" : p.notch_anim === "suave" ? "0.55s" : "0.45s");
-  $("#nclock").textContent = clockText(d, p);
-  $("#ndate").textContent = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
-  $("#rest-hint").textContent = REST[p.notch_reposo] || "";
-  $$("#tab-notch .row").forEach(r => r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")));
+  n.style.setProperty("--on", ["rojo"].includes(p.notch_color) ? "#fff" : "#10160e");
+  n.style.background = FILL[p.notch_fondo] || FILL.negro;
+  n.style.opacity = p.notch === "apagado" ? 0.25 : p.notch_opacidad;
+  const at = posOf(p.notch_pos), up = pillUp(at.y);
+  n.style.borderRadius = corners(ROUND[p.notch_redondez] || ROUND.normal, at.x, at.y <= 0.001 && !up, at.y >= 0.999 && up);
+  $("#notch-editor").dataset.at = at.x <= 0.02 ? "l" : at.x >= 0.98 ? "r" : "c";
+  $("#dot-row").classList.toggle("dim", !onSide());
+  const rest = p.notch_auto_ocultar ? "barra" : p.notch_reposo;
+  $$("[data-bind='pc.notch_reposo'] button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === rest));
+  $("#rest-hint").textContent = REST[rest] || "";
+  $("#mini-row").classList.toggle("dim", rest !== "mini" || onSide() && p.notch_punto);
+  $("#nmap").classList.toggle("off", p.notch === "apagado");
+  const mon = (S.monitors || []).filter(m => m.w && m.h);
+  const scr = p.notch === "arriba" ? [...mon].sort((x, y) => x.y - y.y)[0] : mon.find(m => m.primary);
+  if (scr) $("#nmap").style.aspectRatio = `${scr.w} / ${scr.h}`;
+  cloneOpen();
+  movePill();
+  $$("#tab-notch .row").forEach(r => { if (r.id !== "mini-row" && r.id !== "dot-row") r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")); });
+  tick();
 }
 
-setInterval(() => { if (S.config && !$("#tab-notch").hidden) renderNotch(); }, 1000);
+setInterval(() => { if (S && !$("#tab-notch").hidden) tick(); }, 1000);
 
 function renderListen() {
   const v = S.config.voice;
@@ -168,11 +204,10 @@ function renderListen() {
   $$("#listen button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
   $("#listen-hint").textContent = LISTEN[mode] || "";
   $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
+  $("#ptt-row").hidden = mode !== "ptt";
   $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
-  const off = mode === "apagado";
-  $$("#tab-oido .group:first-of-type .row").slice(1).forEach(r => r.classList.toggle("dim", off));
-  if (!off) $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
-  $$("#tab-oido .group").slice(1).forEach(g => g.classList.toggle("dim", off));
+  $("#listen-more").classList.toggle("dim", mode === "apagado");
+  $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
   const [a, b] = (v.quiet_hours || "").split("-");
   const on = !!v.quiet_hours;
   $("#q-on").checked = on;
@@ -205,6 +240,108 @@ function renderStage() {
     void frog.offsetWidth;
     frog.classList.add("pop");
   }
+}
+
+let macroEdit = -1;
+
+function macroForm(i) {
+  macroEdit = i;
+  const m = i >= 0 ? S.config.macros[i] : null;
+  $("#macro-phrase").value = m ? m.frase : "";
+  $("#macro-steps").value = m ? m.pasos.join("\n") : "";
+  $("#macro-cancel").hidden = !m;
+  $("#macro-save").textContent = m ? "Guardar cambios" : "Guardar comando";
+}
+
+async function putList(name, list) {
+  const r = await pywebview.api.set_list(name, list);
+  if (r.ok) { S.config[name] = r.value; saved(); } else toast("No se guardó: " + r.error);
+  return r.ok;
+}
+
+function renderMacros() {
+  const list = $("#macros");
+  const items = S.config.macros;
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Todavía no tienes comandos.";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...items.map((m, i) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = m.frase;
+    const steps = document.createElement("span");
+    steps.className = "steps";
+    steps.textContent = m.pasos.join(" → ");
+    info.append(name, steps);
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    const edit = document.createElement("button");
+    edit.className = "btn";
+    edit.textContent = "Editar";
+    edit.setAttribute("aria-label", "Editar " + m.frase);
+    edit.onclick = () => macroForm(i);
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "Borrar";
+    del.setAttribute("aria-label", "Borrar " + m.frase);
+    del.onclick = async () => {
+      if (await putList("macros", items.filter((_, j) => j !== i))) { macroForm(-1); renderMacros(); }
+    };
+    acts.append(edit, del);
+    li.append(info, acts);
+    return li;
+  }));
+}
+
+async function saveMacro() {
+  const entry = { frase: $("#macro-phrase").value.trim(), pasos: $("#macro-steps").value.split("\n").map(s => s.trim()).filter(Boolean) };
+  const next = S.config.macros.slice();
+  if (macroEdit >= 0) next[macroEdit] = entry; else next.push(entry);
+  if (await putList("macros", next)) { macroForm(-1); renderMacros(); }
+}
+
+const APP_LABEL = { callado: "Callado", sin_comentarios: "Sin comentarios", ocultar: "Ocultar" };
+
+function renderApps() {
+  const list = $("#apps");
+  const items = S.config.apps;
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Sin reglas por app.";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(...items.map((a, i) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = a.proceso;
+    const what = document.createElement("span");
+    what.className = "steps";
+    what.textContent = APP_LABEL[a.accion] || a.accion;
+    info.append(name, what);
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "Quitar";
+    del.setAttribute("aria-label", "Quitar " + a.proceso);
+    del.onclick = async () => { if (await putList("apps", items.filter((_, j) => j !== i))) renderApps(); };
+    li.append(info, del);
+    return li;
+  }));
+}
+
+async function addApp() {
+  const proceso = $("#app-proc").value.trim();
+  if (!proceso) return;
+  const next = S.config.apps.filter(a => a.proceso !== proceso.toLowerCase());
+  next.push({ proceso, accion: $("#app-act").value });
+  if (await putList("apps", next)) { $("#app-proc").value = ""; renderApps(); }
 }
 
 function renderPhone() {
@@ -241,6 +378,41 @@ function renderPhone() {
   }));
 }
 
+const WA = {
+  off: ["Sin conectar", "Escanea un código con tu celular para empezar."],
+  starting: ["Conectando", "Preparando el código."],
+  qr: ["Escanea el código", "Cambia solo cada pocos segundos."],
+  on: ["Conectado", "Ya puedes pedirle que lea o mande mensajes."],
+  reconnecting: ["Reconectando", "Vuelve solo en cuanto haya conexión."],
+  error: ["No se pudo conectar", ""],
+};
+let waTimer = 0;
+let waAsked = 0;
+
+function renderWa() {
+  const w = S.whatsapp;
+  const waiting = waAsked && Date.now() - waAsked < 15000 && w.status === "off" && !w.linked;
+  const status = waiting ? "starting" : w.status;
+  const [title, hint] = WA[status] || WA.off;
+  const busy = status === "starting" || status === "qr";
+  $("#wa-title").textContent = title;
+  $("#wa-hint").textContent = w.error || hint;
+  $("#wa-box").hidden = status !== "qr" || !w.qr;
+  if (w.qr) $("#wa-qr").src = w.qr; else $("#wa-qr").removeAttribute("src");
+  const b = $("#wa-act");
+  const op = w.linked ? "unlink" : busy ? "cancel" : "link";
+  b.dataset.op = op;
+  b.textContent = { unlink: "Desvincular", cancel: "Cancelar", link: "Conectar" }[op];
+  b.className = "btn " + { unlink: "danger", cancel: "", link: "primary" }[op];
+}
+
+async function pollWa() {
+  if ($("#tab-whatsapp").hidden) return;
+  S.whatsapp = await pywebview.api.whatsapp_state();
+  if (S.whatsapp.status !== "off") waAsked = 0;
+  renderWa();
+}
+
 function hideCode(msg, kind) {
   clearInterval(pairTimer);
   $("#pair-box").hidden = true;
@@ -270,15 +442,10 @@ function showCode(r) {
   }, 1000);
 }
 
-function renderPin(pin) {
-  $("#pin-text").textContent = pin ? `Sentado en su nenúfar (${Math.round(pin.x)}, ${Math.round(pin.y)}).` : "Anda libre por el escritorio.";
-  $("#unpin").disabled = !pin;
-}
-
 function renderKey() {
   const pill = $("#key-pill");
   pill.classList.toggle("ok", S.has_key || S.env_key);
-  $("span", pill).textContent = S.has_key ? "Key guardada" : S.env_key ? "GEMINI_API_KEY" : "Sin key";
+  $("span", pill).textContent = S.has_key ? "Llave guardada" : S.env_key ? "GEMINI_API_KEY" : "Sin llave";
   $("#key-del").disabled = !S.has_key;
   $("#key-test").disabled = !S.has_key && !S.env_key;
 }
@@ -310,12 +477,64 @@ function renderStartup() {
     : (st.found ? "La ruta del comando no existe." : "No encontré Sapo.exe. Escribe el comando abajo para habilitarlo.");
 }
 
+let meterTimer = 0;
+let meterBusy = false;
+let meterLevel = 0;
+
+function paintMeter(v) {
+  meterLevel = v;
+  const m = $("#meter");
+  m.style.setProperty("--p", Math.round(v * 100) + "%");
+  m.setAttribute("aria-valuenow", Math.round(v * 100));
+}
+
+async function meterTick() {
+  if (meterBusy || !meterTimer) return;
+  meterBusy = true;
+  try {
+    const r = await pywebview.api.mic_level(S.config.voice.mic);
+    if (!meterTimer) return;
+    if (r.ok) {
+      paintMeter(Math.max(r.level, meterLevel * 0.82));
+      $("#meter-hint").textContent = r.level > 0.02 ? "Te oigo." : "Habla y mira que se mueva.";
+    } else {
+      paintMeter(0);
+      $("#meter-hint").textContent = r.error;
+    }
+  } finally {
+    meterBusy = false;
+  }
+}
+
+function meterStart() {
+  if (!meterTimer) meterTimer = setInterval(meterTick, 66);
+}
+
+function meterStop() {
+  if (!meterTimer) return;
+  clearInterval(meterTimer);
+  meterTimer = 0;
+  paintMeter(0);
+  pywebview.api.mic_stop();
+}
+
+function onOido() {
+  return $("#tab-voz") && !$("#tab-voz").hidden;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) meterStop();
+  else if (onOido()) meterStart();
+});
+window.addEventListener("pagehide", meterStop);
+
 function showTab(b) {
   $$("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
   $$(".tab").forEach(t => (t.hidden = t.id !== "tab-" + b.dataset.tab));
   $(".nav-mark").style.setProperty("--y", b.offsetTop + "px");
   $("#bar-tab").textContent = b.lastChild.textContent;
   $("main").scrollTop = 0;
+  if (b.dataset.tab === "voz") meterStart(); else meterStop();
 }
 
 async function saveQuiet() {
@@ -366,10 +585,11 @@ function bind() {
   $$(".seg[data-bind]").forEach(seg => $$("button", seg).forEach(b => (b.onclick = async () => {
     const path = seg.dataset.bind;
     const v = seg.dataset.type === "int" ? Number(b.dataset.v) : b.dataset.v;
+    if (path === "pc.notch_reposo" && S.config.pc.notch_auto_ocultar) await put("pc.notch_auto_ocultar", false);
     if (await put(path, v)) {
       if (path === "voice.engine") {
         const list = S.voices[v === "local" ? "local" : "gemini"];
-        if (!list.includes(S.config.voice.voice)) await put("voice.voice", list[0]);
+        if (!list.includes(S.config.voice.voice)) await put("voice.voice", v === "local" ? "ef_dora" : "Zephyr");
       }
       render();
     }
@@ -393,14 +613,10 @@ function bind() {
     put(s.dataset.bind, v);
   }));
 
+  $("#voice-test").onclick = testVoice;
   $("#q-on").onchange = saveQuiet;
   $("#q-from").onchange = saveQuiet;
   $("#q-to").onchange = saveQuiet;
-
-  $("#unpin").onclick = async () => {
-    const r = await pywebview.api.unpin();
-    if (r.ok) { S.config.pc.pin = null; renderPin(null); saved(); } else toast(r.error);
-  };
 
   $("#key-save").onclick = saveKey;
   $("#key").onkeydown = e => { if (e.key === "Enter") saveKey(); };
@@ -416,7 +632,7 @@ function bind() {
   };
   $("#key-del").onclick = async () => {
     const r = await pywebview.api.delete_key();
-    if (r.ok) { S.has_key = false; renderKey(); $("#key-result").className = "result"; $("#key-result").textContent = "Key borrada de esta PC."; }
+    if (r.ok) { S.has_key = false; renderKey(); $("#key-result").className = "result"; $("#key-result").textContent = "Llave borrada de esta PC."; }
     else toast(r.error);
   };
 
@@ -438,7 +654,21 @@ function bind() {
     render();
   }));
 
+  $("#macro-save").onclick = saveMacro;
+  $("#macro-cancel").onclick = () => macroForm(-1);
+  $("#app-add").onclick = addApp;
+  $("#app-proc").onkeydown = e => { if (e.key === "Enter") addApp(); };
+
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
+  $("#wa-act").onclick = async () => {
+    const op = $("#wa-act").dataset.op;
+    const r = await pywebview.api.whatsapp_order(op);
+    if (!r.ok) { toast(r.error); return; }
+    waAsked = op === "link" ? Date.now() : 0;
+    renderWa();
+  };
+  clearInterval(waTimer);
+  waTimer = setInterval(pollWa, 1000);
   $("#pair-new").onclick = async () => {
     const r = await pywebview.api.phone_pair();
     if (!r.ok) { toast(r.error); return; }
@@ -476,7 +706,7 @@ async function saveKey() {
   if (r.ok) {
     S.has_key = true;
     res.className = "result ok";
-    res.textContent = "Key guardada y cifrada. Dale a Probar para revisarla.";
+    res.textContent = "Llave guardada y cifrada. Dale a Probar para revisarla.";
     saved();
   } else {
     res.className = "result bad";
@@ -514,9 +744,18 @@ function gallery() {
 
 const ZONE_NAMES = ["izq", "der", "abajo"];
 const WIDGET_MAX = 12;
-const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["ia", "cpu", "gpu", "ram", "bateria"], abajo: ["animo", "energia", "hambre", "cerebro", "encendida", "temporizador", "sonido"] };
-let picked = null;
-let dragId = null;
+const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "clima", "avisos", "ia"], abajo: ["animo", "energia", "hambre", "gpu", "red", "disco", "bateria", "temporizador"] };
+const HOME = { sapo: "izq", fecha: "izq", reloj: "izq", animo: "abajo", energia: "abajo", hambre: "abajo", temporizador: "abajo", sonido: "abajo" };
+const level = (id, color, v) => `<defs><linearGradient id="lv-${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="${v}" stop-color="${color}"/><stop offset="${v}" stop-color="${color}" stop-opacity=".28"/></linearGradient></defs>`;
+const ICONS = {
+  energia: level("energia", "#f2c14e", 0.8) + '<path d="M13.8 2 5.5 13.2h5.2L9.2 22l9.3-12h-5.6z" fill="url(#lv-energia)" stroke="#f2c14e" stroke-width="1" stroke-linejoin="round"/>',
+  animo: level("animo", "#ef7d95", 0.7) + '<path d="M12 21C4.500 15.500 2.500 12 2.500 8.600 2.500 5.700 4.700 3.700 7.300 3.700c2 0 3.700 1.100 4.700 2.900 1-1.800 2.700-2.900 4.700-2.900 2.600 0 4.800 2 4.800 4.900 0 3.400-2 6.900-9.500 12.400z" fill="url(#lv-animo)"/>',
+  hambre: level("hambre", "#7fd08a", 0.8) + '<path d="M12 7.400C10.600 6 8.700 5.600 7 6.100 4.300 6.900 3 9.500 3.200 12.600 3.500 17 6.300 21.500 9 21.500c1.200 0 1.900-.6 3-.6s1.800.6 3 .6c2.700 0 5.500-4.500 5.800-8.900.2-3.100-1.100-5.700-3.800-6.500-1.700-.5-3.600-.1-5 1.300z" fill="url(#lv-hambre)"/><path d="M12.200 5.600c.2-2.200 1.700-3.700 4-3.900-.1 2.300-1.700 3.800-4 3.900z" fill="#7fd08a"/>',
+};
+const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock" };
+const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
+const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
+const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 
 function cloneLayout(l) {
   return { izq: [...l.izq], der: [...l.der], abajo: [...l.abajo] };
@@ -527,11 +766,22 @@ function widgetName(id) {
   return w ? w.name : id;
 }
 
+const PETS = ["energia", "animo", "hambre"], CHIPS = ["temporizador", "cronometro", "sonido"], TOP_ONLY = ["reloj", "fecha", "clima", "recordatorio", "musica", "sapo"];
+const partOf = id => PETS.includes(id) ? "zpets" : CHIPS.includes(id) ? "zchips" : "ztiles";
+const boxOf = (zone, id) => $(zone === "abajo" ? "#nn ." + partOf(id) : `#nn .zone[data-zone="${zone}"] .zitems`);
+
+function iaText(who) {
+  const l = ((S.ia || {}).usage || []).filter(u => u.provider === who && u.five_hour != null).slice(0, 3).map(u => Math.round(u.five_hour));
+  return l.length ? l.join(" · ") + "%" : SAMPLE[who];
+}
+
 function layoutWith(id, zone, index) {
+  if (zone === "abajo" && TOP_ONLY.includes(id)) { toast("Eso ya sale fijo al abrir. Ponlo en la barra."); return null; }
   const next = cloneLayout(S.config.pc.notch_layout);
   for (const z of ZONE_NAMES) next[z] = next[z].filter(v => v !== id);
   if (zone) {
-    if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " widgets por zona."); return null; }
+    if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " por zona."); return null; }
+    if (typeof index === "string") index = next[zone].includes(index) ? next[zone].indexOf(index) : undefined;
     next[zone].splice(Math.max(0, Math.min(index ?? next[zone].length, next[zone].length)), 0, id);
   }
   return next;
@@ -541,164 +791,500 @@ async function saveLayout(next) {
   if (!next) return;
   const prev = S.config.pc.notch_layout;
   S.config.pc.notch_layout = next;
-  picked = null;
   renderLayout();
   const ok = await put("pc.notch_layout", next);
   if (!ok) { S.config.pc.notch_layout = prev; renderLayout(); }
 }
 
-function wchip(id, opts = {}) {
-  const el = document.createElement("div");
-  el.className = "wchip";
-  el.dataset.id = id;
-  el.setAttribute("role", "listitem");
-  el.tabIndex = 0;
-  el.draggable = true;
-  el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || "";
-  el.textContent = widgetName(id);
-  el.setAttribute("aria-pressed", String(picked === id));
-  if (opts.used) el.classList.add("used");
-  el.ondragstart = e => {
-    dragId = id;
-    picked = null;
-    e.dataTransfer.setData("text/plain", id);
-    e.dataTransfer.effectAllowed = "move";
-    requestAnimationFrame(() => el.classList.add("drag"));
-  };
-  el.ondragend = () => { dragId = null; el.classList.remove("drag"); clearMarks(); };
-  el.onclick = e => {
-    e.stopPropagation();
-    if (picked && picked !== id && el.parentElement.parentElement.dataset.zone) {
-      const zone = el.parentElement.parentElement.dataset.zone;
-      const idx = [...el.parentElement.children].indexOf(el);
-      saveLayout(layoutWith(picked, zone, idx));
-      return;
+const glyph = name => `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[name] || ""}</g>`;
+const brand = id => `<g fill="${BRAND_COLOR[id]}">${BRANDS[id]}</g>`;
+
+function icon(id) {
+  if (id === "sapo") return '<svg class="wfrog" viewBox="0 0 44 36" aria-hidden="true"><use href="#frog" width="44" height="36"/></svg>';
+  const art = ICONS[id] || (BRANDS[id] ? brand(id) : id === "ia" ? brand("claude") : glyph(WIDGET_GLYPH[id] || "sparkles"));
+  return `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${art}</svg>`;
+}
+
+const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+const GLIDE = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+function flip(sel, change) {
+  const from = new Map($$(sel).map(e => [e.dataset.id, e.getBoundingClientRect()]));
+  change();
+  if (CALM.matches) return;
+  $$(sel).forEach(e => {
+    e.getAnimations().forEach(x => x instanceof CSSTransition || x.cancel());
+    const a = from.get(e.dataset.id), b = e.getBoundingClientRect();
+    if (!a) { e.animate([{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "none" }], { duration: 160, easing: GLIDE }); return; }
+    const x = a.left - b.left, y = a.top - b.top;
+    if (Math.abs(x) + Math.abs(y) > 0.5) e.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 220, easing: GLIDE });
+  });
+}
+
+function lift(e, el, hooks) {
+  if (e.button) return;
+  const x0 = e.clientX, y0 = e.clientY, r = el.getBoundingClientRect();
+  let ghost = null;
+  const move = v => {
+    if (!ghost) {
+      if (Math.hypot(v.clientX - x0, v.clientY - y0) < 5) return;
+      ghost = el.cloneNode(true);
+      ghost.classList.add("ghost");
+      ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+      document.body.append(ghost);
+      hooks.start();
     }
-    picked = picked === id ? null : id;
-    renderLayout();
-    const again = $(`#notch-editor .wchip[data-id="${id}"]`);
-    if (again) again.focus();
+    ghost.style.transform = `translate(${v.clientX - x0}px, ${v.clientY - y0}px) scale(1.04)`;
+    hooks.move(v.clientX, v.clientY);
   };
-  el.onkeydown = e => chipKey(e, el, id);
-  return el;
-}
-
-function locate(id) {
-  const l = S.config.pc.notch_layout;
-  for (const z of ZONE_NAMES) { const i = l[z].indexOf(id); if (i >= 0) return [z, i]; }
-  return [null, -1];
-}
-
-function chipKey(e, el, id) {
-  const [zone, idx] = locate(id);
-  const moveTo = (z, i) => { saveLayout(layoutWith(id, z, i)).then(() => { const n = $(`#notch-editor .wchip[data-id="${id}"]`); if (n) n.focus(); }); };
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.onclick(e); return; }
-  if (!zone) return;
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-    e.preventDefault();
-    const to = idx + (e.key === "ArrowLeft" ? -1 : 1);
-    if (to >= 0 && to < S.config.pc.notch_layout[zone].length) moveTo(zone, to);
-  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    const order = e.key === "ArrowDown" ? { izq: "abajo", der: "abajo", abajo: "abajo" } : { abajo: "izq", izq: "izq", der: "der" };
-    if (order[zone] !== zone) moveTo(order[zone], undefined);
-  } else if (e.key === "Delete" || e.key === "Backspace") {
-    e.preventDefault();
-    saveLayout(layoutWith(id, null));
-  }
-}
-
-function clearMarks() {
-  $$("#notch-editor .over, #notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("over", "before", "tail-mark"));
+  const end = async v => {
+    ["pointermove", "pointerup", "pointercancel", "keydown"].forEach((t, i) => window.removeEventListener(t, [move, end, end, esc][i]));
+    if (!ghost) return;
+    window.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("click", stop, true), 0);
+    const hole = hooks.end(v.type === "pointerup"), g = ghost;
+    if (hole && !CALM.matches) {
+      const b = hole.getBoundingClientRect();
+      await g.animate([{ transform: g.style.transform }, { transform: `translate(${b.left - r.left}px, ${b.top - r.top}px)` }], { duration: 180, easing: GLIDE }).finished.catch(() => {});
+    }
+    g.remove();
+    $$(".hole").forEach(n => n.classList.remove("hole"));
+  };
+  const stop = v => { v.stopPropagation(); v.preventDefault(); };
+  const esc = v => { if (v.key === "Escape") end(v); };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  window.addEventListener("keydown", esc);
 }
 
 function dropIndex(box, x, y) {
-  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
+  const s = (box.id === "npalette" ? $("#notch-editor") : $("#nn")).getBoundingClientRect(), kids = $$(".w:not(.hole)", box);
   for (let i = 0; i < kids.length; i++) {
-    const r = kids[i].getBoundingClientRect();
-    if (y < r.top) return i;
-    if (y <= r.bottom && x < r.left + r.width / 2) return i;
+    const k = kids[i], l = s.left + k.offsetLeft, t = s.top + k.offsetTop;
+    if (y < t || y <= t + k.offsetHeight && x < l + k.offsetWidth / 2) return i;
   }
   return kids.length;
 }
 
-function markDrop(box, idx) {
-  $$("#notch-editor .before, #notch-editor .tail-mark").forEach(n => n.classList.remove("before", "tail-mark"));
-  const kids = [...box.children].filter(k => k.classList.contains("wchip") && !k.classList.contains("drag"));
-  if (idx < kids.length) kids[idx].classList.add("before");
-  else box.classList.add("tail-mark");
+function dragWidget(e, el, id, zone) {
+  if (e.target.closest(".wx")) return;
+  const stage = $("#notch-editor");
+  let at = null, hole = el;
+  const inside = (n, x, y, m) => { const r = n.getBoundingClientRect(); return x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m; };
+  lift(e, el, {
+    start() { stage.classList.add("dragging"); hole.classList.add("hole"); },
+    move(x, y) {
+      const z = $$("#nn .zone").find(n => inside(n, x, y, 4));
+      const tray = !z && inside($(".tray"), x, y, 4);
+      $$(".zone, .tray", stage).forEach(n => n.classList.toggle("over", n === z || tray && n.matches(".tray")));
+      if (!z && !tray) return;
+      const name = z ? z.dataset.zone : null;
+      if (name === "abajo" && TOP_ONLY.includes(id)) return;
+      const box = z ? boxOf(name, id) : $("#npalette");
+      if (z && $$(".w:not(.hole)", z).length >= WIDGET_MAX) return;
+      const i = dropIndex(box, x, y);
+      if (at && at.zone === name && at.i === i) return;
+      const next = $$(".w:not(.hole)", box)[i];
+      at = { zone: name, i, before: next ? next.dataset.id : undefined };
+      flip("#notch-editor .w", () => {
+        const next = widget(id, name);
+        next.classList.add("hole");
+        hole.remove();
+        box.insertBefore(next, $$(".w", box)[i] || null);
+        hole = next;
+      });
+    },
+    end(ok) {
+      stage.classList.remove("dragging");
+      $$(".over", stage).forEach(n => n.classList.remove("over"));
+      if (ok && at) saveLayout(layoutWith(id, at.zone, at.before));
+      else renderLayout();
+      const n = $(`#notch-editor .w[data-id="${id}"]`);
+      if (n) n.classList.add("hole");
+      return n;
+    },
+  });
+}
+
+function iaCards() {
+  const all = ((S.ia || {}).usage || []).filter(u => S.config.pc["notch_" + u.provider] !== false).slice(0, 2);
+  const list = all.length ? all : [{ name: "Claude", provider: "claude", five_hour: 30 }];
+  const box = document.createElement("div");
+  list.forEach(u => {
+    const c = document.createElement("span"), v = u.five_hour;
+    c.className = "ia-card";
+    c.innerHTML = icon(u.provider) + `<span><small></small><b>${v == null ? "--" : Math.round(v) + "%"}</b><i style="--v:${v || 0}%;--c:${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : BRAND_COLOR[u.provider]}"></i></span>`;
+    $("small", c).textContent = u.name;
+    box.append(c);
+  });
+  return box.innerHTML;
+}
+
+function widget(id, zone) {
+  const el = document.createElement("div");
+  const name = widgetName(id);
+  el.className = "w" + (zone ? "" : " w-add");
+  el.dataset.id = id;
+  el.setAttribute("role", "listitem");
+  el.setAttribute("aria-label", name);
+  el.tabIndex = 0;
+  el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || name;
+  const low = zone === "abajo", part = low ? partOf(id) : "";
+  if (zone) el.classList.add(low ? { zpets: "w-pet", zchips: "w-chip", ztiles: id === "ia" ? "w-ia" : "w-tile" }[part] : "w-top");
+  const val = `<b data-val>${id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || ""}</b>`;
+  if (!zone) el.innerHTML = icon(id) + "<b></b>";
+  else if (low && id === "temporizador") el.innerHTML = icon(id) + "<em>5 min</em><em>15 min</em><em>25 min</em><em>45 min</em>";
+  else if (low && id === "cronometro") el.innerHTML = "<em>Cronómetro</em>";
+  else if (low && id === "sonido") el.innerHTML = `<em class="on">${icon(id)}</em>`;
+  else if (low && id === "ia") el.innerHTML = iaCards();
+  else if (part === "ztiles") el.innerHTML = icon(id) + `<span class="wt"><small></small>${val}</span>`;
+  else if (part === "zpets" || ["sapo", "sonido", "animo", "energia", "hambre", "temporizador", "cronometro"].includes(id)) el.innerHTML = icon(id);
+  else if (id === "ia") el.innerHTML = ["claude", "codex"].filter(k => S.config.pc["notch_" + k]).map(k => icon(k) + `<b>${iaText(k)}</b>`).join("");
+  else el.innerHTML = (id === "reloj" || id === "fecha" ? "" : icon(id)) + val;
+  if (!zone) $("b", el).textContent = name;
+  if ($("small", el) && part === "ztiles" && id !== "ia") $("small", el).textContent = name;
+  if (zone) {
+    const x = document.createElement("button");
+    x.className = "wx";
+    x.tabIndex = -1;
+    x.textContent = "×";
+    x.setAttribute("aria-label", "Quitar " + name);
+    x.onclick = e => { e.stopPropagation(); saveLayout(layoutWith(id, null)); };
+    el.append(x);
+  } else el.onclick = () => saveLayout(layoutWith(id, HOME[id] || "der"));
+  el.onpointerdown = e => dragWidget(e, el, id, zone);
+  el.onkeydown = e => widgetKey(e, el, id, zone);
+  return el;
+}
+
+function widgetKey(e, el, id, zone) {
+  const go = (z, i) => { e.preventDefault(); saveLayout(layoutWith(id, z, i)); const n = $(`#nn .zone[data-zone="${z}"] .w[data-id="${id}"]`); if (n) n.focus(); };
+  if (!zone) { if (e.key === "Enter" || e.key === " ") go(HOME[id] || "der"); return; }
+  const list = S.config.pc.notch_layout[zone], idx = list.indexOf(id);
+  if (e.key === "ArrowLeft" && idx > 0) go(zone, idx - 1);
+  else if (e.key === "ArrowRight" && idx < list.length - 1) go(zone, idx + 1);
+  else if (e.key === "ArrowDown" && zone !== "abajo") go("abajo");
+  else if (e.key === "ArrowUp" && zone === "abajo") go(HOME[id] === "izq" ? "izq" : "der");
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); saveLayout(layoutWith(id, null)); }
 }
 
 function renderLayout() {
   const l = S.config.pc.notch_layout;
-  const used = new Set(ZONE_NAMES.flatMap(z => l[z]));
-  ZONE_NAMES.forEach(z => {
-    const box = $(`#nmock .zone[data-zone="${z}"] .zitems`);
-    const kids = l[z].map(id => wchip(id));
-    if (!kids.length) { const e = document.createElement("span"); e.className = "zempty"; e.textContent = "VACÍA"; kids.push(e); }
-    box.replaceChildren(...kids);
-    box.parentElement.classList.toggle("armed", !!picked);
+  const low = l.abajo.filter(id => !TOP_ONLY.includes(id)), used = new Set([...l.izq, ...l.der, ...low]);
+  const free = (S.notch_widgets || []).map(w => w.id).filter(id => !used.has(id));
+  flip("#notch-editor .w", () => {
+    ["izq", "der"].forEach(z => boxOf(z).replaceChildren(...l[z].map(id => widget(id, z))));
+    ["zpets", "ztiles", "zchips"].forEach(part => {
+      const ids = low.filter(id => partOf(id) === part), fixed = part === "zpets" ? PETS : part === "zchips" ? CHIPS : null;
+      if (fixed) ids.sort((x, y) => fixed.indexOf(x) - fixed.indexOf(y));
+      else ids.sort((x, y) => (y === "ia") - (x === "ia"));
+      $("#nn ." + part).replaceChildren(...ids.map(id => widget(id, "abajo")));
+    });
+    $("#npalette").replaceChildren(...free.map(id => widget(id, null)));
+    tick();
   });
-  const pal = $("#npalette");
-  const catalog = S.notch_widgets || [];
-  const extra = [...used].filter(id => !catalog.some(w => w.id === id));
-  pal.replaceChildren(...[...catalog.map(w => w.id), ...extra].map(id => wchip(id, { used: used.has(id) })));
-  $("#npalette-empty").hidden = catalog.length > 0;
-  pal.classList.toggle("armed", !!picked && used.has(picked));
+  $("#tray-hint").textContent = free.length ? "Toca o arrastra" : "Ya usas todo. Suelta aquí lo que quieras quitar";
+  cloneOpen();
+}
+
+function renderPages() {
+  const on = S.config.pc.notch_paginas;
+  const save = async next => {
+    const prev = S.config.pc.notch_paginas;
+    S.config.pc.notch_paginas = next;
+    renderPages();
+    if (!(await put("pc.notch_paginas", next))) { S.config.pc.notch_paginas = prev; renderPages(); }
+  };
+  const chip = id => {
+    const b = document.createElement("button"), live = on.includes(id);
+    b.className = "npage";
+    b.dataset.id = id;
+    b.setAttribute("aria-pressed", live);
+    b.innerHTML = `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${glyph(PAGES[id][0])}</svg>`;
+    b.append(PAGES[id][1]);
+    b.onclick = () => {
+      if (live && on.length === 1) { toast("Deja al menos una página."); return; }
+      save(live ? on.filter(p => p !== id) : [...on, id]);
+    };
+    if (live) b.onpointerdown = e => lift(e, b, {
+      start() { b.classList.add("hole"); },
+      move(x, y) {
+        const s = $("#npages").getBoundingClientRect();
+        const kids = $$("#npages .npage[aria-pressed=true]:not(.hole)");
+        const k = kids.find(n => { const t = s.top + n.offsetTop; return y < t || y <= t + n.offsetHeight && x < s.left + n.offsetLeft + n.offsetWidth / 2; });
+        const ref = k || $("#npages .npage[aria-pressed=false]");
+        if (b.nextElementSibling === ref) return;
+        flip("#npages .npage", () => $("#npages").insertBefore(b, ref));
+      },
+      end(ok) {
+        if (ok) save($$("#npages .npage[aria-pressed=true]").map(n => n.dataset.id)); else renderPages();
+        const n = $(`#npages .npage[data-id="${id}"]`);
+        n.classList.add("hole");
+        return n;
+      },
+    });
+    return b;
+  };
+  $("#nn-pages").innerHTML = on.map((id, i) => `<span class="nn-ico${i ? "" : " on"}"><svg class="wi" viewBox="0 0 24 24">${glyph(PAGES[id][0])}</svg></span>`).join("");
+  $("#nn-name").textContent = "Inicio";
+  cloneOpen();
+  flip("#npages .npage", () => $("#npages").replaceChildren(...on.map(chip), ...Object.keys(PAGES).filter(p => !on.includes(p)).map(chip)));
+}
+
+const ANCHORS = [[0, 0, "Arriba a la izquierda"], [0.5, 0, "Arriba al centro"], [1, 0, "Arriba a la derecha"], [0, 0.5, "Borde izquierdo"], [1, 0.5, "Borde derecho"], [0, 1, "Abajo a la izquierda"], [0.5, 1, "Abajo al centro"], [1, 1, "Abajo a la derecha"]];
+const SPRINGS = { suave: [150, 1], rebote: [190, 0.62], rapida: [480, 0.85] };
+const pill = { now: null, v: { x: 0, y: 0, w: 0, h: 0 }, open: false, held: false, raf: 0, last: 0, timer: 0, size: [0, 0] };
+
+function posOf(p) { return p === "auto" || !p ? { x: 0.5, y: 0 } : p; }
+
+function onSide() { const x = posOf(S.config.pc.notch_pos).x; return x <= 0.02 || x >= 0.98; }
+function isColumn() { return onSide() && S.config.pc.notch_abre !== "lado"; }
+
+function screenOf() {
+  const mon = (S.monitors || []).filter(m => m.w && m.h);
+  return (S.config.pc.notch === "arriba" ? [...mon].sort((x, y) => x.y - y.y)[0] : mon.find(m => m.primary)) || { w: 1920, h: 1080 };
+}
+
+function pillUp(y) {
+  const p = S.config.pc, h = screenOf().h, need = 400 * p.notch_escala;
+  if (y <= 0.001) return false;
+  if (y >= 0.999) return true;
+  if (onSide() && p.notch_abre === "arriba" && y * h >= need) return true;
+  if (onSide() && p.notch_abre === "abajo" && (1 - y) * h >= need) return false;
+  return y > 0.5;
+}
+
+function corners(r, x, top, bottom) {
+  const l = x <= 0.02, e = x >= 0.98;
+  return [top || l, top || e, bottom || e, bottom || l].map(f => (f ? 0 : r) + "px").join(" ");
+}
+
+function columnEl() {
+  const l = S.config.pc.notch_layout, el = document.createElement("div");
+  el.className = "ncol";
+  let left = 356;
+  [...l.izq, ...l.der].forEach(id => {
+    const text = id === "reloj" ? clockText(new Date(), { ...S.config.pc, notch_segundos: false }).replace(/ .*/, "") : id === "fecha" ? new Date().getDate() + " " + new Date().toLocaleDateString("es-MX", { month: "short" }).replace(".", "") : ["sapo", "musica", "sonido", "animo", "energia", "hambre"].includes(id) ? "" : id === "ia" ? iaText("claude") : id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || "";
+    const h = id === "sapo" ? 40 : text ? 38 : 32;
+    if (left < h) return;
+    left -= h;
+    const d = document.createElement("div");
+    d.style.height = h + "px";
+    d.innerHTML = icon(id) + (text ? "<b></b>" : "");
+    if (text) $("b", d).textContent = text;
+    el.append(d);
+  });
+  const foot = document.createElement("div");
+  foot.className = "ncol-foot";
+  foot.innerHTML = icon2("settings") + icon2(posOf(S.config.pc.notch_pos).x < 0.5 ? "chevron-right" : "chevron-left");
+  el.append(foot);
+  return el;
+}
+
+const icon2 = name => `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${glyph(name)}</svg>`;
+
+function cloneOpen() {
+  const box = $("#np-open"), nn = $("#nn");
+  if (!nn.offsetWidth) return;
+  let el;
+  if (isColumn()) el = columnEl();
+  else {
+    el = nn.cloneNode(true);
+    el.style.width = nn.offsetWidth + "px";
+    [el, ...$$("[id]", el)].forEach(n => n.removeAttribute("id"));
+    $$("[tabindex]", el).forEach(n => n.removeAttribute("tabindex"));
+    $$(".wx", el).forEach(n => n.remove());
+    el.style.background = "none";
+    el.style.opacity = 1;
+  }
+  box.replaceChildren(el);
+  pill.size = [el.offsetWidth, el.offsetHeight];
+  movePill();
+}
+
+function pillGoal() {
+  const m = $("#nmap"), p = S.config.pc, at = posOf(p.notch_pos), k = p.notch_escala, side = onSide();
+  const rest = p.notch_auto_ocultar ? "barra" : p.notch_reposo, dot = side && p.notch_punto;
+  const W = m.clientWidth, H = m.clientHeight, s = W / screenOf().w * 1.45;
+  const [w, h] = pill.open ? [pill.size[0] * s, pill.size[1] * s] : dot ? [9, 9] : rest === "barra" ? [46, 4] : rest === "abierto" ? [128, 16] : [58, 16];
+  const half = w * k / 2, gap = pill.open || rest !== "barra" && !dot ? 0 : 3;
+  return { x: side ? (at.x < 0.5 ? half + gap : W - half - gap) : Math.max(half + 3, Math.min(W - half - 3, at.x * W)), y: at.y * H, w: w * k, h: h * k };
+}
+
+function drawPill() {
+  const n = $("#npill"), H = $("#nmap").clientHeight, s = pill.now, p = S.config.pc, at = posOf(p.notch_pos);
+  const low = pillUp(s.y / H), w = Math.max(6, s.w), h = Math.max(3, s.h), dot = onSide() && p.notch_punto && !pill.held;
+  const small = w < 14, gap = small || h < 6 ? 3 : 0;
+  const r = Math.min(Math.min(w, h) / 2, { cuadrado: 3, normal: 7, redondo: 12 }[p.notch_redondez] || 7);
+  const shape = small || h < 6 || pill.held ? r + "px" : corners(r, at.x, s.y < 2, s.y > H - 2);
+  const y = low ? s.y - h - gap : s.y + gap, lit = !pill.open && (dot && small || h < 6);
+  n.style.cssText = `width:${w}px;height:${h}px;transform:translate(${s.x - w / 2}px,${y}px);border-radius:${shape};background:${lit ? "#cdcdd2" : FILL[p.notch_fondo] || FILL.negro};opacity:${p.notch === "apagado" ? 0.2 : p.notch_opacidad};--acc:${ACCENT[p.notch_color] || ACCENT.rojo}`;
+  $(".np-rest", n).style.visibility = w < 40 || h < 10 ? "hidden" : "";
+  if (pill.size[0]) $("#np-open").style.transform = `scale(${w / pill.size[0]})`;
+}
+
+function runPill(t) {
+  const goal = pillGoal(), [k, z] = SPRINGS[S.config.pc.notch_anim] || SPRINGS.rebote, c = 2 * z * Math.sqrt(k);
+  let left = Math.min(0.05, (t - pill.last) / 1000 || 0.016), busy = false;
+  pill.last = t;
+  while (left > 0) {
+    const dt = Math.min(left, 0.004);
+    left -= dt;
+    for (const a in goal) {
+      if (pill.held && (a === "x" || a === "y")) continue;
+      pill.v[a] += (k * (goal[a] - pill.now[a]) - c * pill.v[a]) * dt;
+      pill.now[a] += pill.v[a] * dt;
+    }
+  }
+  for (const a in goal) {
+    if (pill.held && (a === "x" || a === "y")) continue;
+    if (Math.abs(goal[a] - pill.now[a]) > 0.1 || Math.abs(pill.v[a]) > 1) busy = true;
+    else { pill.now[a] = goal[a]; pill.v[a] = 0; }
+  }
+  drawPill();
+  pill.raf = busy ? requestAnimationFrame(runPill) : 0;
+}
+
+function movePill() {
+  if (!$("#nmap").clientWidth) return;
+  if (!pill.now || CALM.matches) { pill.now = pillGoal(); drawPill(); return; }
+  if (!pill.raf) { pill.last = performance.now(); pill.raf = requestAnimationFrame(runPill); }
+}
+
+function openPill(on) {
+  pill.open = on;
+  $("#npill").classList.toggle("open", on);
+  movePill();
+}
+
+function demoPill() {
+  clearTimeout(pill.timer);
+  openPill(true);
+  pill.timer = setTimeout(() => openPill(false), 1100);
+}
+
+async function savePos(x, y) {
+  const prev = S.config.pc.notch_pos, next = x === 0.5 && y === 0 ? "auto" : { x, y };
+  S.config.pc.notch_pos = next;
+  renderPos();
+  if (!(await put("pc.notch_pos", next))) { S.config.pc.notch_pos = prev; renderPos(); }
+}
+
+function snapPos(x, y, half) {
+  const m = $("#nmap"), W = m.clientWidth, H = m.clientHeight, near = 16;
+  const sx = Math.abs(x - W / 2) < near ? 0.5 : x - half < near ? 0 : W - x - half < near ? 1 : Math.round(x / W * 1000) / 1000;
+  const sy = y < near + 8 ? 0 : H - y < near + 8 ? 1 : Math.round(y / H * 1000) / 1000;
+  return [sx, sy];
+}
+
+function markAnchor(x, y) {
+  $$("#anchors button").forEach((b, i) => b.setAttribute("aria-checked", ANCHORS[i][0] === x && ANCHORS[i][1] === y));
+}
+
+function initMap() {
+  const map = $("#nmap"), n = $("#npill");
+  $$("[data-brand]").forEach(e => (e.innerHTML = brand(e.dataset.brand)));
+  $("#anchors").replaceChildren(...ANCHORS.map(([x, y, name]) => {
+    const b = document.createElement("button");
+    b.style.cssText = `--x:${x};--y:${y}`;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-label", name);
+    b.title = name;
+    b.onclick = () => savePos(x, y);
+    return b;
+  }));
+  n.onpointerenter = () => { clearTimeout(pill.timer); if (!pill.held) openPill(true); };
+  n.onpointerleave = () => { if (!pill.held) openPill(false); };
+  n.onpointerdown = e => {
+    if (e.button || !pill.now) return;
+    e.preventDefault();
+    n.setPointerCapture(e.pointerId);
+    clearTimeout(pill.timer);
+    const r = map.getBoundingClientRect(), H = map.clientHeight;
+    const gx = e.clientX - r.left - pill.now.x;
+    let moved = false, spot = null;
+    pill.held = true;
+    pill.v.x = pill.v.y = 0;
+    n.onpointermove = v => {
+      if (!moved && Math.hypot(v.clientX - e.clientX, v.clientY - e.clientY) < 4) return;
+      if (!moved) { moved = true; map.classList.add("moving"); openPill(false); }
+      const half = pill.now.w / 2, y = v.clientY - r.top;
+      pill.now.x = Math.max(half, Math.min(map.clientWidth - half, v.clientX - r.left - gx * Math.min(1, half / 75)));
+      pill.now.y = Math.max(0, Math.min(H, y > H / 2 ? y + pill.now.h / 2 : y - pill.now.h / 2));
+      spot = snapPos(pill.now.x, pill.now.y, half);
+      markAnchor(...spot);
+      drawPill();
+    };
+    n.onpointerup = n.onpointercancel = () => {
+      n.onpointermove = n.onpointerup = n.onpointercancel = null;
+      pill.held = false;
+      map.classList.remove("moving");
+      if (spot) savePos(...spot); else demoPill();
+    };
+  };
+  new ResizeObserver(() => { if (map.clientWidth) { pill.now = pillGoal(); drawPill(); } }).observe(map);
 }
 
 function initLayout() {
-  $$("#notch-editor .zone").forEach(zone => {
-    const box = $(".zitems", zone);
-    const z = zone.dataset.zone;
-    zone.ondragover = e => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; zone.classList.add("over"); markDrop(box, dropIndex(box, e.clientX, e.clientY)); };
-    zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) clearMarks(); };
-    zone.ondrop = e => {
-      e.preventDefault();
-      const id = dragId || e.dataTransfer.getData("text/plain");
-      const idx = dropIndex(box, e.clientX, e.clientY);
-      clearMarks();
-      if (id) saveLayout(layoutWith(id, z, idx));
-    };
-    zone.onclick = () => { if (picked) saveLayout(layoutWith(picked, z, undefined)); };
-    zone.onkeydown = e => { if (e.target === zone && (e.key === "Enter" || e.key === " ") && picked) { e.preventDefault(); saveLayout(layoutWith(picked, z, undefined)); } };
-  });
-  const pal = $("#npalette");
-  pal.ondragover = e => { if (!dragId) return; e.preventDefault(); pal.classList.add("over"); };
-  pal.ondragleave = () => pal.classList.remove("over");
-  pal.ondrop = e => { e.preventDefault(); pal.classList.remove("over"); const id = dragId || e.dataTransfer.getData("text/plain"); if (id) saveLayout(layoutWith(id, null)); };
-  pal.onclick = () => { if (picked && locate(picked)[0]) saveLayout(layoutWith(picked, null)); };
+  initMap();
+  $$("[data-glyph]").forEach(e => (e.innerHTML = icon2(e.dataset.glyph)));
+  $("#go-accounts").onclick = () => { showTab($('nav button[data-tab="cerebro"]')); $("#ia-group").scrollIntoView(); $("#ia-name").focus({ preventScroll: true }); };
   $("#nlayout-reset").onclick = () => saveLayout(cloneLayout(DEFAULT_LAYOUT));
-  $("#npos-center").onclick = async () => { if (await put("pc.notch_pos", "auto")) renderPos(); };
+  $("#npos-center").onclick = () => savePos(0.5, 0);
 }
 
 function renderPos() {
-  const p = S.config.pc.notch_pos;
-  $("#npos-hint").textContent = p === "auto" ? "Automática: centrada arriba." : "Personalizada: " + Math.round(p.x * 100) + "% horizontal, " + Math.round(p.y * 100) + "% vertical.";
-  $("#npos-center").disabled = p === "auto";
+  const p = S.config.pc, at = posOf(p.notch_pos), a = ANCHORS.find(k => k[0] === at.x && k[1] === at.y), side = onSide();
+  $("#npos-hint").textContent = (a ? a[2] : "A tu gusto") + ". Arrastra el notch o toca un punto.";
+  $("#npos-center").disabled = p.notch_pos === "auto";
+  $("#nopen").classList.toggle("dim", !side);
+  $("#nopen-side").textContent = !side ? "Hacia el lado" : at.x < 0.5 ? "A la derecha" : "A la izquierda";
+  const up = pillUp(at.y), now = p.notch_abre === "lado" ? "lado" : up ? "arriba" : "abajo";
+  $$("#nopen .seg button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.v === now);
+    b.disabled = b.dataset.v === "arriba" && at.y <= 0.001 || b.dataset.v === "abajo" && at.y >= 0.999;
+  });
+  $("#nopen-hint").textContent = side ? (now === "lado" ? "Se despliega como barra." : "Se despliega como columna.") : "Ponlo en una esquina o a un lado para elegir.";
+  markAnchor(at.x, at.y);
+  renderNotch();
+}
+
+function renderFoodMons() {
+  const mon = (S.monitors || []).filter(m => m.w && m.h), box = $("#food-mons"), now = S.config.pc.food_monitor;
+  if (!mon.length) { box.replaceChildren(); return; }
+  const x0 = Math.min(...mon.map(m => m.x)), y0 = Math.min(...mon.map(m => m.y));
+  const k = Math.min(150 / (Math.max(...mon.map(m => m.x + m.w)) - x0), 96 / (Math.max(...mon.map(m => m.y + m.h)) - y0));
+  const main = mon.find(m => m.primary) || mon[0], top = [...mon].sort((a, b) => a.y - b.y)[0];
+  const sel = now === "principal" ? main.index : now === "arriba" ? top.index : now;
+  box.style.width = (Math.max(...mon.map(m => m.x + m.w)) - x0) * k + "px";
+  box.style.height = (Math.max(...mon.map(m => m.y + m.h)) - y0) * k + "px";
+  box.replaceChildren(...mon.map(m => {
+    const b = document.createElement("button");
+    b.style.cssText = `left:${(m.x - x0) * k}px;top:${(m.y - y0) * k}px;width:${m.w * k - 3}px;height:${m.h * k - 3}px`;
+    b.textContent = m.index + 1;
+    b.title = m.label;
+    b.setAttribute("aria-label", m.label);
+    b.setAttribute("aria-pressed", String(m.index) === String(sel));
+    b.onclick = async () => { if (await put("pc.food_monitor", m.index)) render(); };
+    return b;
+  }));
+  const hit = mon.find(m => String(m.index) === String(sel));
+  $("#food-where").textContent = hit ? hit.label : now === "sapo" ? "En la pantalla donde esté el sapo." : now === "auto" ? "En cualquier pantalla libre." : "Esa pantalla no está conectada.";
 }
 
 const IA_NAMES = { claude: "Claude", codex: "Codex" };
 
-function iaBar(label, v) {
-  const d = document.createElement("div");
-  d.className = "ia-bar";
-  const b = document.createElement("b");
-  b.textContent = v == null ? "--" : Math.round(v) + "%";
-  d.append(label + " ", b);
-  const i = document.createElement("i");
-  const e = document.createElement("em");
-  e.style.width = (v == null ? 0 : Math.max(0, Math.min(100, v))) + "%";
-  i.append(e);
-  d.append(i);
-  return d;
+function iaRing(five, seven, who) {
+  const arc = (r, w, v) => `<circle cx="24" cy="24" r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : BRAND_COLOR[who] || "#b9a3f5"}" stroke-width="${w}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, v))} 100" transform="rotate(-90 24 24)"/>`);
+  return `<svg class="ia-ring" viewBox="0 0 48 48" aria-hidden="true">${arc(20, 4.5, five)}${arc(13, 3.6, seven)}<g transform="translate(16.5 16.5) scale(.625)" style="color:${BRAND_COLOR[who] || "#fff"}" fill="currentColor">${BRANDS[who] || ""}</g></svg>`;
 }
 
 function resetText(iso) {
   const t = Date.parse(iso || "");
   if (!t) return "";
   const m = Math.max(0, Math.round((t - Date.now()) / 60000));
-  return " · reinicia en " + (m >= 1440 ? Math.floor(m / 1440) + " d" : m >= 60 ? Math.floor(m / 60) + " h" : m + " min");
+  return " · vuelve en " + (m >= 1440 ? Math.floor(m / 1440) + " d" : m >= 60 ? Math.floor(m / 60) + " h" : m + " min");
 }
 
 function renderIa() {
@@ -717,9 +1303,12 @@ function renderIa() {
     const head = document.createElement("div");
     const h = document.createElement("h3");
     h.textContent = r.name;
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    meta.textContent = (IA_NAMES[r.provider] || r.provider) + (r.remote ? " · otra compu" : " · esta PC") + (r.usage ? resetText(r.usage.resets_at) : " · sin datos");
+    const meta = document.createElement("p");
+    meta.className = "hint";
+    const pc = v => (v == null ? "--" : Math.round(v) + "%");
+    meta.textContent = r.usage ? `${pc(r.usage.five_hour)} · semana ${pc(r.usage.seven_day)}${resetText(r.usage.resets_at)}` : "Sin datos todavía";
+    el.innerHTML = iaRing(r.usage && r.usage.five_hour, r.usage && r.usage.seven_day, r.provider);
+    el.title = (IA_NAMES[r.provider] || r.provider) + (r.remote && !r.remote.local ? ", otra compu" : ", esta PC");
     head.append(h, meta);
     el.append(head);
     if (r.remote) {
@@ -732,13 +1321,10 @@ function renderIa() {
       };
       el.append(x);
     }
-    const bars = document.createElement("div");
-    bars.className = "ia-bars";
-    bars.append(iaBar("5 h", r.usage ? r.usage.five_hour : null), iaBar("7 d", r.usage ? r.usage.seven_day : null));
-    el.append(bars);
     return el;
   });
   $("#ia-list").replaceChildren(...items);
+  if ($("#nn .w")) renderLayout();
 }
 
 async function copyText(text) {
@@ -755,7 +1341,50 @@ async function copyText(text) {
   return ok;
 }
 
+let loginTimer = 0;
+
+function showLogin(on, text = "", ok = false) {
+  $("#ia-new").hidden = on;
+  $("#ia-wait").hidden = !on;
+  const r = $("#ia-login-result");
+  r.className = "result " + (ok ? "ok" : "bad");
+  r.textContent = text;
+}
+
+async function pollLogin() {
+  clearTimeout(loginTimer);
+  const r = await pywebview.api.ia_login_state(), l = r.login;
+  $("#ia-link").disabled = !l.url;
+  $("#ia-link").dataset.url = l.url;
+  if (l.step === "espera") { loginTimer = setTimeout(pollLogin, 1000); return; }
+  if (l.step === "lista") {
+    $("#ia-name").value = "";
+    showLogin(false, `Cuenta «${l.name}» agregada. Su uso aparece en unos segundos.`, true);
+    S.ia = r.ia;
+    renderIa();
+  } else showLogin(false, l.error);
+}
+
+function initLogin() {
+  const go = async () => {
+    const r = await pywebview.api.ia_login($("#ia-name").value);
+    if (!r.ok) { showLogin(false, r.error); return; }
+    showLogin(true);
+    pollLogin();
+  };
+  $("#ia-login").onclick = go;
+  $("#ia-name").onkeydown = e => { if (e.key === "Enter") go(); };
+  $("#ia-link").onclick = async e => toast(await copyText(e.currentTarget.dataset.url) ? "Enlace copiado. Ábrelo donde tengas la otra cuenta." : "No pude copiar al portapapeles.");
+  $("#ia-send").onclick = async () => {
+    const r = await pywebview.api.ia_login_code($("#ia-paste").value);
+    $("#ia-paste").value = "";
+    if (!r.ok) toast(r.error);
+  };
+  $("#ia-cancel").onclick = async () => { clearTimeout(loginTimer); await pywebview.api.ia_login_cancel(); showLogin(false); };
+}
+
 function initIa() {
+  initLogin();
   ["claude", "codex"].forEach(p => {
     $("#ia-cmd-" + p).onclick = async () => {
       const r = await pywebview.api.ia_command(p);
@@ -783,6 +1412,135 @@ function initIa() {
   }, 30000);
 }
 
+const TOUR = ["hola", "llave", "oido", "funciones", "listo"];
+let tourAt = 0;
+let tourHeard = false;
+let tourBusy = false;
+
+function tourKeyed() {
+  return S.has_key || S.env_key;
+}
+
+function tourNeeded() {
+  const state = S.config.startup.tour;
+  return state === "empezado" || (state !== "listo" && !tourKeyed() && S.config.brain.provider === "gemini");
+}
+
+function renderTour() {
+  const step = TOUR[tourAt];
+  $$(".tour-step").forEach(s => (s.hidden = s.dataset.step !== step));
+  $$(".tour-bar li").forEach((li, i) => li.classList.toggle("on", i <= tourAt));
+  $("#tour-n").textContent = `Paso ${tourAt + 1} de ${TOUR.length}`;
+  $("#tour").setAttribute("aria-labelledby", "tour-t" + tourAt);
+  $("#tour-back").hidden = tourAt === 0;
+  const next = $("#tour-next");
+  next.textContent = step === "hola" ? "Empezar" : step === "listo" ? "Terminar" : step === "oido" && tourWantsModels() ? "Descargar y continuar" : "Continuar";
+  $("#tour-voice").textContent = tourWantsModels() ? "Tu voz se convierte a texto en esta PC. Para eso se descargan 433 MB de modelos, una sola vez." : "";
+  next.disabled = tourBusy || (step === "llave" && !tourKeyed()) || (step === "oido" && !tourHeard);
+  $("#tour-key-go").disabled = tourBusy;
+  $$("#tour-listen button").forEach(b => b.setAttribute("aria-pressed", tourHeard && b.dataset.v === S.config.voice.listen));
+  $("#tour-auto").checked = S.startup.enabled;
+  $("#tour-auto").disabled = !S.startup.available && !S.startup.enabled;
+}
+
+function tourGo(i) {
+  tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
+  if (TOUR[tourAt] === "llave" && tourKeyed() && !$("#tour-key-result").textContent) tourSay("Ya tienes una llave guardada. Pega otra solo si quieres cambiarla.", "ok");
+  renderTour();
+  $("#tour").scrollTop = 0;
+  $("#tour-t" + tourAt).focus({ preventScroll: true });
+}
+
+function tourOpen() {
+  tourHeard = S.config.startup.tour === "listo";
+  $("#tour").hidden = false;
+  $("main").inert = $(".side").inert = true;
+  meterStop();
+  tourGo(0);
+}
+
+function tourClose() {
+  $("#tour").hidden = true;
+  $("main").inert = $(".side").inert = false;
+  render();
+}
+
+function tourSay(text, kind = "") {
+  const res = $("#tour-key-result");
+  res.className = "result " + kind;
+  res.textContent = text;
+}
+
+async function tourKey() {
+  const inp = $("#tour-key");
+  const key = inp.value.trim();
+  if (!key || tourBusy) return;
+  tourBusy = true;
+  tourSay("Comprobando con Google…");
+  renderTour();
+  let r;
+  for (let i = 0; i < 14; i++) {
+    r = await pywebview.api.setup_key(key);
+    if (r.status !== "wait") break;
+    tourSay("Google puede tardar un minuto en activar una llave nueva. Sigo intentando…");
+    await new Promise(done => setTimeout(done, 5000));
+  }
+  tourBusy = false;
+  if (r.ok) {
+    S.has_key = true;
+    inp.value = "";
+    tourSay(r.status === "limit" ? "Llave guardada. Llegaste al límite gratis por ahora; espera un rato para usarla." : "Llave comprobada y guardada.", "ok");
+    renderKey();
+  } else tourSay(r.error, "bad");
+  renderTour();
+  if (r.ok) $("#tour-next").focus();
+}
+
+let modelsTimer = 0;
+
+function renderModels() {
+  const m = S.models;
+  $$(".models").forEach(r => (r.hidden = m.ready));
+  $$(".models-hint").forEach(h => (h.textContent = m.running ? (m.percent >= 99 ? "Instalando…" : `Descargando, ${m.percent} %. Puedes cerrar esta ventana.`) : m.error || "Hacen falta para oírte y hablar. Son 433 MB, una sola vez."));
+  $$(".models-go").forEach(b => (b.hidden = m.running));
+  clearTimeout(modelsTimer);
+  if (m.running) modelsTimer = setTimeout(async () => { S.models = await pywebview.api.models_state(); renderModels(); renderTour(); }, 1000);
+}
+
+async function modelsStart() {
+  S.models = await pywebview.api.models_start();
+  renderModels();
+}
+
+function tourWantsModels() {
+  return tourHeard && S.config.voice.listen !== "apagado" && !S.models.ready && !S.models.running;
+}
+
+function bindTour() {
+  $$(".models-go").forEach(b => (b.onclick = modelsStart));
+  $("#tour-open").onclick = tourOpen;
+  $("#tour-back").onclick = () => tourGo(tourAt - 1);
+  $("#tour-next").onclick = async () => {
+    if (TOUR[tourAt] === "hola" && S.config.startup.tour === "pendiente") await put("startup.tour", "empezado");
+    if (TOUR[tourAt] === "oido" && tourWantsModels()) await modelsStart();
+    if (TOUR[tourAt] !== "listo") return tourGo(tourAt + 1);
+    await put("startup.tour", "listo");
+    if (S.config.startup.tour === "listo") tourClose();
+  };
+  $("#tour-key-go").onclick = tourKey;
+  $("#tour-key").onkeydown = e => { if (e.key === "Enter") tourKey(); };
+  $$("#tour-listen button").forEach(b => (b.onclick = async () => {
+    const r = await pywebview.api.set_listen(b.dataset.v);
+    if (!r.ok) return toast("No se guardó: " + r.error);
+    S.config.voice.listen = r.value;
+    S.config.brain.ambient = r.ambient;
+    tourHeard = true;
+    renderTour();
+  }));
+  $("#tour-auto").onchange = async () => { await applyStartup($("#tour-auto").checked); renderTour(); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tour").hidden && S.config.startup.tour === "listo") tourClose(); });
+}
+
 async function start() {
   S = await pywebview.api.state();
   document.body.classList.toggle("max", !!S.maximized);
@@ -792,13 +1550,14 @@ async function start() {
   bind();
   initLayout();
   initIa();
+  bindTour();
+  renderModels();
   render();
-  const first = (START_TAB && $(`nav button[data-tab="${START_TAB}"]`)) || $("nav button");
+  const old = { oido: "voz", inicio: "general", acerca: "general" };
+  const want = old[START_TAB] || START_TAB;
+  const first = (want && $(`nav button[data-tab="${want}"]`)) || $("nav button");
   showTab(first);
-  setInterval(async () => {
-    const pin = await pywebview.api.pin();
-    if (JSON.stringify(pin) !== JSON.stringify(S.config.pc.pin)) { S.config.pc.pin = pin; renderPin(pin); }
-  }, 2000);
+  if (tourNeeded()) tourOpen();
 }
 
 if (window.pywebview && window.pywebview.api && window.pywebview.api.state) start();

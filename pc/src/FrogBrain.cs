@@ -159,6 +159,8 @@ public partial class Frog
                     ApplyCroakMood(ck);
                     Croak(ck);
                     break;
+                case "notch": NotchData.Read(root); break;
+                case "notch_alert": NotchAlert(root); break;
                 case "hermes_done":
                 case "hermes_task":
                     NotchHermes(root);

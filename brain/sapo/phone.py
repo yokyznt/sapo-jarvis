@@ -13,7 +13,7 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
 from .config import LiveConfig, home_dir
-from .vault import load_json, protect, save_json, secrets_path, unprotect
+from .vault import load_json, load_sealed, protect, save_json, save_sealed, secrets_path, unprotect
 
 log = logging.getLogger("sapo.phone")
 
@@ -66,11 +66,11 @@ class StyleStore:
         stamp = (st.st_mtime_ns, st.st_size)
         if stamp != self.stamp:
             self.stamp = stamp
-            self.cached = clean_text(load_json(self.path).get("describe"), MAX_DESCRIBE)
+            self.cached = clean_text(load_sealed(self.path).get("describe"), MAX_DESCRIBE)
         return self.cached
 
     def save(self, profile: dict[str, Any], describe: Any, device: str) -> None:
-        save_json(self.path, {"profile": profile, "describe": clean_text(describe, MAX_DESCRIBE), "device": device, "at": now_iso()})
+        save_sealed(self.path, {"profile": profile, "describe": clean_text(describe, MAX_DESCRIBE), "device": device, "at": now_iso()})
 
 
 class Pairing:
@@ -304,7 +304,7 @@ class PhoneLink:
                 await self.fail(ws, result)
                 return None
             await self.send(ws, {"type": "paired", "token": token})
-            log.info("celular vinculado: %s", self.pairing.device(result))
+            log.info("celular vinculado")
             return result
         await self.fail(ws, "need_hello")
         return None

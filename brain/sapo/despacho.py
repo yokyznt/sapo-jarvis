@@ -2,7 +2,10 @@ import re
 from functools import lru_cache
 from typing import Any
 
+from .agent import RELLENO, normalizar
+from .contexto import Ctx
 from .ordenes import route
+from .whatsapp import understand
 
 MEDIA = {"pausa": "play_pause", "sigue": "resume", "siguiente": "next", "anterior": "previous"}
 POWER = {"sistema.apagar": "shutdown", "sistema.reiniciar": "restart", "sistema.suspender": "sleep"}
@@ -35,6 +38,8 @@ def cuando(texto: str) -> dict[str, Any] | None:
 def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if h in FIJAS:
         return FIJAS[h], {}
+    if h == "deshacer":
+        return "undo", {}
     if h in POWER:
         return "power", {"action": POWER[h]}
     if h == "apps.abrir" and a.get("nombre"):
@@ -49,6 +54,15 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "open_folder", {"name": a["ruta"]}
     if h == "archivos.borrar" and a.get("ruta"):
         return "delete_file", {"path": a["ruta"]}
+    if h == "archivos.buscar" and a.get("consulta"):
+        out = {"query": a["consulta"]}
+        if a.get("carpeta"):
+            out["folder"] = a["carpeta"]
+        return "file_search", out
+    if h in ("archivos.copiar", "archivos.mover") and a.get("origen") and a.get("destino"):
+        return ("file_copy" if h == "archivos.copiar" else "file_move"), {"source": a["origen"], "dest": a["destino"]}
+    if h == "archivos.renombrar" and a.get("ruta") and a.get("nuevo"):
+        return "file_rename", {"path": a["ruta"], "new_name": a["nuevo"]}
     if h == "calcular" and a.get("expresion"):
         return "calcular", {"expresion": a["expresion"]}
     if h == "clima.consultar":
@@ -67,6 +81,10 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "create_note", {"text": a["texto"]}
     if h == "obs.clip":
         return "clip", {"seconds": int(a["segundos"])} if a.get("segundos") else {}
+    if h == "obs.grabar":
+        return "obs_record", {"action": "start" if a.get("on", True) else "stop"}
+    if h == "obs.escena" and a.get("nombre"):
+        return "obs_scene", {"name": a["nombre"]}
     if h == "pantalla.tarea" and a.get("tarea"):
         out = {"goal": a["tarea"]}
         if a.get("app"):
@@ -75,14 +93,34 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if h == "recordatorios.crear" and a.get("texto") and a.get("cuando"):
         c = cuando(a["cuando"])
         return ("set_timer", {"text": a["texto"], **c}) if c else None
+    if h == "recordatorios.listar":
+        return "list_timers", {}
+    if h == "sistema.salida" and a.get("salida"):
+        return "audio_output", {"output": a["salida"], **({"app": a["app"]} if a.get("app") else {})}
+    if h == "sistema.silencio" and a.get("app"):
+        return "app_volume", {"app": a["app"], "action": "mute" if a.get("on", True) else "unmute"}
+    if h == "sistema.volumen" and a.get("app"):
+        if isinstance(a.get("nivel"), (int, float)):
+            return "app_volume", {"app": a["app"], "action": "set", "percent": int(a["nivel"])}
+        if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
+            return "app_volume", {"app": a["app"], "action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
+        return None
     if h == "sistema.silencio":
         return "volume", {"action": "mute" if a.get("on", True) else "unmute"}
+    if h == "sistema.brillo":
+        if isinstance(a.get("nivel"), (int, float)):
+            return "brightness", {"action": "set", "percent": int(a["nivel"])}
+        if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
+            return "brightness", {"action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
+        return None
     if h == "sistema.volumen":
         if isinstance(a.get("nivel"), (int, float)):
             return "volume", {"action": "set", "percent": int(a["nivel"])}
         if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
             return "volume", {"action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
         return None
+    if h == "whatsapp.enviar" and a.get("contacto") and a.get("texto"):
+        return "whatsapp_send", {"to": a["contacto"], "text": a["texto"]}
     if h == "web.abrir" and a.get("url"):
         url = a["url"] if "://" in a["url"] else "https://" + a["url"]
         return "open_url", {"url": url}
@@ -91,10 +129,38 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
+REPITE = re.compile(r"(?:(?:abre|pon|reproduce|prende|lanza|inicia)(?:lo|la|melo|mela)?|vuelve a (?:abrir|poner|reproducir|prender)(?:lo|la|melo|mela)?) ?(?:otra vez|de nuevo|de vuelta)?")
+OTRA_VEZ = re.compile(r"(?:otra vez|de nuevo|de vuelta)|vuelve a .*")
+VOLUMEN_MAS = re.compile(r"(?P<v>subele|bajale|sube|baja)(?: el volumen)?(?: (?:un poco|tantito|otro poco|otro tanto))? (?:mas|otra vez|de nuevo)")
+
+
+DESHACE = re.compile(r"deshaz(?:lo| eso| todo eso)?|deshacer(?: eso)?|regresalo|regresa eso|regresalo como estaba|dejalo como estaba|revierte eso|revertir eso|ctrl z|control z")
+
+
+def palabras(texto: str) -> str:
+    return " ".join(p for p in normalizar(texto).split() if p not in RELLENO)
+
+
+def resolver(texto: str, ctx: Ctx | None) -> list[tuple[str, dict[str, Any]]] | None:
+    t = palabras(texto)
+    if DESHACE.fullmatch(t):
+        return [("undo", {})]
+    if ctx is None:
+        return None
+    if REPITE.fullmatch(t) and OTRA_VEZ.search(t):
+        c = ctx.repetir()
+        return [c] if c else None
+    m = VOLUMEN_MAS.fullmatch(t)
+    if m and ctx.volumen:
+        subir = m.group("v").startswith("sub")
+        return [("volume", {"action": "up" if subir else "down", "percent": ctx.volumen[1]})]
+    return None
+
+
 @lru_cache(maxsize=64)
-def _plan(texto: str) -> tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] | None:
+def _plan(texto: str, clave: tuple = ()) -> tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] | None:
     try:
-        p = route(texto)
+        p = route(texto, dict(clave))
     except Exception:
         return None
     if p.capa != "reglas" or p.needs_llm or p.confianza < 0.9:
@@ -108,8 +174,15 @@ def _plan(texto: str) -> tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] | N
     return tuple(out) or None
 
 
-def despachar(texto: str, nombres: Any = None) -> list[dict[str, Any]] | None:
-    plan = _plan(" ".join((texto or "").split()))
+def despachar(texto: str, nombres: Any = None, ctx: Ctx | None = None) -> list[dict[str, Any]] | None:
+    directo = resolver(texto, ctx)
+    leer = None if directo else understand(texto or "")
+    if leer and (nombres is None or leer[0] in nombres):
+        directo = [leer]
+    if directo:
+        plan = tuple((n, tuple(sorted(a.items()))) for n, a in directo)
+    else:
+        plan = _plan(" ".join((texto or "").split()), ctx.clave() if ctx is not None else ())
     if not plan:
         return None
     if nombres is not None and any(n not in nombres for n, _ in plan):

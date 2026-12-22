@@ -1,6 +1,11 @@
 import asyncio
 import json
 import logging
+import os
+import re
+import shutil
+import subprocess
+import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +18,8 @@ log = logging.getLogger(__name__)
 CLAUDE_URL = "https://api.anthropic.com/api/oauth/usage"
 CODEX_URL = "https://chatgpt.com/backend-api/wham/usage"
 INTERVAL = 300
+WARN = 80
+CLEAR = 50
 TIMEOUT = 15
 
 
@@ -83,11 +90,62 @@ def fetch_codex(token: str, account_id: str | None = None, getter=get_json) -> d
     }
 
 
+def claude_token(folder: Path) -> tuple[str | None, float]:
+    oauth = load_json(folder / ".credentials.json").get("claudeAiOauth")
+    if not isinstance(oauth, dict):
+        return None, 0.0
+    token, until = oauth.get("accessToken"), oauth.get("expiresAt")
+    ok = isinstance(until, (int, float)) and not isinstance(until, bool)
+    return (token if isinstance(token, str) and token else None), until / 1000 if ok else 0.0
+
+
+def claude_cli() -> str | None:
+    tail = Path("node_modules") / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+    for path in (Path(os.environ.get("APPDATA", "")) / "npm" / tail, Path.home() / ".local" / "bin" / "claude.exe"):
+        if path.is_file():
+            return str(path)
+    return shutil.which("claude")
+
+
+def renew(folder: Path) -> None:
+    cli = claude_cli()
+    if not cli:
+        return
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    env["CLAUDE_CONFIG_DIR"] = str(folder)
+    try:
+        subprocess.run([cli, "-p", "/usage"], env=env, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        log.info("no pude renovar una cuenta de Claude (%s)", type(e).__name__)
+
+
+def profile_accounts(renewer=renew) -> list[dict]:
+    items = load_json(home_dir() / "cuentas.json").get("claude")
+    out = []
+    for a in items if isinstance(items, list) else []:
+        if not isinstance(a, dict) or not re.fullmatch(r"[0-9a-f]{10}", str(a.get("id"))) or not isinstance(a.get("name"), str):
+            continue
+        folder = home_dir() / "cuentas" / a["id"]
+        token, until = claude_token(folder)
+        if not token:
+            continue
+        if until and until < time.time() + 60:
+            renewer(folder)
+            token = claude_token(folder)[0] or token
+        out.append({"name": a["name"], "provider": "claude", "token": token})
+    return out
+
+
+def profiles_stamp() -> int:
+    try:
+        return (home_dir() / "cuentas.json").stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def local_claude(home: Path | None = None) -> dict | None:
-    data = load_json((home or Path.home()) / ".claude" / ".credentials.json")
-    oauth = data.get("claudeAiOauth")
-    token = oauth.get("accessToken") if isinstance(oauth, dict) else None
-    return {"name": "Claude (esta PC)", "provider": "claude", "token": token} if isinstance(token, str) and token else None
+    token, _ = claude_token((home or Path.home()) / ".claude")
+    return {"name": "Claude (esta PC)", "provider": "claude", "token": token} if token else None
 
 
 def local_codex(home: Path | None = None) -> dict | None:
@@ -128,8 +186,14 @@ def enabled() -> bool:
     return not (isinstance(brain, dict) and brain.get("ia_usage") is False)
 
 
+def shown(provider: str) -> bool:
+    pc = load_json(home_dir() / "config.json").get("pc")
+    return not (isinstance(pc, dict) and pc.get(f"notch_{provider}") is False)
+
+
 def collect(store: KeyStore, getter=get_json, home: Path | None = None) -> list[dict]:
-    accounts = [a for a in (local_claude(home), local_codex(home)) if a] + remote_accounts(store)
+    accounts = [a for a in (local_claude(home), *profile_accounts(), local_codex(home)) if a] + remote_accounts(store)
+    accounts = [a for a in accounts if shown(a["provider"])]
     return [query(a, getter) for a in accounts]
 
 
@@ -140,6 +204,32 @@ def refresh(store: KeyStore | None = None, getter=get_json, home: Path | None = 
     return accounts
 
 
+def past(iso: str | None, now: datetime) -> bool:
+    try:
+        return bool(iso) and datetime.fromisoformat(str(iso).replace("Z", "+00:00")) <= now
+    except (ValueError, TypeError):
+        return False
+
+
+def crossings(accounts: list[dict], warned: dict, now: datetime | None = None) -> tuple[list[tuple[str, str, str]], dict]:
+    now = now or datetime.now(timezone.utc)
+    warned, out = dict(warned), []
+    for a in accounts:
+        for field, when, label in (("five_hour", "resets_at", "de 5 horas"), ("seven_day", "seven_day_resets_at", "semanal")):
+            v = a.get(field)
+            if not isinstance(v, (int, float)):
+                continue
+            key, name = f"{a.get('name')}|{field}", str(a.get("name") or "IA")
+            done = past(a.get(when), now)
+            if key in warned and (done or v < CLEAR):
+                del warned[key]
+                out.append((name, f"Se reinició el límite {label}", "ya puedes seguir"))
+            elif key not in warned and v >= WARN and not done:
+                warned[key] = a.get(when) or ""
+                out.append((name, f"Llevas {round(v)}% del límite {label}", "guarda lo importante"))
+    return out, warned
+
+
 async def watch(interval: float = INTERVAL) -> None:
     store = KeyStore(name="ia_accounts", env="SAPO_IA_ACCOUNTS")
     while True:
@@ -148,4 +238,8 @@ async def watch(interval: float = INTERVAL) -> None:
                 await asyncio.to_thread(refresh, store)
             except Exception as e:
                 log.warning("uso de IA: %r", e)
-        await asyncio.sleep(interval)
+        before = shown("claude"), shown("codex"), profiles_stamp()
+        for _ in range(max(1, int(interval / 5))):
+            await asyncio.sleep(min(5, interval))
+            if (shown("claude"), shown("codex"), profiles_stamp()) != before:
+                break

@@ -329,7 +329,7 @@ class Spotify:
                         break
                 await sleep(0.6)
                 clicked = await self.js(ws, PAGE_PLAY)
-                log.info("spotify: biblioteca %r -> %s", item["name"], clicked)
+                log.info("spotify: biblioteca -> %s", clicked)
                 for _ in range(16):
                     await sleep(0.5)
                     state = json.loads(await self.js(ws, NOW) or "{}")
@@ -501,7 +501,7 @@ class Spotify:
                 await self.call(ws, "Input.dispatchMouseEvent", {"type": "mouseMoved", "x": best["x"], "y": best["y"]})
                 await sleep(0.4)
                 clicked = await self.js(ws, PLAY_AT.replace("X", str(best["x"])).replace("Y", str(best["y"])))
-                log.info("spotify: fila %r -> %s", best.get("t"), clicked)
+                log.info("spotify: fila -> %s", clicked)
                 pressed = str(clicked).startswith("ok")
                 if not pressed:
                     await self.double(ws, best)
@@ -512,7 +512,7 @@ class Spotify:
                         data = json.loads(await self.js(ws, FIND_ROWS.replace("WORDS", json.dumps(words))) or "{}")
                         rows = [r for r in data.get("rows") or [] if r["s"] > 0]
                         if rows:
-                            log.info("spotify: en la página, doble clic a %r", rows[0].get("t"))
+                            log.info("spotify: en la página, doble clic")
                             await self.double(ws, rows[0])
                         else:
                             log.info("spotify: botón de la página -> %s", await self.js(ws, PAGE_PLAY))

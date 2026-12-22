@@ -11,7 +11,7 @@ Ventana de ajustes de Sapo-Jarvis (`SapoPreferencias.exe`). Edita el `config.jso
 
 | Pestaña | Qué ajusta |
 |---|---|
-| Sapo | diseño (galería), tamaño, energía, pantalla, soltar del nenúfar, sonidos y volumen |
+| Sapo | diseño (galería), tamaño, energía, pantalla, sonidos y volumen |
 | Cerebro | proveedor Gemini/Local, key de Gemini (guardar, probar, borrar), personalidad, minutos entre comentarios, atención, visión y lista negra |
 | Voz | activar o desactivar, palabra clave, motor, voz, tono, velocidad, micrófono y altavoz |
 | Inicio | arrancar con Windows y el comando que se ejecuta |

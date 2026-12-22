@@ -36,6 +36,11 @@ public static class Palette
 
     public enum Mood { Base, NoBrain, Sleep, Listening, Speaking, Thinking, Angry, Sad, Happy, Game, Bored }
 
+    static readonly Color Starved = new("e2a23f"), Drowsy = new("7d8fb8"), Full = new("6fe06a");
+
+    public static Color Feel(Color c, float hunger, float tired, float glad) =>
+        c.Lerp(Full, 0.5f * glad).Lerp(Drowsy, 0.38f * tired).Lerp(Starved, 0.62f * hunger);
+
     public static Color For(Mood m) => m switch
     {
         Mood.NoBrain => Body.Lerp(new Color("8c8c86"), 0.6f),

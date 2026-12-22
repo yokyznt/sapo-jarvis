@@ -5,6 +5,8 @@ import winreg
 from ctypes import wintypes
 from pathlib import Path
 
+from . import mic
+
 LOCAL_VOICES = ["ef_dora", "em_alex", "em_santa"]
 GEMINI_VOICES = ["Puck", "Zephyr", "Kore", "Charon", "Leda", "Aoede", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Despina", "Enceladus", "Erinome", "Gacrux", "Iapetus", "Laomedeia", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zubenelgenubi"]
 
@@ -85,19 +87,18 @@ def audio_devices() -> dict:
     try:
         import sounddevice as sd
         api = sd.default.hostapi
-        devs = sd.query_devices()
+        devs = [dict(d) for d in sd.query_devices()]
+        inputs = [d["name"] for d in mic.input_devices(sd)]
     except Exception:
         return {"inputs": [], "outputs": []}
-    inputs, outputs = [], []
+    outputs = []
     for d in devs:
         if d.get("hostapi") != api:
             continue
         name = str(d.get("name", ""))
         low = name.lower()
-        if not name.strip() or "asignador" in low or "mapper" in low or "controlador primario" in low or "primary sound" in low:
+        if not name.strip() or any(s in low for s in mic.SKIP):
             continue
-        if d.get("max_input_channels", 0) > 0 and name not in inputs:
-            inputs.append(name)
         if d.get("max_output_channels", 0) > 0 and name not in outputs:
             outputs.append(name)
     return {"inputs": inputs, "outputs": outputs}

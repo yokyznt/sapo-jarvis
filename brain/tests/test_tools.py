@@ -25,6 +25,7 @@ class FakePC:
         self.level = 50
         self.muted = False
         self.clip = "hola portapapeles"
+        self.seq = 1
         self.apps = {"Spotify", "Google Chrome", "Visual Studio Code"}
         self.wins = [
             Window(1, "YouTube - Google Chrome", "chrome.exe"),
@@ -130,12 +131,12 @@ def yes(answer=True, log=None):
 def test_specs_are_valid(box):
     specs = box.specs()
     names = [s["function"]["name"] for s in specs]
-    assert len(names) == len(set(names)) == 25
+    assert len(names) == len(set(names)) == 36
     for s in specs:
         params = s["function"]["parameters"]
         assert s["type"] == "function" and params["type"] == "object"
         assert set(params["required"]) <= set(params["properties"])
-    assert {t.name for t in box.tools.values() if t.confirms} == {"close_window", "power", "delete_file"}
+    assert {t.name for t in box.tools.values() if t.confirms} == {"close_window", "power", "delete_file", "file_move", "file_rename"}
 
 
 def test_helpers():

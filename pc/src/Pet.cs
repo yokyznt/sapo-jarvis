@@ -79,12 +79,26 @@ public sealed class Pet
             case "thrown": Mood -= 0.05f; Energy -= 0.02f; break;
             case "ignored": Mood -= 0.04f; break;
             case "talked": Mood += 0.02f; break;
-            case "fed": Hunger -= 0.35f; Mood += 0.05f; break;
             default: return;
         }
         Energy = Clamp01(Energy);
         Hunger = Clamp01(Hunger);
         Mood = Clamp01(Mood);
+        _dirty = true;
+    }
+
+    public void Boost(float energy, float mood)
+    {
+        Energy = Clamp01(Energy + energy);
+        Mood = Clamp01(Mood + mood);
+        _dirty = true;
+    }
+
+    public void Feed(float amount)
+    {
+        Mood = Clamp01(Mood + 0.04f + 0.1f * Hunger);
+        Hunger = Clamp01(Hunger - amount);
+        Energy = Clamp01(Energy + 0.02f);
         _dirty = true;
     }
 
@@ -132,7 +146,7 @@ public partial class Frog
     {
         if (_pet == null) return;
         bool eating = _eatT >= 0f;
-        if (eating && !_petEating) _pet.On("fed");
+        if (eating && !_petEating) { _pet.Feed(_biteValue); _biteValue = 0.35f; }
         _petEating = eating;
         if (_bubbleT + 0.001f < _petBubbleT) _pet.On("talked");
         _petBubbleT = _bubbleT;

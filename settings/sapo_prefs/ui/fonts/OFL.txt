@@ -1,10 +1,8 @@
-Doto: Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
-Space Grotesk: Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
-Space Mono: Copyright 2016 Google Inc. All Rights Reserved.
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
 
-These Font Software files are licensed under the SIL Open Font License, Version 1.1.
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://openfontlicense.org
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------

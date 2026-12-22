@@ -65,6 +65,9 @@ Filename: "{app}\Sapo.exe"; WorkingDir: "{app}"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{userappdata}\Sapo"
+Type: filesandordirs; Name: "{localappdata}\Sapo"
+Type: filesandordirs; Name: "{userappdata}\Godot\app_userdata\Sapo"
 
 [Code]
 const

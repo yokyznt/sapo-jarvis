@@ -1,18 +1,13 @@
 import base64
-import hashlib
-import io
 import json
 import logging
 import threading
 import time
-import wave
+from collections import OrderedDict
 from collections.abc import Callable, Generator, Iterator
-from pathlib import Path
 
 import httpx
 import numpy as np
-
-from ..config import home_dir
 
 log = logging.getLogger("sapo.voice")
 
@@ -481,7 +476,7 @@ class LiveSession:
         partial = "<partial>" in raw_said
         self.last_score = reads(text, self.last_said) if self.last_said and not partial else 1.0
         if self.last_score < 0.6:
-            log.warning("live leyó distinto (%.2f): %r -> %r", self.last_score, text, self.last_said)
+            log.warning("live leyó distinto (%.2f)", self.last_score)
         if not heard:
             raise TtsError("live sin audio")
 
@@ -582,55 +577,35 @@ def rate_of(mime: str) -> int:
 
 
 class TtsCache:
-    def __init__(self, root: Path | None = None, limit: int = 200 * 1024 * 1024) -> None:
-        self.root = root or home_dir() / "cache" / "tts"
+    def __init__(self, limit: int = 48 * 1024 * 1024) -> None:
         self.limit = limit
+        self.items: OrderedDict[tuple[str, str, str], tuple[np.ndarray, int]] = OrderedDict()
+        self.lock = threading.Lock()
 
-    def path(self, engine: str, voice: str, text: str) -> Path:
-        h = hashlib.sha256(f"v2|{engine}|{voice}|{text.strip().lower()}".encode()).hexdigest()[:32]
-        return self.root / f"{h}.wav"
+    @staticmethod
+    def key(engine: str, voice: str, text: str) -> tuple[str, str, str]:
+        return engine, voice, text.strip().lower()
 
     def get(self, engine: str, voice: str, text: str) -> tuple[np.ndarray, int] | None:
-        p = self.path(engine, voice, text)
-        try:
-            with wave.open(str(p), "rb") as w:
-                rate = w.getframerate()
-                pcm = w.readframes(w.getnframes())
-            p.touch()
-        except (OSError, wave.Error, EOFError):
-            return None
-        return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0, rate
+        key = self.key(engine, voice, text)
+        with self.lock:
+            hit = self.items.get(key)
+            if hit is None:
+                return None
+            self.items.move_to_end(key)
+        return hit[0].astype(np.float32) / 32768.0, hit[1]
 
     def put(self, engine: str, voice: str, text: str, samples: np.ndarray, rate: int) -> None:
-        p = self.path(engine, voice, text)
-        try:
-            self.root.mkdir(parents=True, exist_ok=True)
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(rate)
-                w.writeframes((np.clip(samples, -1.0, 1.0) * 32767).astype("<i2").tobytes())
-            tmp = p.with_suffix(".tmp")
-            tmp.write_bytes(buf.getvalue())
-            tmp.replace(p)
-            self.trim(keep=p)
-        except OSError as e:
-            log.info("no pude guardar en caché: %r", e)
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
+        key = self.key(engine, voice, text)
+        with self.lock:
+            self.items[key] = (pcm, rate)
+            self.items.move_to_end(key)
+            while len(self.items) > 1 and self.size() > self.limit:
+                self.items.popitem(last=False)
 
     def size(self) -> int:
-        return sum(f.stat().st_size for f in self.root.glob("*.wav"))
-
-    def trim(self, keep: Path | None = None) -> None:
-        files = sorted(self.root.glob("*.wav"), key=lambda f: f.stat().st_mtime_ns)
-        total = sum(f.stat().st_size for f in files)
-        for f in files:
-            if total <= self.limit:
-                break
-            if keep is not None and f == keep:
-                continue
-            total -= f.stat().st_size
-            f.unlink(missing_ok=True)
+        return sum(pcm.nbytes for pcm, _ in self.items.values())
 
 
 def mouth_levels(samples: np.ndarray, rate: int, fps: int = FPS) -> Iterator[tuple[np.ndarray, float]]:

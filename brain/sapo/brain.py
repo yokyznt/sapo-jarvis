@@ -8,21 +8,26 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from .attention import Attention, Foreground
-from .config import PROMPTS, LiveConfig, static_config
+from .attention import Attention, Foreground, stem
+from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
 from .facts import arithmetic, asks_fact, verified
 from .llm import LLM
 from .memory import Memory
 from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
 from .phrases import RecentPhrases
+from .agent import Agent, es_alto
+from .contexto import Ctx
 from .despacho import despachar
 from .intents import control, library_question, music, platform
+from .listen import listen_state
 from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from .protocol import MAX_SAY, action, confirm, croak, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
+from . import portapapeles
+from .agentes import AgentError, Agents, Order, understand
+from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import Result, Toolbox, clip_seconds, parse_yes_no, wants_clip, wants_tools
 
@@ -35,6 +40,7 @@ INTERACTIONS = {"petted", "thrown"}
 SPONTANEOUS = {"ignored"}
 QUIET_CROAKS = {"petted": "feliz", "thrown": "sorpresa", "woke": "corto", "stole_cursor": "grunon", "moved_window": "doble"}
 URGENT_WIN = {"battery_low", "offline"}
+HERMES_WAIT = 40
 
 
 class Spoken:
@@ -51,7 +57,7 @@ class Spoken:
 SILENT_TOOLS = {"play_music", "media"}
 ACTION_TOOLS = {
     "play_music", "media", "open_app", "open_url", "web_search", "open_folder", "create_note", "clipboard_write",
-    "window", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "control_pc",
+    "window", "move_window", "undo", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "app_volume", "audio_output", "control_pc",
 }
 
 class Brain:
@@ -70,7 +76,7 @@ class Brain:
         max_delay: float = 360.0,
         tools: Toolbox | None = None,
         confirm_timeout: float = 30.0,
-        max_calls: int = 4,
+        max_calls: int = 12,
         config: LiveConfig | None = None,
         attention: Attention | None = None,
         capture: Capture | None = None,
@@ -81,10 +87,15 @@ class Brain:
         projects: list[str] | None = None,
     ):
         self.llm = llm
-        self.ambient = ambient or Ambient(None, clock=clock)
+        self.ambient = ambient or Ambient(clock=clock)
         self.ambient_state = ambient_state
         self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
         self.hermes_seen = float("-inf")
+        self.hermes_orders: dict[str, asyncio.Future] = {}
+        self.agents = Agents()
+        self.agents.hermes_order = self.order_hermes
+        self.agents.announce = self.agent_done
+        self.clips: portapapeles.Clips | None = None
         self.hermes_pending: list[str] = []
         self.projects = projects or []
         self.hermes_batch: list[tuple[str, bool]] = []
@@ -112,6 +123,8 @@ class Brain:
         self.tools = tools
         self.confirm_timeout = confirm_timeout
         self.max_calls = max_calls
+        self.ctx = Ctx()
+        self.agent = Agent(self.run_call, self.announce, lambda: self.clock(), max_pasos=max_calls)
         self.pending: dict[str, asyncio.Future] = {}
         self.config = config or static_config()
         self.attention = attention
@@ -156,6 +169,9 @@ class Brain:
             await self.on_heard(msg["text"])
         elif kind == "hermes_status":
             self.hermes_seen = self.clock()
+            waiting = self.hermes_orders.get(msg.get("rid", ""))
+            if waiting is not None and not waiting.done():
+                waiting.set_result(bool(msg.get("sent")))
         elif kind == "hermes_done":
             self.hermes_seen = self.clock()
             await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False), msg.get("title", ""))
@@ -176,8 +192,11 @@ class Brain:
         except OSError as e:
             log.info("no pude guardar el oído: %r", e)
 
+    def hears_ambient(self) -> bool:
+        return listen_state(self.config, datetime.now()) == "siempre"
+
     async def on_heard(self, text: str) -> None:
-        if not self.listening_all():
+        if not self.listening_all() or not self.hears_ambient():
             return
         text = " ".join(text.split())
         laugh = laughing(text)
@@ -185,9 +204,6 @@ class Brain:
             return
         self.memory.add_heard(text)
         self.ambient.note(text)
-        fact = learn(text, datetime.now())
-        if fact and not fact.split(") ", 1)[-1].startswith(("oye", "sapo")):
-            self.memory.add_fact(fact)
         if self.quiet() or self.lock.locked() or self.pending or self.clock() - self.last_heard_chat < 25:
             return
         if laugh and self.ambient.laugh_due():
@@ -247,7 +263,7 @@ class Brain:
         key = "hermes_done_pending" if any(f for _, f in batch) else "hermes_done"
         line = self.persona.strings[key].replace("{proyecto}", names)
         line = " ".join(line.replace(" ,", ",").replace(" .", ".").split())
-        if self.quiet_cause() == "call":
+        if self.quiet_cause() == "call" or self.callado():
             self.hermes_pending = (self.hermes_pending + [line])[-3:]
             return
         await self.say_hermes(line)
@@ -287,6 +303,62 @@ class Brain:
         await self.send(hermes_write(body))
         return Reply(self.persona.strings["hermes_sent"], "happy", "jump")
 
+    async def order_hermes(self, op: str, session: str, text: str) -> None:
+        if not self.hermes_alive():
+            raise AgentError("no veo a Hermes abierto. Abre la app y vuelve a decírmelo")
+        rid = uuid.uuid4().hex[:12]
+        waiting = asyncio.get_running_loop().create_future()
+        self.hermes_orders[rid] = waiting
+        try:
+            await self.send(hermes_order(op, rid, session, text))
+            ok = await asyncio.wait_for(waiting, HERMES_WAIT)
+        except TimeoutError:
+            raise AgentError("Hermes no me contestó. Revisa ahí si llegó antes de repetirlo") from None
+        finally:
+            self.hermes_orders.pop(rid, None)
+        if not ok:
+            raise AgentError("Hermes no pudo hacerlo")
+
+    async def agent_done(self, line: str, ok: bool) -> None:
+        await self.send(say(line, "happy" if ok else "annoyed", private=True))
+
+    async def on_clips(self, order: portapapeles.Order) -> Reply:
+        assert self.clips is not None
+        if self.game and order.op not in ("show", "list", "clear", "copy_text"):
+            return self.canned("game_block")
+        try:
+            line, mood = await asyncio.to_thread(self.clips.run, order), "happy"
+        except portapapeles.ClipError as e:
+            line, mood = f"{e}"[:1].upper() + f"{e}"[1:] + ".", "annoyed"
+        except OSError:
+            line, mood = "El portapapeles está ocupado. Inténtalo otra vez.", "annoyed"
+        return Reply(clip(line, MAX_SAY), mood, private=True)
+
+    async def on_agents(self, order: Order) -> Reply:
+        agents = self.agents
+        try:
+            if order.op == "list":
+                line = await agents.overview(order.app)
+            elif order.op == "read":
+                line = await agents.read(order.app, order.name)
+            elif order.op == "stop":
+                line = await agents.stop(order.app, order.name)
+            elif order.op == "open":
+                line = await agents.open(order.app, order.name)
+            elif order.name:
+                line = await agents.write(order.app, await agents.find(order.app, order.name), order.body)
+            else:
+                chats = await agents.chats(order.app)
+                if not chats:
+                    raise AgentError("no hay chats de Claude en esta PC")
+                if not await self.ask(f"¿Se lo escribo a Claude en «{chats[0].title}»?"):
+                    return Reply("Va, no escribí nada.", "happy", private=True)
+                line = await agents.write(order.app, chats[0], order.body)
+        except AgentError as e:
+            line = f"{e}"
+            return Reply(clip(line[:1].upper() + line[1:] + ".", MAX_SAY), "annoyed", private=True)
+        return Reply(clip(line, MAX_SAY), "happy", private=True)
+
     def hush(self) -> bool:
         task = self.streaming
         if task is None or task.done() or self.silenced is task:
@@ -295,8 +367,22 @@ class Brain:
         task.cancel()
         return True
 
+    def app_action(self) -> str | None:
+        rules = getattr(self.config, "apps", ())
+        att = self.attention
+        if not rules or att is None or att.current is None or not self.config.brain.attention:
+            return None
+        process = att.current.process.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for rule in rules:
+            if rule.process in (process, stem(process)):
+                return rule.action
+        return None
+
+    def callado(self) -> bool:
+        return self.app_action() == "callado"
+
     def quiet(self) -> bool:
-        return self.game or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
+        return self.game or self.callado() or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
 
     def quiet_cause(self) -> str | None:
         if self.game:
@@ -324,7 +410,7 @@ class Brain:
 
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
-        if cause != "call" and self.hermes_pending:
+        if cause != "call" and not self.callado() and self.hermes_pending:
             pending, self.hermes_pending = self.hermes_pending, []
             for line in pending:
                 await self.say_hermes(line)
@@ -425,7 +511,7 @@ class Brain:
         seen = self.recent.match(reply.say) if reply.say else None
         if seen is None:
             return reply
-        log.info("frase repetida (%r ~ %r), regenero", reply.say, seen)
+        log.info("frase repetida, regenero")
         again = await self.ask_llm(messages + [{"role": "user", "content": self.persona.retry_prompt(seen)}], lite)
         if again.say and not self.recent.repeats(again.say):
             return again
@@ -450,7 +536,7 @@ class Brain:
             return self.persona.strings["forgot"].replace("{n}", str(n)).replace("{que}", gone)
         fact = learn(text, datetime.now())
         if fact and self.memory.add_fact(fact):
-            log.info("memoria nueva: %s", fact)
+            log.info("memoria nueva")
             if memo(text):
                 return self.persona.strings["saved"].replace("{dato}", fact)
         return ""
@@ -459,7 +545,7 @@ class Brain:
         names = getattr(self.tools, "tools", None)
         if not self.config.brain.router or names is None:
             return None
-        return despachar(text, names)
+        return despachar(text, names, self.ctx)
 
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
@@ -488,6 +574,7 @@ class Brain:
 
     async def act(self, text: str) -> Done:
         assert self.tools is not None
+        self.agent.motivo = None
         song = music(text)
         knob = control(text)
         fast = None if song is not None or knob is not None else self.fast(text)
@@ -512,16 +599,18 @@ class Brain:
                         args = {}
                 args["where"] = said
                 fn["arguments"] = args
-        done: Done = []
-        for call in calls[: self.max_calls]:
-            fn = call["function"]
-            log.info("herramienta %s(%s)", fn["name"], fn.get("arguments"))
-            result = await self.tools.run(fn["name"], fn.get("arguments") or {}, game=self.game, ask=self.ask)
-            log.info("resultado %s: %s", fn["name"], result.text)
-            done.append((call, result))
-            if result.blocked:
-                break
-        return done
+        return await self.agent.correr(calls)
+
+    async def run_call(self, call: dict[str, Any]) -> Result:
+        assert self.tools is not None
+        fn = call["function"]
+        result = await self.tools.run(fn["name"], fn.get("arguments") or {}, game=self.game, ask=self.ask)
+        log.info("herramienta %s: %s", fn["name"], "ok" if result.ok else "falló")
+        self.ctx.tras(fn["name"], fn.get("arguments"), result.ok)
+        return result
+
+    async def announce(self, line: str) -> None:
+        await self.send(say(line, "happy"))
 
     async def attempt(self, text: str) -> Done:
         try:
@@ -530,7 +619,22 @@ class Brain:
             log.warning("la pasada de herramientas falló: %r", e)
             return []
 
+    def secret(self, done: Done) -> Reply | None:
+        tools = getattr(self.tools, "tools", {})
+        if not any(getattr(tools.get(c["function"]["name"]), "private", False) for c, _ in done):
+            return None
+        if any(r.blocked for _, r in done):
+            return self.canned("game_block")
+        text = "; ".join(r.text.removeprefix("ok:").removeprefix("error:").strip() for _, r in done)
+        return Reply(clip(text[:1].upper() + text[1:]), "happy" if all(r.ok for _, r in done) else "annoyed", private=True)
+
     def verdict(self, done: Done) -> Reply | None:
+        secret = self.secret(done)
+        if secret is not None:
+            return secret
+        stop = {"cancelado": "Va, me detengo.", "pasos": "Hasta aquí llegué, ya fueron demasiados pasos.", "tiempo": "Ya me tardé demasiado, lo dejo ahí."}.get(self.agent.motivo or "")
+        if stop is not None:
+            return Reply(stop, "happy" if self.agent.motivo == "cancelado" else "annoyed")
         if any(r.blocked for _, r in done):
             return self.canned("game_block")
         if done and not any(r.ok for _, r in done):
@@ -686,14 +790,14 @@ class Brain:
         await self.send(action("jump"))
 
     def remember(self, reply: Reply) -> None:
-        if reply.say:
+        if reply.say and not reply.private:
             self.memory.add_message("sapo", reply.say)
             self.recent.add(reply.say)
 
     async def deliver(self, reply: Reply) -> None:
         self.remember(reply)
         if reply.say:
-            await self.send(say(reply.say, reply.mood))
+            await self.send(say(reply.say, reply.mood, private=reply.private))
         if reply.action != "none":
             await self.send(action(reply.action))
 
@@ -704,8 +808,9 @@ class Brain:
         async with self.lock:
             note = self.learn(text)
             messages = self.build(self.noted(text) + (f"\n\n[{note}]" if note else ""))
-            self.memory.add_message("user", text)
             reply = await (self.think_tools(text, messages) if kind == "tools" else self.think(messages))
+            if reply is None or not reply.private:
+                self.memory.add_message("user", text)
         if reply is None or (not reply.say and reply.action == "none"):
             reply = self.canned("error")
         return reply
@@ -790,12 +895,13 @@ class Brain:
         turn = self.ticket(text)
         async with self.lock:
             if turn is not None and turn != self.turns:
-                log.info("orden reemplazada por una más nueva: %r", text)
+                log.info("orden reemplazada por una más nueva")
                 self.memory.add_message("user", text)
                 return
             await self.send(thinking(True))
             messages, factual, verdict = await self.compose(text)
-            self.memory.add_message("user", text)
+            if verdict is None or not verdict.private:
+                self.memory.add_message("user", text)
             if verdict is None:
                 task = asyncio.create_task(self.pump(messages, factual=factual))
                 self.streaming = task
@@ -821,7 +927,8 @@ class Brain:
         async with self.lock:
             await self.send(thinking(True))
             messages, factual, verdict = await self.compose(text)
-            self.memory.add_message("user", text)
+            if verdict is None or not verdict.private:
+                self.memory.add_message("user", text)
             if verdict is not None:
                 await self.send(thinking(False))
                 return verdict
@@ -830,14 +937,48 @@ class Brain:
             reply.fact = ""
         return reply or self.canned("error")
 
-    async def on_chat(self, text: str) -> None:
+    def macro_for(self, text: str) -> Macro | None:
+        macros = getattr(self.config, "macros", ())
+        if not macros:
+            return None
+        key = norm_phrase(text)
+        for prefix in ("", "oye sapo ", "sapo "):
+            if prefix and not key.startswith(prefix):
+                continue
+            rest = key[len(prefix):]
+            for macro in macros:
+                if macro.key == rest:
+                    return macro
+        return None
+
+    async def run_macro(self, macro: Macro) -> None:
+        log.info("macro de %d pasos", len(macro.steps))
+        for step in macro.steps:
+            await self.on_chat(step, macros=False)
+
+    async def on_chat(self, text: str, macros: bool = True) -> None:
         self.interacted()
         if self.pending:
             answer = parse_yes_no(text)
             self.answer(bool(answer))
             if answer is not None:
                 return
+        if self.agent.corriendo and es_alto(text):
+            self.agent.cancelar()
+            return
         self.last_heard_chat = self.clock()
+        macro = self.macro_for(text) if macros else None
+        if macro is not None:
+            await self.run_macro(macro)
+            return
+        clip_order = portapapeles.understand(text) if self.clips is not None else None
+        if clip_order is not None:
+            await self.deliver(await self.on_clips(clip_order))
+            return
+        order = understand(text) if self.config.brain.hermes else None
+        if order is not None:
+            await self.deliver(await self.on_agents(order))
+            return
         if asks_hermes_detail(text):
             self.memory.add_message("user", text)
             await self.deliver(await self.hermes_detail())
@@ -930,7 +1071,7 @@ class Brain:
     async def attend(self) -> bool:
         att = self.attention
         conf = self.config.brain
-        if att is None or not conf.attention or self.lock.locked():
+        if att is None or not conf.attention or self.lock.locked() or self.app_action() == "sin_comentarios":
             return False
         fg = att.pending()
         if fg is None or not self.spontaneous_ok():
@@ -962,6 +1103,8 @@ class Brain:
                 continue
             try:
                 fg = await asyncio.to_thread(read)
+                if fg is not None:
+                    self.ctx.foco(fg.title, fg.process)
                 self.attention.observe(fg, self.config.brain.blacklist, idle())
                 self.changed()
                 await self.sync_quiet()

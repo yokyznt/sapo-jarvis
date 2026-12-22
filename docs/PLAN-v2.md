@@ -16,7 +16,7 @@ Skills por sección: `godot-gdscript-patterns`, `feel` / `fluid-design` (física
 - Una ventana por monitor no; una sola ventana que salta de monitor: al arrastrar o saltar más allá del borde, la ventana se mueve al área de trabajo del monitor destino y las coordenadas se trasladan. Soporta tamaños y DPI distintos.
 - El sapo puede saltar solo al otro monitor si las orillas se tocan (tu monitor de arriba comparte borde con el principal).
 
-## 3. Nenúfar
+## 3. Nenúfar (retirado el 2026-12-21)
 - Clic derecho en el sapo → menú radial: Fijar aquí / Soltar / Dormir / Ajustes / Clipear / Salir.
 - "Fijar aquí" pone un nenúfar debajo; el sapo se queda ahí (no salta ni roba cursor), solo respira, parpadea, mira y habla. Arrastrar el nenúfar lo mueve. Posición guardada por monitor.
 

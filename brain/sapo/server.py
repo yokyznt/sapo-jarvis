@@ -3,6 +3,9 @@ import argparse
 import asyncio
 import json
 import logging
+import os
+import sys
+import threading
 from typing import Any
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -23,8 +26,13 @@ from .phone import PhoneLink, StyleStore
 from .protocol import RELAYED, ProtocolError, decode, encode, relayed
 from .spotify import Spotify
 from .tools import Toolbox
-from . import ia_usage
+from . import ia_usage, mezclador
+from .notch import NotchFeed
+from .reminders import Reminders
 from .vault import KeyStore
+from .limpieza import clean_old
+from .portapapeles import Clips
+from .whatsapp import WhatsApp
 
 log = logging.getLogger("sapo.server")
 
@@ -51,6 +59,21 @@ class Hub:
 LOCAL_ORIGINS = [None, "file://"]
 
 
+def watch_parent(loop: asyncio.AbstractEventLoop, closing: asyncio.Event) -> None:
+    def wait() -> None:
+        try:
+            while sys.stdin.buffer.read(1):
+                pass
+        except (OSError, ValueError):
+            pass
+        try:
+            loop.call_soon_threadsafe(closing.set)
+        except RuntimeError:
+            pass
+
+    threading.Thread(target=wait, name="padre", daemon=True).start()
+
+
 async def relay(raw: str | bytes, sender: ServerConnection, hub: Hub) -> bool:
     try:
         data = json.loads(raw)
@@ -70,7 +93,7 @@ async def relay(raw: str | bytes, sender: ServerConnection, hub: Hub) -> bool:
     return clean["type"] != "hush"
 
 
-def make_handler(brain: Brain, hub: Hub):
+def make_handler(brain: Brain, hub: Hub, feed: NotchFeed | None = None):
     async def handler(ws: ServerConnection) -> None:
         hub.clients.add(ws)
         log.info("cliente conectado (%d)", len(hub.clients))
@@ -83,6 +106,12 @@ def make_handler(brain: Brain, hub: Hub):
                 except ProtocolError as e:
                     log.warning("mensaje ignorado: %s", e)
                     continue
+                if msg["type"] == "notch":
+                    if feed:
+                        hub.spawn(feed.handle(msg))
+                    continue
+                if msg["type"] == "hello" and feed:
+                    await ws.send(encode(feed.full()))
                 hub.spawn(brain.handle(msg))
         except ConnectionClosed:
             pass
@@ -110,6 +139,10 @@ async def check_gemini(gemini: Gemini, config: LiveConfig) -> None:
 
 
 async def run(settings: Settings, autonomous: bool = True) -> None:
+    closing = asyncio.Event()
+    if os.environ.get("SAPO_PADRE") == "1":
+        watch_parent(asyncio.get_running_loop(), closing)
+    clean_old()
     profile = pick_profile(settings)
     config = LiveConfig()
     ollama = Ollama(settings.ollama_url, settings.num_predict)
@@ -140,11 +173,24 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         attention=attention,
         capture=capture,
         style=style.describe,
-        ambient=Ambient(Path(settings.db_path).parent / "recuerdos"),
+        ambient=Ambient(),
         ambient_state=Path(settings.db_path).parent / "oido_apagado",
         projects=known_projects(config.brain.project_roots),
     )
     link = PhoneLink(brain, config, style=style)
+    reminders = Reminders()
+    whatsapp = WhatsApp()
+    if tools:
+        tools.reminders = reminders
+        tools.attach_whatsapp(whatsapp)
+        brain.clips = Clips(tools.pc, read_foreground, lambda: config.brain.blacklist, lambda: config.brain.clip_history)
+        tools.attach_clips(brain.clips)
+        if config.brain.hermes:
+            tools.attach_agents(brain.agents)
+    mixer = mezclador.build()
+    if tools and mixer:
+        tools.attach_mixer(mixer)
+    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer)
     try:
         await ollama.ensure()
         installed = await ollama.models()
@@ -154,21 +200,26 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     except Exception as e:
         log.warning("Ollama no responde en %s (%r)", settings.ollama_url, e)
     await check_gemini(gemini, config)
-    async with serve(make_handler(brain, hub), settings.host, settings.port, origins=LOCAL_ORIGINS) as server:
-        print(f"Sapo cerebro en ws://{settings.host}:{settings.port} | {router.describe()} | memoria: {settings.db_path}", flush=True)
+    async with serve(make_handler(brain, hub, feed), settings.host, settings.port, origins=LOCAL_ORIGINS) as server:
+        print(f"Sapo cerebro en ws://{settings.host}:{settings.port} | {router.describe()}", flush=True)
         hub.spawn(config.watch())
         hub.spawn(router.watchdog())
         hub.spawn(clipper.watch(hub.send))
         hub.spawn(link.run())
         hub.spawn(ia_usage.watch())
+        hub.spawn(feed.run())
+        hub.spawn(whatsapp.run())
+        if brain.clips:
+            hub.spawn(brain.clips.watch())
         if spotify.pages():
             hub.spawn(spotify.library())
         if autonomous:
             hub.spawn(brain.autonomous_loop())
             hub.spawn(brain.watch(read_foreground, idle_seconds))
         try:
-            await server.serve_forever()
+            await closing.wait()
         finally:
+            await whatsapp.stop()
             clipper.close()
             await link.stop()
 

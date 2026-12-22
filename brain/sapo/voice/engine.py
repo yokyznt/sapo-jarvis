@@ -334,16 +334,31 @@ VOICES = {"ef_dora": 28, "em_alex": 29, "em_santa": 53}
 
 class Tts:
     def __init__(self, root: Path | None = None, voice: str = "ef_dora", pitch: float = 2.5, speed: float = 1.08) -> None:
-        path = models.ensure("tts", root)
-        kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(
-            model=str(path / "model.onnx"), voices=str(path / "voices.bin"), tokens=str(path / "tokens.txt")
-        )
-        config = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(kokoro=kokoro, num_threads=threads()))
-        self.tts = sherpa_onnx.OfflineTts(config)
-        self.rate = self.tts.sample_rate
+        self.root = root
+        self._tts = None
+        self._lock = threading.Lock()
         self.sid = VOICES.get(voice, 28)
         self.pitch = pitch
         self.speed = speed
+
+    @property
+    def tts(self):
+        with self._lock:
+            if self._tts is None:
+                path = models.ensure("tts", self.root)
+                kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(
+                    model=str(path / "model.onnx"), voices=str(path / "voices.bin"), tokens=str(path / "tokens.txt")
+                )
+                config = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(kokoro=kokoro, num_threads=threads()))
+                self._tts = sherpa_onnx.OfflineTts(config)
+            return self._tts
+
+    @property
+    def rate(self) -> int:
+        return self.tts.sample_rate
+
+    def load(self) -> None:
+        self.tts.sample_rate
 
     def sentences(self, text: str) -> list[list[str]]:
         return phonemize(text)

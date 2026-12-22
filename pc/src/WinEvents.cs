@@ -191,6 +191,7 @@ public partial class Frog
         _scare = Mathf.Max(0f, _scare - dt);
         _flash = Mathf.Max(0f, _flash - dt);
         _moveAccum = Mathf.Max(0f, _moveAccum - dt * R * 0.5f);
+        StepTreat(dt);
         if (_eatT >= 0f)
         {
             float prev = _eatT;
@@ -200,6 +201,7 @@ public partial class Frog
             {
                 _eatT = -1f;
                 _happy = 0.9f;
+                Digest();
             }
         }
         if (_testDropAt >= 0f && _time >= _testDropAt)
@@ -224,7 +226,7 @@ public partial class Frog
 
     void RideBar()
     {
-        if (_pinned || _state != State.Idle || _platform is not { } fp || fp.Hwnd != IntPtr.Zero) return;
+        if (_state != State.Idle || _platform is not { } fp || fp.Hwnd != IntPtr.Zero) return;
         foreach (var b in _desk.Bars)
         {
             if (b.Y >= fp.Y - 4 || _pos.X < b.X0 + R * 0.5f || _pos.X > b.X1 - R * 0.5f) continue;
@@ -460,7 +462,7 @@ public partial class Frog
         if (files.Length == 0) return;
         Win32.GetCursorPos(out var p);
         var c = new Vector2(p.X, p.Y);
-        GD.Print($"files dropped at {c}: {files[0]}");
+        GD.Print("files dropped");
         if (!OnFrog(c) && c.DistanceTo(_pos) > R * 2f) return;
         Eat(files[0]);
     }
@@ -469,17 +471,19 @@ public partial class Frog
     {
         if (string.IsNullOrEmpty(path)) return;
         _eatT = 0f;
+        _treat = null;
         _eatPath = path;
         _napTimer = 0f;
         _peekT = 0f;
         _boredom = Mathf.Max(0f, _boredom - 0.3f);
-        GD.Print("file_drop " + path);
+        GD.Print("file_drop");
         Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = "file_drop", ["path"] = path });
     }
 
     bool ReactGaze(float dt)
     {
         if (_eatT >= 0f) { _gazeTarget = Vector2.Zero; return true; }
+        if (FoodNear) { _gazeTarget = Toward(_food.Pos); return true; }
         if (_peekT <= 0f) return false;
         _peekT -= dt;
         _gazeTarget = _peekGaze;
@@ -509,6 +513,7 @@ public partial class Frog
     void DrawReactions()
     {
         if (_hidden) return;
+        DrawTreat();
         if (_eatT >= 0f && _eatT < 0.35f)
         {
             float k = _eatT / 0.35f;
@@ -537,6 +542,7 @@ public partial class Frog
 
     void AddReactionRegion(List<Vector2> pts)
     {
+        AddTreatRegion(pts);
         if (_eatT >= 0f && _eatT < 0.35f) AddCircle(pts, PaperPos() - Origin, R * 0.45f);
         if (_flash > 0f) AddCircle(pts, _pos - Origin + new Vector2(R * 1.1f, -R * 1.3f - _hop.V), R * 0.55f);
         if (_chatOpen)
@@ -617,7 +623,7 @@ public partial class Frog
         text = text.Trim();
         if (text.Length > 0)
         {
-            GD.Print("chat " + text);
+            GD.Print("chat enviado");
             Send(new Dictionary<string, object> { ["type"] = "chat", ["text"] = text, ["source"] = "bubble" });
             _streaming = false;
             React();
@@ -631,7 +637,7 @@ public partial class Frog
         ex = (ex | Win32.WS_EX_TOOLWINDOW) & ~Win32.WS_EX_APPWINDOW;
         ex = on ? ex & ~Win32.WS_EX_NOACTIVATE : ex | Win32.WS_EX_NOACTIVATE;
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
-        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | 0x2 | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED);
+        Win32.Raise(_hwnd, Win32.SWP_FRAMECHANGED);
     }
 
     void FocusSelf()

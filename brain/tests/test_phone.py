@@ -10,7 +10,7 @@ from websockets.typing import Origin
 from sapo.attention import Attention, Foreground
 from sapo.config import BrainConfig, LiveConfig, PhoneConfig, static_config
 from sapo.phone import MAX_BYTES, PAIR_KEY, TOKENS_KEY, Pairing, PhoneLink, StyleStore
-from sapo.vault import protect, unprotect
+from sapo.vault import load_sealed, protect, unprotect
 from tests.conftest import FakeLLM
 
 
@@ -174,7 +174,8 @@ async def test_style_is_saved_and_reaches_prompt(home, setup, make_brain):
     await ws.send(json.dumps({"type": "style", "profile": profile, "describe": "Frases cortas,\nmucho 'neta' y 'jaja'."}))
     assert await recv(ws) == {"type": "ok"}
     await ws.close()
-    saved = json.loads((home / "phone_style.json").read_text("utf-8"))
+    assert "neta" not in (home / "phone_style.json").read_text("utf-8")
+    saved = load_sealed(home / "phone_style.json")
     assert saved["profile"] == profile and saved["device"] == "Nothing A059"
     assert saved["describe"] == "Frases cortas, mucho 'neta' y 'jaja'."
     store = StyleStore(home / "phone_style.json")

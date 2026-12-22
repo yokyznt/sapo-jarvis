@@ -160,6 +160,7 @@ class Reply:
     mood: str = "sarcastic"
     action: str = "none"
     fact: str = ""
+    private: bool = False
 
 
 def clip(text: str, limit: int = MAX_SAY) -> str:

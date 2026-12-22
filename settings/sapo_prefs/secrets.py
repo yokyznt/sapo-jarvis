@@ -47,10 +47,15 @@ def path():
     return store.home() / "secrets.json"
 
 
-def save_key(key: str) -> None:
+def clean_key(key: str) -> str:
     key = key.strip()
-    if not key or len(key) > 300 or any(ord(c) <= 32 for c in key):
+    if not key or len(key) > 300 or any(not 32 < ord(c) < 127 for c in key):
         raise ValueError("key inválida")
+    return key
+
+
+def save_key(key: str) -> None:
+    key = clean_key(key)
     data = store.read_json(path())
     data[KEY] = base64.b64encode(protect(key.encode("utf-8"))).decode("ascii")
     store.write_json(path(), data)

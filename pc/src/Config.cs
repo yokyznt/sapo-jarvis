@@ -45,6 +45,21 @@ public static class Config
         }
     }
 
+    public static bool TourPending()
+    {
+        string Text(string section, string key)
+        {
+            try { return Root[section]?[key]?.GetValue<string>() ?? ""; }
+            catch (Exception) { return ""; }
+        }
+        var tour = Text("startup", "tour");
+        if (tour == "listo") return false;
+        if (tour == "empezado") return true;
+        if (Text("brain", "provider") == "ollama" || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GEMINI_API_KEY"))) return false;
+        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(Dir, "secrets.json")))?["gemini_api_key"] == null; }
+        catch (Exception) { return true; }
+    }
+
     static JsonObject Pc
     {
         get
@@ -80,25 +95,9 @@ public static class Config
         catch (Exception) { return def; }
     }
 
-    public static (float x, float y)? GetPin()
-    {
-        try
-        {
-            if (Pc["pin"] is not JsonObject p) return null;
-            return (p["x"].GetValue<float>(), p["y"].GetValue<float>());
-        }
-        catch (Exception) { return null; }
-    }
-
     public static void Set(string key, JsonNode value)
     {
         Pc[key] = value;
-        Save();
-    }
-
-    public static void SetPin((float x, float y)? pin)
-    {
-        Pc["pin"] = pin is { } p ? new JsonObject { ["x"] = p.x, ["y"] = p.y } : null;
         Save();
     }
 

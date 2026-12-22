@@ -2,10 +2,14 @@ import asyncio
 import json
 import logging
 import os
+import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
+
+from .listen import DEFAULT_PTT, MODES, norm_quiet, valid_ptt
 
 PROMPTS = Path(__file__).parent / "prompts"
 PERSONALITIES = ("sarcastico", "tierno", "tranquilo", "chistoso", "grosero", "como_yo")
@@ -99,6 +103,7 @@ class BrainConfig:
     ambient: bool = True
     roast_minutes: float = 4.0
     hermes: bool = True
+    clip_history: bool = True
     chatty: bool = False
     router: bool = True
     project_roots: tuple[str, ...] = ("~/Trabajos/Proyectos", "D:/Trabajos/Proyectos", "~/Documents/GitHub", "~/source/repos")
@@ -123,7 +128,7 @@ class BrainConfig:
         minutes = raw.get("comment_minutes")
         if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and 1 <= minutes <= 240:
             values["comment_minutes"] = float(minutes)
-        for key in ("attention", "vision", "ambient", "hermes", "chatty", "router"):
+        for key in ("attention", "vision", "ambient", "hermes", "clip_history", "chatty", "router"):
             if isinstance(raw.get(key), bool):
                 values[key] = raw[key]
         roast = raw.get("roast_minutes")
@@ -187,10 +192,13 @@ class VoiceConfig:
     live_model: str = "gemini-3.8-live"
     mic: str = ""
     speaker: str = ""
-    stt: str = "preciso"
+    stt: str = "rapido"
     wake_engine: str = "texto"
     wake_model: str = "tools/wake/salida/oye_sapo.onnx"
     wake_threshold: float = 0.9
+    listen: str = "siempre"
+    quiet_hours: str = ""
+    ptt_key: str = "F9"
 
     @classmethod
     def parse(cls, raw: Any) -> "VoiceConfig":
@@ -214,6 +222,11 @@ class VoiceConfig:
         wake_engine = raw.get("wake_engine")
         if isinstance(wake_engine, str) and wake_engine.strip().lower() in ("texto", "oww"):
             values["wake_engine"] = wake_engine.strip().lower()
+        listen = raw.get("listen")
+        if isinstance(listen, str) and listen.strip().lower() in MODES:
+            values["listen"] = listen.strip().lower()
+        values["quiet_hours"] = norm_quiet(raw.get("quiet_hours"))
+        values["ptt_key"] = valid_ptt(raw.get("ptt_key", DEFAULT_PTT))
         names = {n.lower(): n for n in GEMINI_VOICES}
         for key in ("gemini_voice", "voice"):
             v = raw.get(key)
@@ -300,6 +313,75 @@ class PhoneConfig:
         return cls(enabled, name)
 
 
+MAX_MACROS = 20
+MAX_STEPS = 8
+APP_ACTIONS = ("callado", "sin_comentarios", "ocultar")
+
+
+def norm_phrase(text: str) -> str:
+    t = unicodedata.normalize("NFKD", str(text).lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", t).split())
+
+
+@dataclass(frozen=True)
+class Macro:
+    phrase: str
+    steps: tuple[str, ...]
+
+    @property
+    def key(self) -> str:
+        return norm_phrase(self.phrase)
+
+
+def parse_macros(raw: Any) -> tuple[Macro, ...]:
+    if not isinstance(raw, list):
+        return ()
+    out: list[Macro] = []
+    seen: set[str] = set()
+    for item in raw:
+        if len(out) >= MAX_MACROS:
+            break
+        if not isinstance(item, dict):
+            continue
+        phrase, steps = item.get("frase"), item.get("pasos")
+        if not isinstance(phrase, str) or not isinstance(steps, list):
+            continue
+        phrase = " ".join(phrase.split())
+        clean = tuple(" ".join(s.split()) for s in steps if isinstance(s, str) and s.strip())
+        if not 3 <= len(phrase) <= 60 or not 1 <= len(clean) <= MAX_STEPS:
+            continue
+        key = norm_phrase(phrase)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(Macro(phrase, clean))
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class AppRule:
+    process: str
+    action: str
+
+
+def parse_apps(raw: Any) -> tuple[AppRule, ...]:
+    if not isinstance(raw, list):
+        return ()
+    out: dict[str, AppRule] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        process, action = item.get("proceso"), item.get("accion")
+        if not isinstance(process, str) or action not in APP_ACTIONS:
+            continue
+        process = process.strip().lower()
+        if not process or len(process) > 80 or process in out:
+            continue
+        out[process] = AppRule(process, action)
+    return tuple(out.values())
+
+
 def config_path() -> Path:
     return home_dir() / "config.json"
 
@@ -312,6 +394,8 @@ class LiveConfig:
         self.voice = VoiceConfig()
         self.clips = ClipsConfig()
         self.phone = PhoneConfig()
+        self.macros: tuple[Macro, ...] = ()
+        self.apps: tuple[AppRule, ...] = ()
         self.listeners: list[Callable[[BrainConfig], None]] = []
         self.poll()
 
@@ -343,6 +427,8 @@ class LiveConfig:
         self.voice = voice
         self.clips = clips
         self.phone = phone
+        self.macros = parse_macros(section.get("macros"))
+        self.apps = parse_apps(section.get("apps"))
         if new == self.brain:
             return voice_changed
         self.brain = new

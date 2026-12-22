@@ -358,8 +358,8 @@ def test_hush_cuts_audio_fast():
     assert out.audio().size < RATE
 
 
-def test_cache_hit_plays_without_network(tmp_path):
-    cache = TtsCache(tmp_path)
+def test_cache_hit_plays_without_network():
+    cache = TtsCache()
     cache.put("gemini", "Aoede", "Hola sapito.", np.full(4800, 0.3, dtype=np.float32), RATE)
     live = FakeLive()
     spk, out, _ = speaker_with(live, voice=FakeVoice(cache=cache))
@@ -368,8 +368,8 @@ def test_cache_hit_plays_without_network(tmp_path):
     assert round(float(np.max(out.audio())), 2) == 0.3
 
 
-def test_live_phrase_is_saved_to_cache(tmp_path):
-    cache = TtsCache(tmp_path)
+def test_live_phrase_is_saved_to_cache():
+    cache = TtsCache()
     live = FakeLive({"Ya llegué.": 0.2})
     spk, _, _ = speaker_with(live, voice=FakeVoice(cache=cache))
     spk.say_parts(["Ya llegué."])
@@ -379,33 +379,34 @@ def test_live_phrase_is_saved_to_cache(tmp_path):
     assert len(live.calls) == 1 and spk.last_engine == "cache"
 
 
-def test_fallback_to_gemini_tts_when_live_fails(tmp_path):
-    voice = FakeVoice(cache=TtsCache(tmp_path))
+def test_fallback_to_gemini_tts_when_live_fails():
+    voice = FakeVoice(cache=TtsCache())
     spk, out, sent = speaker_with(FakeLive(fail=True), voice=voice)
     spk.say_parts(["hola."])
     assert voice.calls == ["hola."] and round(float(np.max(out.audio())), 2) == 0.4
     assert sent[0] == {"type": "speaking", "on": True}
 
 
-def test_fallback_to_silence_never_local(tmp_path):
+def test_fallback_to_silence_never_local():
     local = FakeLocal()
     g = GeminiTts(lambda: KEY, "m", "Aoede", client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))), fallbacks=())
-    voice = Voice(local, g, TtsCache(tmp_path), lambda: "gemini", patience=0.0, sleep=lambda s: None)
+    voice = Voice(local, g, TtsCache(), lambda: "gemini", patience=0.0, sleep=lambda s: None)
     spk, out, sent = speaker_with(FakeLive(fail=True), voice=voice)
     spk.say_parts(["hola."])
     assert out.writes == [] and sent == [] and local.calls == 0 and spk.last_engine == "silencio"
-    robot = Voice(local, g, TtsCache(tmp_path), lambda: "local")
+    robot = Voice(local, g, TtsCache(), lambda: "local")
     spk, out, sent = speaker_with(FakeLive(fail=True), voice=robot)
     spk.say("hola.")
     assert out.writes == [] and local.calls == 0
 
 
-def test_real_session_feeds_speaker(tmp_path):
+def test_real_session_feeds_speaker():
     live = session_with(Dialer())
-    spk, out, _ = speaker_with(live, voice=FakeVoice(cache=TtsCache(tmp_path)))
+    cache = TtsCache()
+    spk, out, _ = speaker_with(live, voice=FakeVoice(cache=cache))
     spk.say_parts(["uno.", "dos."])
     assert spk.last_engine == "live" and out.audio().size >= 2 * 7200 - 480
-    assert TtsCache(tmp_path).get("gemini", "Aoede", "dos.") is not None
+    assert cache.get("gemini", "Aoede", "dos.") is not None
 
 
 class FakeMic:
