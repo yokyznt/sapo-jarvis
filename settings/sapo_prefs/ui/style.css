@@ -106,6 +106,8 @@ select option { background: #18181b; color: var(--ink); }
 .mono-in { width: 100%; font: 12.5px Consolas, monospace; }
 .pick { display: flex; gap: 6px; width: 260px; }
 .pick select { flex: 1; width: 0; min-width: 0; }
+.folder { flex: none; display: flex; align-items: center; gap: 8px; }
+#clips-path { overflow-wrap: anywhere; user-select: text; }
 .quiet { display: flex; align-items: center; gap: 8px; }
 .quiet > span { color: var(--mute); }
 .field.time { width: 70px; padding: 0; text-align: center; font-weight: 600; }

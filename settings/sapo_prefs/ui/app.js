@@ -100,6 +100,7 @@ function render() {
   renderFoodMons();
   renderIa();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
+  renderClipFolder();
 
   $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
@@ -122,6 +123,22 @@ function render() {
   renderWa();
   renderMacros();
   renderApps();
+}
+
+const CLIP_APPS = { medal: "Medal", gamebar: "Game Bar" };
+
+function renderClipFolder() {
+  const { method, folder } = S.config.clips;
+  const app = CLIP_APPS[method];
+  const own = S.clip_folders[method];
+  const [first, second] = $$("#clips-folder button");
+  first.textContent = app ? "La de " + app : "Predefinida";
+  first.setAttribute("aria-pressed", !folder);
+  second.textContent = folder ? "Cambiar carpeta" : "Elegir carpeta";
+  second.setAttribute("aria-pressed", !!folder);
+  $("#clips-path").textContent = folder || own || "No encontré la carpeta de " + app + ".";
+  $("#clips-copy").textContent = !folder || !app ? "" : own ? app + " guarda el suyo como siempre y aquí queda otro igual." : "No encontré la carpeta de " + app + ", así que no puedo traer sus clips.";
+  $("#clips-open").disabled = !folder && !own;
 }
 
 const VOICES = {
@@ -741,6 +758,22 @@ function bind() {
     put(s.dataset.bind, v);
   }));
 
+  $("#clips-folder [data-v=app]").onclick = async () => { if (await put("clips.folder", "")) renderClipFolder(); };
+  $("#clips-folder [data-v=own]").onclick = async e => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      const r = await pywebview.api.pick_clip_folder();
+      if (!r.ok) toast(r.error);
+      else if (r.value) { S.config.clips.folder = r.value; saved(); renderClipFolder(); }
+    } finally {
+      b.disabled = false;
+    }
+  };
+  $("#clips-open").onclick = async () => {
+    const r = await pywebview.api.open_clip_folder();
+    if (!r.ok) toast(r.error);
+  };
   bindVoices();
   $("#q-on").onchange = saveQuiet;
   $("#q-from").onchange = saveQuiet;

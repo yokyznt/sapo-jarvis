@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import subprocess
@@ -333,3 +334,29 @@ def test_trim_retries_a_file_in_use(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "unlink", unlink)
     assert trim(tmp_path, 1) == 2
+
+
+async def test_medal_clip_also_lands_in_the_chosen_folder(tmp_path):
+    source, chosen = tmp_path / "Medal" / "Clips", tmp_path / "Mis clips"
+    (source / "Roblox").mkdir(parents=True)
+    (source / "Roblox" / "viejo.mp4").write_bytes(b"viejo")
+    made = source / "Roblox" / "nuevo.mp4"
+    clipper = clipper_with("medal", lambda k: made.write_bytes(b"nuevo"), folder=str(chosen))
+    clipper.origin, clipper.wait = (lambda method: source), (0.01, 5.0)
+    assert (await clipper.save()).state == "saved"
+    await asyncio.gather(*clipper.bringing)
+    assert [p.name for p in chosen.iterdir()] == ["nuevo.mp4"]
+    assert (chosen / "nuevo.mp4").read_bytes() == b"nuevo" and made.exists()
+
+
+async def test_medal_keeps_its_folder_by_default(tmp_path):
+    clipper = clipper_with("medal", lambda k: None)
+    clipper.origin = lambda method: tmp_path
+    assert (await clipper.save()).state == "saved" and not clipper.bringing
+
+
+async def test_missing_medal_clip_gives_up(tmp_path):
+    clipper = clipper_with("medal", lambda k: None, folder=str(tmp_path / "x"))
+    clipper.wait = (0.01, 0.05)
+    assert await clipper.bring(tmp_path, tmp_path / "x", set()) is None
+    assert not (tmp_path / "x").exists()

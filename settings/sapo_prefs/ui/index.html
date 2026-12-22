@@ -230,7 +230,7 @@
 <div id="clips-more">
 <div class="row"><div class="lbl"><h3>Método</h3><p class="hint" id="clips-hint"></p></div><div class="seg" data-bind="clips.method"><button data-v="obs">OBS</button><button data-v="native">Sapo</button><button data-v="medal">Medal</button><button data-v="gamebar">Game Bar</button></div></div>
 <div class="row"><div class="lbl"><h3>Duración</h3><p class="hint">Segundos hacia atrás.</p></div><div class="range"><input type="range" min="5" max="120" step="5" data-bind="clips.seconds" data-type="int" data-fmt="s" aria-label="Duración"><output></output></div></div>
-<div class="row"><div class="lbl"><h3>Carpeta</h3></div><input type="text" class="field" data-bind="clips.folder" placeholder="Videos\Sapo Clips" spellcheck="false" aria-label="Carpeta"></div>
+<div class="row"><div class="lbl"><h3>Carpeta</h3><p class="hint" id="clips-path"></p><p class="hint" id="clips-copy"></p></div><div class="folder"><button class="btn small" id="clips-open">Abrir</button><div class="seg" id="clips-folder"><button data-v="app"></button><button data-v="own">Elegir carpeta</button></div></div></div>
 </div>
 </div>
 </section>

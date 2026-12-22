@@ -51,7 +51,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `notch/` | Portada de la canción actual | Se reemplaza en cada canción | `notch.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
 
-Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`), notas (`tools.py`) y el perfil de OBS para grabarlos (`obs.py`). `brain.py` guarda si el oído ambiental está apagado.
+Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py`) y el perfil de OBS para grabarlos (`obs.py`). `brain.py` guarda si el oído ambiental está apagado.
 
 ## WhatsApp
 

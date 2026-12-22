@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from . import carpetas
 from .config import ClipsConfig, LiveConfig
 from .obs import ObsAuthError, ObsClient, ObsError, SCENE, clear_sentinels, close_windows, config_dir, ensure_scene, ensure_ws_server, find_obs, obs_pids, patch_ini, profile_ini, read_ws_config, replay_values, ws_config_path, ws_settings
 from .protocol import clip as clip_msg
@@ -996,10 +997,16 @@ class Clipper:
         obs: Any = None,
         backoff: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0),
         clock: Callable[[], float] = time.monotonic,
+        origin: Callable[[str], Path | None] = carpetas.default,
+        wait: tuple[float, float] = (1.0, 180.0),
     ):
         self.config = config
         self.recorder = recorder
         self.obs = obs
+        self.origin = origin
+        self.wait = wait
+        self.bringing: set[asyncio.Task] = set()
+        self.claimed: set[Path] = set()
         self.videos = videos
         self.keys = keys
         self.medal = medal
@@ -1042,11 +1049,18 @@ class Clipper:
             combo = (parse_hotkey(self.medal() or "") or parse_hotkey(conf.medal_hotkey)) if method == "medal" else GAMEBAR
             if not combo:
                 return ClipResult("error", reason="hotkey", via=method)
+            source = await asyncio.to_thread(self.origin, method) if conf.folder else None
+            folder = self.folder()
+            before = await asyncio.to_thread(carpetas.listing, source) if source else {}
             try:
                 await asyncio.to_thread(self.keys, combo)
             except Exception as e:
                 log.warning("no pude mandar el atajo de %s: %r", method, e)
                 return ClipResult("error", reason="failed", via=method)
+            if source and source != folder:
+                task = asyncio.create_task(self.bring(source, folder, set(before)))
+                self.bringing.add(task)
+                task.add_done_callback(self.bringing.discard)
             return ClipResult("saved", via=method)
         rec = self.obs if method == "obs" else self.recorder
         if rec is None:
@@ -1065,6 +1079,31 @@ class Clipper:
             return ClipResult("error", reason="failed", via=method)
         log.info("clip guardado (%.1f s, %s)", length, method)
         return ClipResult("saved", path, length, via=method)
+
+    async def bring(self, source: Path, folder: Path, before: set[Path]) -> Path | None:
+        every, limit = self.wait
+        end = self.clock() + limit
+        size, still, chosen = 0, 0, None
+        try:
+            while self.clock() < end:
+                await asyncio.sleep(every)
+                found = await asyncio.to_thread(carpetas.listing, source)
+                if chosen not in found:
+                    fresh = [p for p in found if p not in before and p not in self.claimed and folder not in p.parents]
+                    if not fresh:
+                        continue
+                    chosen, size, still = min(fresh, key=lambda p: p.name), -1, 0
+                    self.claimed.add(chosen)
+                still = still + 1 if found[chosen] == size and size > 0 else 0
+                size = found[chosen]
+                if still >= 3:
+                    target = await asyncio.to_thread(carpetas.bring, chosen, folder)
+                    log.info("clip llevado a la carpeta elegida")
+                    return target
+            log.warning("no apareció el clip nuevo en la carpeta de la app")
+        except OSError as e:
+            log.warning("no pude llevar el clip a la carpeta elegida: %s", type(e).__name__)
+        return None
 
     def wanted(self) -> tuple | None:
         c = self.config.clips
