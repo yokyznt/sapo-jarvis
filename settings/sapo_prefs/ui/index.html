@@ -49,7 +49,7 @@
 <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg pics" data-bind="pc.size" data-type="int"><button data-v="0"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="18.8" y="9.0" width="26.4" height="22.0"/></svg>Chico</button><button data-v="1"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="14.0" y="1.0" width="36.0" height="30.0"/></svg>Mediano</button><button data-v="2"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="13.0" y="-0.6666666666666679" width="38" height="31.7"/></svg>Grande</button></div></div>
 <div class="row"><div class="lbl"><h3>Energía</h3><p class="hint" id="energy-hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
 <div class="row"><div class="lbl"><h3>Comida</h3><p class="hint" id="food-hint"></p></div><div class="seg" data-bind="pc.food"><button data-v="apagada">Apagada</button><button data-v="poca">Poca</button><button data-v="normal">Normal</button><button data-v="mucha">Mucha</button></div></div>
-<div class="row" id="food-row"><div class="lbl"><h3>Dónde aparece</h3></div><div class="seg" data-bind="pc.food_monitor"><button data-v="auto">Cualquiera</button><button data-v="sapo">Con el sapo</button><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button></div></div>
+<div class="row" id="food-row"><div class="lbl"><h3>Dónde aparece</h3><p class="hint" id="food-where"></p></div><div class="seg" data-bind="pc.food_monitor"><button data-v="auto">Cualquiera</button><button data-v="sapo">Con el sapo</button></div><div class="mons" id="food-mons" role="group" aria-label="Pantalla de la comida"></div></div>
 <div class="row"><div class="lbl"><h3>Pantalla</h3></div><select id="monitor" data-bind="pc.monitor" data-type="monitor" aria-label="Pantalla"></select></div>
 <div class="row"><div class="lbl"><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar</button></div>
 </div>
@@ -63,23 +63,31 @@
 <section id="tab-notch" class="tab" role="tabpanel" hidden>
 <header class="head"><h1>Notch</h1><p>Elige dónde va y qué enseña. Los cambios se ven al momento.</p></header>
 <div class="group place">
-<div class="nmap" id="nmap"><div class="nmap-bar"></div><div class="anchors" id="anchors" role="radiogroup" aria-label="Posición del notch"></div><div class="npill" id="npill"><span class="np-rest" data-clock></span><div class="np-open"><i></i><i></i><i></i><b></b><b></b><b></b><b></b></div></div></div>
+<div class="nmap" id="nmap"><div class="nmap-bar"></div><div class="anchors" id="anchors" role="radiogroup" aria-label="Posición del notch"></div><div class="npill" id="npill"><span class="np-rest" data-clock></span><div class="np-open" id="np-open" aria-hidden="true"></div></div></div>
 <div class="nmap-side">
-<div class="fieldset"><h3>Monitor</h3><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div><p class="hint" id="notch-hint"></p></div>
+<div class="fieldset"><h3>Monitor</h3><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
 <div class="fieldset"><h3>Posición</h3><p class="hint" id="npos-hint"></p><button class="btn small" id="npos-center">Centrar arriba</button></div>
-<div class="fieldset"><h3>Movimiento</h3><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
+<div class="fieldset" id="nopen"><h3>Se abre</h3><div class="seg" data-bind="pc.notch_abre"><button data-v="lado" id="nopen-side">Hacia el lado</button><button data-v="abajo">Abajo</button><button data-v="arriba">Arriba</button></div><p class="hint" id="nopen-hint"></p></div>
 </div>
 </div>
-<h2 class="nh">Elementos</h2>
+<h2 class="nh">Contenido</h2>
+<p class="hint nh-sub">Es tu notch tal cual. Arrastra para mover y usa la × para quitar.</p>
 <div class="nstage" id="notch-editor">
-<div class="nn" id="nn"><div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div></div>
-<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zitems"></div></div></div>
+<div class="nn" id="nn">
+<div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div><span class="nn-ico" data-glyph="settings"></span><span class="nn-ico" data-glyph="chevron-up"></span></div>
+<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir">
+<div class="nn-tabs"><div class="nn-pages" id="nn-pages"></div><span id="nn-name"></span><div class="zpets"></div></div>
+<div class="nn-cards"><div class="nn-card"><span><b data-now></b><small data-day></small></span></div><div class="nn-card"><i data-glyph="cloud-sun" class="sun"></i><span><b>21°</b><small>Algo nublado</small></span></div><div class="nn-card"><i data-glyph="alarm-clock" class="sun"></i><span><b>Tomar agua</b><small>12 min</small></span></div></div>
+<div class="nn-song"><i data-glyph="music"></i><span><b>Canción</b><small>Artista</small></span><i data-glyph="skip-back"></i><i data-glyph="pause" class="lit"></i><i data-glyph="skip-forward"></i></div>
+<div class="ztiles"></div><div class="zchips"></div>
+</div>
+</div>
 <div class="tray"><div class="tray-h"><strong>Disponibles</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
 </div>
 <div class="group">
-<h2>Panel abierto</h2>
+<h2>Páginas e IA</h2>
 <div class="row col"><div class="lbl"><h3>Páginas</h3><p class="hint">Toca para quitar o poner. Arrastra para cambiar el orden.</p></div><div class="npages" id="npages" role="list" aria-label="Páginas del panel"></div></div>
-<div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="claude"></svg><h3>Claude</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_claude" aria-label="Mostrar Claude"><span></span></label></div>
+<div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="claude"></svg><h3>Claude</h3></div><button class="btn small" id="go-accounts">Cuentas</button><label class="switch"><input type="checkbox" data-bind="pc.notch_claude" aria-label="Mostrar Claude"><span></span></label></div>
 <div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="codex"></svg><h3>Codex</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_codex" aria-label="Mostrar Codex"><span></span></label></div>
 </div>
 <div class="group">
@@ -92,12 +100,14 @@
 </div>
 <div class="group">
 <h2>En reposo</h2>
+<div class="row" id="dot-row"><div class="lbl"><h3>Punto en los bordes</h3><p class="hint">Pegado a un lado o a una esquina, se encoge a un punto.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_punto" aria-label="Punto en los bordes"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Cómo se ve</h3><p class="hint" id="rest-hint"></p></div><div class="seg pics" data-bind="pc.notch_reposo"><button data-v="barra"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="22" y="4" width="20" height="3" rx="1.5" fill="#ddd"/></svg>Barra</button><button data-v="mini"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="18" y="1" width="28" height="10" rx="5" fill="#000"/><rect x="25" y="5" width="14" height="2" rx="1" fill="#fff"/></svg>Reloj</button><button data-v="abierto"><svg viewBox="0 0 64 32" aria-hidden="true"><rect x="1" y="1" width="62" height="30" rx="4" fill="#1b3350"/><rect x="5" y="1" width="54" height="13" rx="5" fill="#000"/><circle cx="11" cy="7.5" r="1.6" fill="#d71921"/><rect x="15" y="6.5" width="14" height="2" rx="1" fill="#fff"/><rect x="40" y="6.5" width="14" height="2" rx="1" fill="#888"/></svg>Abierto</button></div></div>
 <div class="row" id="mini-row"><div class="lbl"><h3>Junto a la hora</h3></div><div class="seg" data-bind="pc.notch_mini"><button data-v="hora">Nada</button><button data-v="sapo">Sapo</button><button data-v="bateria">Batería</button><button data-v="ia">IA</button></div></div>
 <div class="row"><div class="lbl"><h3>Reloj</h3></div><div class="seg" data-bind="pc.notch_reloj"><button data-v="12">12 h</button><button data-v="24">24 h</button></div></div>
 </div>
 <div class="group">
 <h2>Comportamiento</h2>
+<div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
 <div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Segundos en el reloj</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
@@ -178,6 +188,9 @@
 <h2>Uso de IA</h2>
 <div class="row"><div class="lbl"><h3>Medir mi uso</h3><p class="hint">Claude Code y Codex con sesión en esta PC. Se ve en el notch.</p></div><label class="switch"><input type="checkbox" data-bind="brain.ia_usage" aria-label="Medir uso de IA"><span></span></label></div>
 <div class="ia-list" id="ia-list"></div>
+<div class="keyline" id="ia-new"><input type="text" id="ia-name" class="field" maxlength="24" placeholder="Nombre, por ejemplo Escuela" autocomplete="off" spellcheck="false" aria-label="Nombre de la cuenta"><button class="btn primary" id="ia-login">Agregar cuenta de Claude</button></div>
+<div class="ia-wait" id="ia-wait" hidden><p>Se abrió tu navegador. Entra con la cuenta que quieres agregar; si aparece la de siempre, cambia de cuenta ahí mismo.</p><div class="keyline"><button class="btn" id="ia-link">Copiar enlace</button><input type="password" id="ia-paste" class="field" placeholder="Código, si te lo pide" autocomplete="off" spellcheck="false" aria-label="Código de inicio de sesión"><button class="btn" id="ia-send">Enviar</button><button class="btn danger" id="ia-cancel">Cancelar</button></div></div>
+<p class="result" id="ia-login-result" aria-live="polite"></p>
 <details class="more"><summary>Agregar cuenta de otra compu</summary>
 <p class="hint">1. Copia el comando y pégalo en PowerShell de la otra compu. 2. Pega aquí el código que imprime. Solo con permiso del dueño; se guarda cifrado.</p>
 <div class="keyline"><button class="btn" id="ia-cmd-claude">Comando de Claude</button><button class="btn" id="ia-cmd-codex">Comando de Codex</button></div>

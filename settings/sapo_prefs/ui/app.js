@@ -5,7 +5,6 @@ let savedTimer = 0;
 let pairTimer = 0;
 
 const ENERGY = { Zen: "Casi no se mueve. Ideal para concentrarte.", Normal: "Brinca y curiosea de vez en cuando.", Travieso: "Más inquieto y juguetón." };
-const NOTCH = { principal: "En tu monitor principal.", arriba: "En el monitor de arriba.", apagado: "Sin notch." };
 const FOOD = { apagada: "Solo come lo que tú le des.", poca: "Aparece cuando ya tiene mucha hambre.", normal: "Aparece cuando le va dando hambre y va por ella.", mucha: "Aparece seguido, aunque tenga poca hambre." };
 const LISTEN = {
   siempre: "Oye todo y decide cuándo meterse a la plática.",
@@ -91,13 +90,12 @@ function render() {
   $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
   $$("select[data-static]").forEach(s => (s.value = String(get(s.dataset.bind))));
   $("#energy-hint").textContent = ENERGY[c.pc.energy];
-  $("#notch-hint").textContent = NOTCH[c.pc.notch] || "";
   renderLayout();
-  renderNotch();
   renderPages();
   renderPos();
   $("#food-hint").textContent = FOOD[c.pc.food] || "";
   $("#food-row").classList.toggle("dim", c.pc.food === "apagada");
+  renderFoodMons();
   renderIa();
   $("#clips-hint").textContent = CLIPS[c.clips.method] || "";
 
@@ -155,7 +153,7 @@ async function testVoice() {
 const REST = { barra: "Una línea fina; se abre al acercarte.", mini: "Pastilla chica con la hora.", abierto: "Siempre abierto con toda la información." };
 const ACCENT = { rojo: "#d71921", blanco: "#ededed", verde: "#3ddc84", azul: "#38a3ff", ambar: "#ffb020", morado: "#a970ff" };
 const FILL = { negro: "#000", vidrio: "rgba(14, 18, 22, 0.72)", sapo: "#163a20" };
-const ROUND = { cuadrado: "8px", normal: "20px", redondo: "30px" };
+const ROUND = { cuadrado: 6, normal: 17, redondo: 29 };
 
 function clockText(d, p) {
   const s = p.notch_segundos ? ":" + String(d.getSeconds()).padStart(2, "0") : "";
@@ -170,6 +168,8 @@ function tick() {
   $$('#nn [data-id="reloj"] [data-val]').forEach(e => (e.textContent = clockText(d, p)));
   $("#npill [data-clock]").textContent = clockText(d, { ...p, notch_segundos: false });
   $$('#nn [data-id="fecha"] [data-val]').forEach(e => (e.textContent = day));
+  $("#nn [data-now]").textContent = clockText(d, p);
+  $("#nn [data-day]").textContent = day;
 }
 
 function renderNotch() {
@@ -178,18 +178,21 @@ function renderNotch() {
   n.style.setProperty("--on", ["rojo"].includes(p.notch_color) ? "#fff" : "#10160e");
   n.style.background = FILL[p.notch_fondo] || FILL.negro;
   n.style.opacity = p.notch === "apagado" ? 0.25 : p.notch_opacidad;
-  const r = ROUND[p.notch_redondez] || ROUND.normal;
-  n.style.borderRadius = `0 0 ${r} ${r}`;
+  const at = posOf(p.notch_pos), up = pillUp(at.y);
+  n.style.borderRadius = corners(ROUND[p.notch_redondez] || ROUND.normal, at.x, at.y <= 0.001 && !up, at.y >= 0.999 && up);
+  $("#notch-editor").dataset.at = at.x <= 0.02 ? "l" : at.x >= 0.98 ? "r" : "c";
+  $("#dot-row").classList.toggle("dim", !onSide());
   const rest = p.notch_auto_ocultar ? "barra" : p.notch_reposo;
   $$("[data-bind='pc.notch_reposo'] button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === rest));
   $("#rest-hint").textContent = REST[rest] || "";
-  $("#mini-row").classList.toggle("dim", rest !== "mini");
+  $("#mini-row").classList.toggle("dim", rest !== "mini" || onSide() && p.notch_punto);
   $("#nmap").classList.toggle("off", p.notch === "apagado");
   const mon = (S.monitors || []).filter(m => m.w && m.h);
   const scr = p.notch === "arriba" ? [...mon].sort((x, y) => x.y - y.y)[0] : mon.find(m => m.primary);
   if (scr) $("#nmap").style.aspectRatio = `${scr.w} / ${scr.h}`;
+  cloneOpen();
   movePill();
-  $$("#tab-notch .row").forEach(r => { if (r.id !== "mini-row") r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")); });
+  $$("#tab-notch .row").forEach(r => { if (r.id !== "mini-row" && r.id !== "dot-row") r.classList.toggle("dim", p.notch === "apagado" && !r.querySelector("[data-bind='pc.notch']")); });
   tick();
 }
 
@@ -717,7 +720,7 @@ const ICONS = {
 };
 const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock" };
 const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
-const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["cloud-sun", "Clima"], sistema: ["activity", "Sistema"], herramientas: ["clipboard-list", "Herramientas"], ia: ["claude", "IA"] };
+const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], ia: ["gauge", "Uso de IA"] };
 const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 
 function cloneLayout(l) {
@@ -729,11 +732,22 @@ function widgetName(id) {
   return w ? w.name : id;
 }
 
+const PETS = ["energia", "animo", "hambre"], CHIPS = ["temporizador", "cronometro", "sonido"], TOP_ONLY = ["reloj", "fecha", "clima", "recordatorio", "musica", "sapo"];
+const partOf = id => PETS.includes(id) ? "zpets" : CHIPS.includes(id) ? "zchips" : "ztiles";
+const boxOf = (zone, id) => $(zone === "abajo" ? "#nn ." + partOf(id) : `#nn .zone[data-zone="${zone}"] .zitems`);
+
+function iaText(who) {
+  const l = ((S.ia || {}).usage || []).filter(u => u.provider === who && u.five_hour != null).slice(0, 3).map(u => Math.round(u.five_hour));
+  return l.length ? l.join(" · ") + "%" : SAMPLE[who];
+}
+
 function layoutWith(id, zone, index) {
+  if (zone === "abajo" && TOP_ONLY.includes(id)) { toast("Eso ya sale fijo al abrir. Ponlo en la barra."); return null; }
   const next = cloneLayout(S.config.pc.notch_layout);
   for (const z of ZONE_NAMES) next[z] = next[z].filter(v => v !== id);
   if (zone) {
     if (next[zone].length >= WIDGET_MAX) { toast("Máximo " + WIDGET_MAX + " por zona."); return null; }
+    if (typeof index === "string") index = next[zone].includes(index) ? next[zone].indexOf(index) : undefined;
     next[zone].splice(Math.max(0, Math.min(index ?? next[zone].length, next[zone].length)), 0, id);
   }
   return next;
@@ -811,7 +825,7 @@ function lift(e, el, hooks) {
 }
 
 function dropIndex(box, x, y) {
-  const s = $("#notch-editor").getBoundingClientRect(), kids = $$(".w:not(.hole)", box);
+  const s = (box.id === "npalette" ? $("#notch-editor") : $("#nn")).getBoundingClientRect(), kids = $$(".w:not(.hole)", box);
   for (let i = 0; i < kids.length; i++) {
     const k = kids[i], l = s.left + k.offsetLeft, t = s.top + k.offsetTop;
     if (y < t || y <= t + k.offsetHeight && x < l + k.offsetWidth / 2) return i;
@@ -831,11 +845,14 @@ function dragWidget(e, el, id, zone) {
       const tray = !z && inside($(".tray"), x, y, 4);
       $$(".zone, .tray", stage).forEach(n => n.classList.toggle("over", n === z || tray && n.matches(".tray")));
       if (!z && !tray) return;
-      const box = z ? $(".zitems", z) : $("#npalette"), name = z ? z.dataset.zone : null;
-      if (z && $$(".w:not(.hole)", box).length >= WIDGET_MAX) return;
+      const name = z ? z.dataset.zone : null;
+      if (name === "abajo" && TOP_ONLY.includes(id)) return;
+      const box = z ? boxOf(name, id) : $("#npalette");
+      if (z && $$(".w:not(.hole)", z).length >= WIDGET_MAX) return;
       const i = dropIndex(box, x, y);
       if (at && at.zone === name && at.i === i) return;
-      at = { zone: name, i };
+      const next = $$(".w:not(.hole)", box)[i];
+      at = { zone: name, i, before: next ? next.dataset.id : undefined };
       flip("#notch-editor .w", () => {
         const next = widget(id, name);
         next.classList.add("hole");
@@ -847,13 +864,27 @@ function dragWidget(e, el, id, zone) {
     end(ok) {
       stage.classList.remove("dragging");
       $$(".over", stage).forEach(n => n.classList.remove("over"));
-      if (ok && at) saveLayout(layoutWith(id, at.zone, at.i));
+      if (ok && at) saveLayout(layoutWith(id, at.zone, at.before));
       else renderLayout();
       const n = $(`#notch-editor .w[data-id="${id}"]`);
       if (n) n.classList.add("hole");
       return n;
     },
   });
+}
+
+function iaCards() {
+  const all = ((S.ia || {}).usage || []).filter(u => S.config.pc["notch_" + u.provider] !== false).slice(0, 2);
+  const list = all.length ? all : [{ name: "Claude", provider: "claude", five_hour: 30 }];
+  const box = document.createElement("div");
+  list.forEach(u => {
+    const c = document.createElement("span"), v = u.five_hour;
+    c.className = "ia-card";
+    c.innerHTML = icon(u.provider) + `<span><small></small><b>${v == null ? "--" : Math.round(v) + "%"}</b><i style="--v:${v || 0}%;--c:${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : BRAND_COLOR[u.provider]}"></i></span>`;
+    $("small", c).textContent = u.name;
+    box.append(c);
+  });
+  return box.innerHTML;
 }
 
 function widget(id, zone) {
@@ -865,11 +896,20 @@ function widget(id, zone) {
   el.setAttribute("aria-label", name);
   el.tabIndex = 0;
   el.title = ((S.notch_widgets || []).find(x => x.id === id) || {}).desc || name;
-  const bare = zone && zone !== "abajo" && ["reloj", "fecha", "sapo"].includes(id);
-  el.innerHTML = (bare && id !== "sapo" ? "" : icon(id)) + '<span class="wt"><small></small><b data-val></b></span>';
-  $("small", el).textContent = name;
-  $("b", el).textContent = zone ? SAMPLE[id] || "" : name;
-  if (bare && id === "sapo") $(".wt", el).remove();
+  const low = zone === "abajo", part = low ? partOf(id) : "";
+  if (zone) el.classList.add(low ? { zpets: "w-pet", zchips: "w-chip", ztiles: id === "ia" ? "w-ia" : "w-tile" }[part] : "w-top");
+  const val = `<b data-val>${id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || ""}</b>`;
+  if (!zone) el.innerHTML = icon(id) + "<b></b>";
+  else if (low && id === "temporizador") el.innerHTML = icon(id) + "<em>5 min</em><em>15 min</em><em>25 min</em><em>45 min</em>";
+  else if (low && id === "cronometro") el.innerHTML = "<em>Cronómetro</em>";
+  else if (low && id === "sonido") el.innerHTML = `<em class="on">${icon(id)}</em>`;
+  else if (low && id === "ia") el.innerHTML = iaCards();
+  else if (part === "ztiles") el.innerHTML = icon(id) + `<span class="wt"><small></small>${val}</span>`;
+  else if (part === "zpets" || ["sapo", "sonido", "animo", "energia", "hambre", "temporizador", "cronometro"].includes(id)) el.innerHTML = icon(id);
+  else if (id === "ia") el.innerHTML = ["claude", "codex"].filter(k => S.config.pc["notch_" + k]).map(k => icon(k) + `<b>${iaText(k)}</b>`).join("");
+  else el.innerHTML = (id === "reloj" || id === "fecha" ? "" : icon(id)) + val;
+  if (!zone) $("b", el).textContent = name;
+  if ($("small", el) && part === "ztiles" && id !== "ia") $("small", el).textContent = name;
   if (zone) {
     const x = document.createElement("button");
     x.className = "wx";
@@ -897,14 +937,21 @@ function widgetKey(e, el, id, zone) {
 
 function renderLayout() {
   const l = S.config.pc.notch_layout;
-  const used = new Set(ZONE_NAMES.flatMap(z => l[z]));
+  const low = l.abajo.filter(id => !TOP_ONLY.includes(id)), used = new Set([...l.izq, ...l.der, ...low]);
   const free = (S.notch_widgets || []).map(w => w.id).filter(id => !used.has(id));
   flip("#notch-editor .w", () => {
-    ZONE_NAMES.forEach(z => $(`#nn .zone[data-zone="${z}"] .zitems`).replaceChildren(...l[z].map(id => widget(id, z))));
+    ["izq", "der"].forEach(z => boxOf(z).replaceChildren(...l[z].map(id => widget(id, z))));
+    ["zpets", "ztiles", "zchips"].forEach(part => {
+      const ids = low.filter(id => partOf(id) === part), fixed = part === "zpets" ? PETS : part === "zchips" ? CHIPS : null;
+      if (fixed) ids.sort((x, y) => fixed.indexOf(x) - fixed.indexOf(y));
+      else ids.sort((x, y) => (y === "ia") - (x === "ia"));
+      $("#nn ." + part).replaceChildren(...ids.map(id => widget(id, "abajo")));
+    });
     $("#npalette").replaceChildren(...free.map(id => widget(id, null)));
     tick();
   });
   $("#tray-hint").textContent = free.length ? "Toca o arrastra" : "Ya usas todo. Suelta aquí lo que quieras quitar";
+  cloneOpen();
 }
 
 function renderPages() {
@@ -920,7 +967,7 @@ function renderPages() {
     b.className = "npage";
     b.dataset.id = id;
     b.setAttribute("aria-pressed", live);
-    b.innerHTML = `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${id === "ia" ? brand("claude") : glyph(PAGES[id][0])}</svg>`;
+    b.innerHTML = `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${glyph(PAGES[id][0])}</svg>`;
     b.append(PAGES[id][1]);
     b.onclick = () => {
       if (live && on.length === 1) { toast("Deja al menos una página."); return; }
@@ -945,29 +992,102 @@ function renderPages() {
     });
     return b;
   };
+  $("#nn-pages").innerHTML = on.map((id, i) => `<span class="nn-ico${i ? "" : " on"}"><svg class="wi" viewBox="0 0 24 24">${glyph(PAGES[id][0])}</svg></span>`).join("");
+  $("#nn-name").textContent = "Inicio";
+  cloneOpen();
   flip("#npages .npage", () => $("#npages").replaceChildren(...on.map(chip), ...Object.keys(PAGES).filter(p => !on.includes(p)).map(chip)));
 }
 
-const ANCHORS = [[0, 0, "Arriba a la izquierda"], [0.5, 0, "Arriba al centro"], [1, 0, "Arriba a la derecha"], [0, 1, "Abajo a la izquierda"], [0.5, 1, "Abajo al centro"], [1, 1, "Abajo a la derecha"]];
+const ANCHORS = [[0, 0, "Arriba a la izquierda"], [0.5, 0, "Arriba al centro"], [1, 0, "Arriba a la derecha"], [0, 0.5, "Borde izquierdo"], [1, 0.5, "Borde derecho"], [0, 1, "Abajo a la izquierda"], [0.5, 1, "Abajo al centro"], [1, 1, "Abajo a la derecha"]];
 const SPRINGS = { suave: [150, 1], rebote: [190, 0.62], rapida: [480, 0.85] };
-const pill = { now: null, v: { x: 0, y: 0, w: 0, h: 0 }, open: false, held: false, raf: 0, last: 0, timer: 0 };
+const pill = { now: null, v: { x: 0, y: 0, w: 0, h: 0 }, open: false, held: false, raf: 0, last: 0, timer: 0, size: [0, 0] };
 
 function posOf(p) { return p === "auto" || !p ? { x: 0.5, y: 0 } : p; }
 
+function onSide() { const x = posOf(S.config.pc.notch_pos).x; return x <= 0.02 || x >= 0.98; }
+function isColumn() { return onSide() && S.config.pc.notch_abre !== "lado"; }
+
+function screenOf() {
+  const mon = (S.monitors || []).filter(m => m.w && m.h);
+  return (S.config.pc.notch === "arriba" ? [...mon].sort((x, y) => x.y - y.y)[0] : mon.find(m => m.primary)) || { w: 1920, h: 1080 };
+}
+
+function pillUp(y) {
+  const p = S.config.pc, h = screenOf().h, need = 400 * p.notch_escala;
+  if (y <= 0.001) return false;
+  if (y >= 0.999) return true;
+  if (onSide() && p.notch_abre === "arriba" && y * h >= need) return true;
+  if (onSide() && p.notch_abre === "abajo" && (1 - y) * h >= need) return false;
+  return y > 0.5;
+}
+
+function corners(r, x, top, bottom) {
+  const l = x <= 0.02, e = x >= 0.98;
+  return [top || l, top || e, bottom || e, bottom || l].map(f => (f ? 0 : r) + "px").join(" ");
+}
+
+function columnEl() {
+  const l = S.config.pc.notch_layout, el = document.createElement("div");
+  el.className = "ncol";
+  let left = 356;
+  [...l.izq, ...l.der].forEach(id => {
+    const text = id === "reloj" ? clockText(new Date(), { ...S.config.pc, notch_segundos: false }).replace(/ .*/, "") : id === "fecha" ? new Date().getDate() + " " + new Date().toLocaleDateString("es-MX", { month: "short" }).replace(".", "") : ["sapo", "musica", "sonido", "animo", "energia", "hambre"].includes(id) ? "" : id === "ia" ? iaText("claude") : id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || "";
+    const h = id === "sapo" ? 40 : text ? 38 : 32;
+    if (left < h) return;
+    left -= h;
+    const d = document.createElement("div");
+    d.style.height = h + "px";
+    d.innerHTML = icon(id) + (text ? "<b></b>" : "");
+    if (text) $("b", d).textContent = text;
+    el.append(d);
+  });
+  const foot = document.createElement("div");
+  foot.className = "ncol-foot";
+  foot.innerHTML = icon2("settings") + icon2(posOf(S.config.pc.notch_pos).x < 0.5 ? "chevron-right" : "chevron-left");
+  el.append(foot);
+  return el;
+}
+
+const icon2 = name => `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${glyph(name)}</svg>`;
+
+function cloneOpen() {
+  const box = $("#np-open"), nn = $("#nn");
+  if (!nn.offsetWidth) return;
+  let el;
+  if (isColumn()) el = columnEl();
+  else {
+    el = nn.cloneNode(true);
+    el.style.width = nn.offsetWidth + "px";
+    [el, ...$$("[id]", el)].forEach(n => n.removeAttribute("id"));
+    $$("[tabindex]", el).forEach(n => n.removeAttribute("tabindex"));
+    $$(".wx", el).forEach(n => n.remove());
+    el.style.background = "none";
+    el.style.opacity = 1;
+  }
+  box.replaceChildren(el);
+  pill.size = [el.offsetWidth, el.offsetHeight];
+  movePill();
+}
+
 function pillGoal() {
-  const m = $("#nmap"), p = S.config.pc, at = posOf(p.notch_pos), k = p.notch_escala;
-  const rest = p.notch_auto_ocultar ? "barra" : p.notch_reposo;
-  const [w, h] = pill.open ? [150, 66] : rest === "barra" ? [46, 4] : rest === "abierto" ? [128, 16] : [58, 16];
-  const W = m.clientWidth, H = m.clientHeight;
-  return { x: Math.max(w * k / 2 + 3, Math.min(W - w * k / 2 - 3, at.x * W)), y: at.y * H, w: w * k, h: h * k };
+  const m = $("#nmap"), p = S.config.pc, at = posOf(p.notch_pos), k = p.notch_escala, side = onSide();
+  const rest = p.notch_auto_ocultar ? "barra" : p.notch_reposo, dot = side && p.notch_punto;
+  const W = m.clientWidth, H = m.clientHeight, s = W / screenOf().w * 1.45;
+  const [w, h] = pill.open ? [pill.size[0] * s, pill.size[1] * s] : dot ? [9, 9] : rest === "barra" ? [46, 4] : rest === "abierto" ? [128, 16] : [58, 16];
+  const half = w * k / 2, gap = pill.open || rest !== "barra" && !dot ? 0 : 3;
+  return { x: side ? (at.x < 0.5 ? half + gap : W - half - gap) : Math.max(half + 3, Math.min(W - half - 3, at.x * W)), y: at.y * H, w: w * k, h: h * k };
 }
 
 function drawPill() {
-  const n = $("#npill"), H = $("#nmap").clientHeight, s = pill.now;
-  const low = s.y > H / 2, w = Math.max(8, s.w), h = Math.max(3, s.h);
-  const r = Math.min(h / 2, { cuadrado: 4, normal: 9, redondo: 14 }[S.config.pc.notch_redondez] || 9);
-  const up = s.y < 2 ? 0 : r, down = s.y > H - 2 ? 0 : r;
-  n.style.cssText = `width:${w}px;height:${h}px;transform:translate(${s.x - w / 2}px,${low ? s.y - h : s.y}px);border-radius:${up}px ${up}px ${down}px ${down}px;background:${FILL[S.config.pc.notch_fondo] || FILL.negro};opacity:${S.config.pc.notch === "apagado" ? 0.2 : S.config.pc.notch_opacidad};--acc:${ACCENT[S.config.pc.notch_color] || ACCENT.rojo}`;
+  const n = $("#npill"), H = $("#nmap").clientHeight, s = pill.now, p = S.config.pc, at = posOf(p.notch_pos);
+  const low = pillUp(s.y / H), w = Math.max(6, s.w), h = Math.max(3, s.h), dot = onSide() && p.notch_punto && !pill.held;
+  const small = w < 14, gap = small || h < 6 ? 3 : 0;
+  const r = Math.min(Math.min(w, h) / 2, { cuadrado: 3, normal: 7, redondo: 12 }[p.notch_redondez] || 7);
+  const shape = small || h < 6 || pill.held ? r + "px" : corners(r, at.x, s.y < 2, s.y > H - 2);
+  const y = low ? s.y - h - gap : s.y + gap, lit = !pill.open && (dot && small || h < 6);
+  n.style.cssText = `width:${w}px;height:${h}px;transform:translate(${s.x - w / 2}px,${y}px);border-radius:${shape};background:${lit ? "#cdcdd2" : FILL[p.notch_fondo] || FILL.negro};opacity:${p.notch === "apagado" ? 0.2 : p.notch_opacidad};--acc:${ACCENT[p.notch_color] || ACCENT.rojo}`;
+  $(".np-rest", n).style.visibility = w < 40 || h < 10 ? "hidden" : "";
+  if (pill.size[0]) $("#np-open").style.transform = `scale(${w / pill.size[0]})`;
 }
 
 function runPill(t) {
@@ -1074,23 +1194,56 @@ function initMap() {
 
 function initLayout() {
   initMap();
+  $$("[data-glyph]").forEach(e => (e.innerHTML = icon2(e.dataset.glyph)));
+  $("#go-accounts").onclick = () => { showTab($('nav button[data-tab="cerebro"]')); $("#ia-group").scrollIntoView(); $("#ia-name").focus({ preventScroll: true }); };
   $("#nlayout-reset").onclick = () => saveLayout(cloneLayout(DEFAULT_LAYOUT));
   $("#npos-center").onclick = () => savePos(0.5, 0);
 }
 
 function renderPos() {
-  const p = S.config.pc.notch_pos, at = posOf(p), a = ANCHORS.find(k => k[0] === at.x && k[1] === at.y);
-  $("#npos-hint").textContent = (a ? a[2] : "A tu gusto") + ". Arrastra la isla o toca un punto.";
-  $("#npos-center").disabled = p === "auto";
+  const p = S.config.pc, at = posOf(p.notch_pos), a = ANCHORS.find(k => k[0] === at.x && k[1] === at.y), side = onSide();
+  $("#npos-hint").textContent = (a ? a[2] : "A tu gusto") + ". Arrastra el notch o toca un punto.";
+  $("#npos-center").disabled = p.notch_pos === "auto";
+  $("#nopen").classList.toggle("dim", !side);
+  $("#nopen-side").textContent = !side ? "Hacia el lado" : at.x < 0.5 ? "A la derecha" : "A la izquierda";
+  const up = pillUp(at.y), now = p.notch_abre === "lado" ? "lado" : up ? "arriba" : "abajo";
+  $$("#nopen .seg button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.v === now);
+    b.disabled = b.dataset.v === "arriba" && at.y <= 0.001 || b.dataset.v === "abajo" && at.y >= 0.999;
+  });
+  $("#nopen-hint").textContent = side ? (now === "lado" ? "Se despliega como barra." : "Se despliega como columna.") : "Ponlo en una esquina o a un lado para elegir.";
   markAnchor(at.x, at.y);
-  movePill();
+  renderNotch();
+}
+
+function renderFoodMons() {
+  const mon = (S.monitors || []).filter(m => m.w && m.h), box = $("#food-mons"), now = S.config.pc.food_monitor;
+  if (!mon.length) { box.replaceChildren(); return; }
+  const x0 = Math.min(...mon.map(m => m.x)), y0 = Math.min(...mon.map(m => m.y));
+  const k = Math.min(150 / (Math.max(...mon.map(m => m.x + m.w)) - x0), 96 / (Math.max(...mon.map(m => m.y + m.h)) - y0));
+  const main = mon.find(m => m.primary) || mon[0], top = [...mon].sort((a, b) => a.y - b.y)[0];
+  const sel = now === "principal" ? main.index : now === "arriba" ? top.index : now;
+  box.style.width = (Math.max(...mon.map(m => m.x + m.w)) - x0) * k + "px";
+  box.style.height = (Math.max(...mon.map(m => m.y + m.h)) - y0) * k + "px";
+  box.replaceChildren(...mon.map(m => {
+    const b = document.createElement("button");
+    b.style.cssText = `left:${(m.x - x0) * k}px;top:${(m.y - y0) * k}px;width:${m.w * k - 3}px;height:${m.h * k - 3}px`;
+    b.textContent = m.index + 1;
+    b.title = m.label;
+    b.setAttribute("aria-label", m.label);
+    b.setAttribute("aria-pressed", String(m.index) === String(sel));
+    b.onclick = async () => { if (await put("pc.food_monitor", m.index)) render(); };
+    return b;
+  }));
+  const hit = mon.find(m => String(m.index) === String(sel));
+  $("#food-where").textContent = hit ? hit.label : now === "sapo" ? "En la pantalla donde esté el sapo." : now === "auto" ? "En cualquier pantalla libre." : "Esa pantalla no está conectada.";
 }
 
 const IA_NAMES = { claude: "Claude", codex: "Codex" };
 
-function iaRing(five, seven) {
-  const arc = (r, w, v) => `<circle cx="24" cy="24" r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : "#b9a3f5"}" stroke-width="${w}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, v))} 100" transform="rotate(-90 24 24)"/>`);
-  return `<svg class="ia-ring" viewBox="0 0 48 48" aria-hidden="true">${arc(20, 4.5, five)}${arc(13, 3.6, seven)}<path d="M24 17.500l1.900 4.600 4.600 1.900-4.600 1.900-1.900 4.600-1.900-4.600-4.600-1.900 4.600-1.900z" fill="#b9a3f5"/></svg>`;
+function iaRing(five, seven, who) {
+  const arc = (r, w, v) => `<circle cx="24" cy="24" r="${r}" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${v >= 90 ? "#ff5d5d" : v >= 70 ? "#ffb84d" : BRAND_COLOR[who] || "#b9a3f5"}" stroke-width="${w}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, v))} 100" transform="rotate(-90 24 24)"/>`);
+  return `<svg class="ia-ring" viewBox="0 0 48 48" aria-hidden="true">${arc(20, 4.5, five)}${arc(13, 3.6, seven)}<g transform="translate(16.5 16.5) scale(.625)" style="color:${BRAND_COLOR[who] || "#fff"}" fill="currentColor">${BRANDS[who] || ""}</g></svg>`;
 }
 
 function resetText(iso) {
@@ -1120,8 +1273,8 @@ function renderIa() {
     meta.className = "hint";
     const pc = v => (v == null ? "--" : Math.round(v) + "%");
     meta.textContent = r.usage ? `${pc(r.usage.five_hour)} · semana ${pc(r.usage.seven_day)}${resetText(r.usage.resets_at)}` : "Sin datos todavía";
-    el.innerHTML = iaRing(r.usage && r.usage.five_hour, r.usage && r.usage.seven_day);
-    el.title = (IA_NAMES[r.provider] || r.provider) + (r.remote ? ", otra compu" : ", esta PC");
+    el.innerHTML = iaRing(r.usage && r.usage.five_hour, r.usage && r.usage.seven_day, r.provider);
+    el.title = (IA_NAMES[r.provider] || r.provider) + (r.remote && !r.remote.local ? ", otra compu" : ", esta PC");
     head.append(h, meta);
     el.append(head);
     if (r.remote) {
@@ -1137,6 +1290,7 @@ function renderIa() {
     return el;
   });
   $("#ia-list").replaceChildren(...items);
+  if ($("#nn .w")) renderLayout();
 }
 
 async function copyText(text) {
@@ -1153,7 +1307,50 @@ async function copyText(text) {
   return ok;
 }
 
+let loginTimer = 0;
+
+function showLogin(on, text = "", ok = false) {
+  $("#ia-new").hidden = on;
+  $("#ia-wait").hidden = !on;
+  const r = $("#ia-login-result");
+  r.className = "result " + (ok ? "ok" : "bad");
+  r.textContent = text;
+}
+
+async function pollLogin() {
+  clearTimeout(loginTimer);
+  const r = await pywebview.api.ia_login_state(), l = r.login;
+  $("#ia-link").disabled = !l.url;
+  $("#ia-link").dataset.url = l.url;
+  if (l.step === "espera") { loginTimer = setTimeout(pollLogin, 1000); return; }
+  if (l.step === "lista") {
+    $("#ia-name").value = "";
+    showLogin(false, `Cuenta «${l.name}» agregada. Su uso aparece en unos segundos.`, true);
+    S.ia = r.ia;
+    renderIa();
+  } else showLogin(false, l.error);
+}
+
+function initLogin() {
+  const go = async () => {
+    const r = await pywebview.api.ia_login($("#ia-name").value);
+    if (!r.ok) { showLogin(false, r.error); return; }
+    showLogin(true);
+    pollLogin();
+  };
+  $("#ia-login").onclick = go;
+  $("#ia-name").onkeydown = e => { if (e.key === "Enter") go(); };
+  $("#ia-link").onclick = async e => toast(await copyText(e.currentTarget.dataset.url) ? "Enlace copiado. Ábrelo donde tengas la otra cuenta." : "No pude copiar al portapapeles.");
+  $("#ia-send").onclick = async () => {
+    const r = await pywebview.api.ia_login_code($("#ia-paste").value);
+    $("#ia-paste").value = "";
+    if (!r.ok) toast(r.error);
+  };
+  $("#ia-cancel").onclick = async () => { clearTimeout(loginTimer); await pywebview.api.ia_login_cancel(); showLogin(false); };
+}
+
 function initIa() {
+  initLogin();
   ["claude", "codex"].forEach(p => {
     $("#ia-cmd-" + p).onclick = async () => {
       const r = await pywebview.api.ia_command(p);

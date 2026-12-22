@@ -1,5 +1,8 @@
 import base64
 import json
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -137,3 +140,85 @@ def test_ia_command():
 def test_ia_state_reads_usage(sapo_home):
     (sapo_home / "ia.json").write_text(json.dumps({"accounts": [{"name": "a", "provider": "claude", "five_hour": 3}]}))
     assert ia.state()["usage"][0]["five_hour"] == 3
+
+
+def test_open_dot_and_food_screen():
+    pc = store.effective()["pc"]
+    assert pc["notch_abre"] == "lado" and pc["notch_punto"] is True
+    assert store.validate("pc", "notch_abre", "abajo") == "abajo"
+    assert store.validate("pc", "food_monitor", 1) == 1
+    assert store.validate("pc", "food_monitor", "sapo") == "sapo"
+    for key, bad in (("notch_abre", "izquierda"), ("notch_punto", 1), ("food_monitor", -1), ("food_monitor", True)):
+        with pytest.raises(ValueError):
+            store.validate("pc", key, bad)
+
+
+FAKE = """
+import json, os, sys
+from pathlib import Path
+print("visit: https://claude.ai/oauth/authorize?a=1", flush=True)
+word = sys.stdin.readline().strip()
+home = Path(os.environ["CLAUDE_CONFIG_DIR"])
+if word != "malo":
+    (home / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "x" * 30}}))
+    (home / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": word}}))
+"""
+
+
+@pytest.fixture
+def login(tmp_path, monkeypatch):
+    monkeypatch.setattr(ia.Path, "home", lambda: tmp_path / "casa")
+    seen = {}
+
+    def spawn(args, **kw):
+        seen.update(args=args, env=kw["env"])
+        return subprocess.Popen([sys.executable, "-c", FAKE], **kw)
+    made = ia.Login(spawn, lambda: "claude")
+    made.seen = seen
+    yield made
+    made.stop()
+
+
+def until(check):
+    for _ in range(200):
+        if check():
+            return
+        time.sleep(0.05)
+    raise AssertionError("no llegó")
+
+
+def enter(login, name, word):
+    login.start(name)
+    until(lambda: login.url)
+    login.code(word)
+    until(lambda: login.step != "espera")
+
+
+def test_login_adds_accounts(login, sapo_home):
+    enter(login, "Escuela", "uno")
+    assert login.view()["step"] == "lista" and login.url.startswith("https://claude.ai/")
+    assert login.seen["args"][1:] == ["auth", "login", "--claudeai"]
+    enter(login, "Trabajo", "dos")
+    assert [a["name"] for a in ia.profiles()] == ["Escuela", "Trabajo"]
+    assert "x" * 30 not in json.dumps(ia.state())
+    ident = ia.profiles()[0]["id"]
+    ia.remove(ident)
+    assert [a["name"] for a in ia.profiles()] == ["Trabajo"] and not (sapo_home / "cuentas" / ident).exists()
+
+
+def test_login_rejects_repeated_and_failed(login, sapo_home):
+    enter(login, "Escuela", "uno")
+    enter(login, "Otra", "uno")
+    assert login.step == "error" and "misma cuenta" in login.error
+    enter(login, "Otra", "malo")
+    assert login.step == "error"
+    assert len(ia.profiles()) == 1 and len(list((sapo_home / "cuentas").iterdir())) == 1
+    for bad in ("", "escuela", "x" * 25):
+        with pytest.raises(ValueError):
+            login.start(bad)
+
+
+def test_login_cancel_cleans(login, sapo_home):
+    login.start("Escuela")
+    login.stop()
+    assert login.step == "" and ia.profiles() == [] and not any((sapo_home / "cuentas").iterdir())

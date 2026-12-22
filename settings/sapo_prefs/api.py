@@ -14,6 +14,7 @@ class Api:
         self._run_key = run_key
         self._run_name = run_name
         self._lock = threading.Lock()
+        self._login = ia.Login()
         self._frame = None
 
     def state(self) -> dict:
@@ -83,6 +84,29 @@ class Api:
 
     def ia_state(self) -> dict:
         return {"ok": True, "ia": ia.state()}
+
+    def ia_login(self, name: str) -> dict:
+        try:
+            self._login.start(name)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        except OSError:
+            return {"ok": False, "error": "No pude crear la carpeta de la cuenta."}
+        return {"ok": True, "login": self._login.view()}
+
+    def ia_login_state(self) -> dict:
+        return {"ok": True, "login": self._login.view(), "ia": ia.state()}
+
+    def ia_login_code(self, code: str) -> dict:
+        try:
+            self._login.code(code)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True}
+
+    def ia_login_cancel(self) -> dict:
+        self._login.stop()
+        return {"ok": True}
 
     def ia_command(self, provider: str) -> dict:
         try:

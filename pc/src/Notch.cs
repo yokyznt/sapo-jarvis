@@ -26,7 +26,8 @@ public struct NotchInput
 public sealed partial class Notch
 {
     const int W = 720, H = 400, Row = 40, SlotW = 42, MiniH = 32, TileH = 42;
-    static readonly Vector2 BarSize = new(72, 6);
+    static readonly Vector2 LineSize = new(72, 6), DotSize = new(14, 14);
+    const float ColW = 64f, ColFoot = 34f;
     const float BarY = 5f, Gap = 13f, Pad = 6f;
     Color Red = new("d71921");
     static readonly Color Amber = new("ffb84d");
@@ -41,7 +42,9 @@ public sealed partial class Notch
     bool _always = true, _hoverOpen = true, _secs, _h24, _pegar = true, _autoHide, _border;
     string _rest = "mini", _fill = "negro", _miniKind = "hora", _layoutKey = "", _posKey = "auto", _place = "";
     float _scale = 1f, _opacity = 1f, _round = 1f, _px = 0.5f, _py;
-    bool _free;
+    bool _free, _dotOn = true;
+    float _ax = 0.5f;
+    string _abre = "lado";
     string[] _izq = DefIzq, _der = DefDer, _abajo = DefAbajo;
     bool _soundOn = true;
     DateTime _timerEnd;
@@ -55,7 +58,11 @@ public sealed partial class Notch
     float _springK = 1f, _bounce = 0.68f, _optT;
     bool _clickOpen;
 
-    string RestMode => _autoHide ? "barra" : _rest;
+    bool Side => _ax != 0.5f;
+    bool Dot => _dotOn && Side;
+    Vector2 BarSize => Dot ? DotSize : LineSize;
+    bool Column => Side && _abre != "lado" && _kind == NotchKind.Idle && !MiniNow;
+    string RestMode => _autoHide || Dot ? "barra" : _rest;
     bool MiniNow => _kind == NotchKind.Idle && !_hover && !Peek && (RestMode == "mini" || TimerOn || WatchOn);
     Vector2I WinSize => new(Mathf.CeilToInt(W * _scale), Mathf.CeilToInt(H * _scale));
 
@@ -94,6 +101,8 @@ public sealed partial class Notch
         _soundOn = Config.GetBool("sounds", true);
         _pegar = Config.GetBool("notch_pegar", true);
         _autoHide = Config.GetBool("notch_auto_ocultar", false);
+        _dotOn = Config.GetBool("notch_punto", true);
+        _abre = Config.GetString("notch_abre", "lado") switch { "arriba" => "arriba", "abajo" => "abajo", _ => "lado" };
         _border = Config.GetBool("notch_borde", false);
         _opacity = Mathf.Clamp(Config.GetFloat("notch_opacidad", 1f), 0.3f, 1f);
         _scale = Mathf.Clamp(Config.GetFloat("notch_escala", 1f), 0.8f, 1.5f);
@@ -178,8 +187,8 @@ public sealed partial class Notch
                 if (who.Length == 0) who = name.Contains("Codex", StringComparison.OrdinalIgnoreCase) || name.Contains("GPT", StringComparison.OrdinalIgnoreCase) ? "codex" : "claude";
                 if (who == "claude" && !_useClaude || who == "codex" && !_useCodex) continue;
                 _ia.Add(new IaRow(name, who, five, seven, reset));
-                _iaMax = Mathf.Max(_iaMax, five);
             }
+            _iaMax = Mathf.Max(IaOf("claude"), IaOf("codex"));
         }
         catch (Exception) { }
     }
@@ -404,13 +413,33 @@ public sealed partial class Notch
     {
         if (!_shown) return false;
         var l = ToLocal(screen);
-        return l.Y >= (_bottom ? -50f : 0f) && l.Y < 84f && Mathf.Abs(l.X - W * 0.5f) < 210f;
+        return l.Y >= (_bottom ? -50f : 0f) && l.Y < 84f && Mathf.Abs(l.X - W * _ax) < 210f;
     }
+
+    bool Upward(float y, Rect2I mon, bool side)
+    {
+        if (y <= 0.001f) return false;
+        if (y >= 0.999f) return true;
+        float need = H * _scale;
+        if (side && _abre == "arriba" && y * mon.Size.Y >= need) return true;
+        if (side && _abre == "abajo" && (1f - y) * mon.Size.Y >= need) return false;
+        return y > 0.5f;
+    }
+
+    static float SideOf(float x) => x <= 0.02f ? 0f : x >= 0.98f ? 1f : 0.5f;
 
     Vector2I PlaceOrigin(Rect2I mon)
     {
         var ws = WinSize;
-        bool bottom = _free && _py > 0.5f;
+        float ax = _free ? SideOf(_px) : 0.5f;
+        if (ax != _ax)
+        {
+            float was = Shape(_open).Position.X;
+            _ax = ax;
+            _origin.X += Mathf.RoundToInt((was - Shape(_open).Position.X) * _scale);
+            _regionRect = new Rect2(-1, -1, 0, 0);
+        }
+        bool bottom = _free && Upward(_py, mon, Side);
         if (bottom != _bottom)
         {
             float was = _oy;
@@ -420,9 +449,10 @@ public sealed partial class Notch
             _regionRect = new Rect2(-1, -1, 0, 0);
         }
         if (!_free) return new Vector2I(mon.Position.X + (mon.Size.X - ws.X) / 2, mon.Position.Y);
+        float top = mon.Position.Y + _py * mon.Size.Y - (_bottom ? ws.Y : 0f);
+        if (Side) return new Vector2I(_ax < 0.5f ? mon.Position.X : mon.End.X - ws.X, Mathf.RoundToInt(top));
         float half = RestWidth() * _scale * 0.5f;
         float cx = Mathf.Clamp(mon.Position.X + _px * mon.Size.X, mon.Position.X + half + 6f, mon.End.X - half - 6f);
-        float top = mon.Position.Y + _py * mon.Size.Y - (_bottom ? ws.Y : 0f);
         return new Vector2I(Mathf.RoundToInt(cx - ws.X * 0.5f), Mathf.RoundToInt(top));
     }
 
@@ -467,7 +497,7 @@ public sealed partial class Notch
             _prevLmb = Win32.KeyDown(0x01);
             return;
         }
-        var place = mode + "|" + _posKey + "|" + _scale;
+        var place = mode + "|" + _posKey + "|" + _scale + "|" + _abre;
         if (!_moving && (mon != _mon || place != _place || !_shown))
         {
             bool glide = _shown && mon == _mon && WinSize == _winSize;
@@ -562,7 +592,8 @@ public sealed partial class Notch
     void UpdateHover(float dt, Vector2 local, bool lmb, bool dragging)
     {
         bool zone;
-        if (_open < 0.5f) zone = local.Y >= (_bottom ? -8f : 0f) && local.Y < 18f && Mathf.Abs(local.X - W * 0.5f) < 80f;
+        if (_open < 0.5f && Dot) zone = BarRect().Grow(12f).HasPoint(local);
+        else if (_open < 0.5f) zone = local.Y >= (_bottom ? -8f : 0f) && local.Y < 18f && Mathf.Abs(local.X - BarRect().GetCenter().X) < 80f;
         else zone = (_bottom || local.Y >= 0f) && Shape(1f).Grow(14f).HasPoint(local);
         if (dragging) zone = false;
         if (_moving) zone = true;
@@ -615,7 +646,7 @@ public sealed partial class Notch
                     float v = IaOf(id);
                     if (v < 0f) return false;
                     name = id == "claude" ? "Claude" : "Codex";
-                    val = Mathf.RoundToInt(v) + "%";
+                    val = IaText(id);
                     if (v >= 70f) col = IaColor(v);
                     return true;
                 }
@@ -670,6 +701,20 @@ public sealed partial class Notch
         _chev = new Rect2(r.End.X - 32f, 7f, 26f, 26f);
         _gear = new Rect2(r.End.X - 60f, 7f, 26f, 26f);
         if (_kind is not (NotchKind.Idle or NotchKind.Detail) || MiniNow) return;
+        if (Column)
+        {
+            float cy = 6f, cx = r.Position.X + (r.Size.X - ColW) * _ax;
+            foreach (var (id, h) in ColumnItems())
+            {
+                var rr = new Rect2(cx, cy, ColW, h);
+                _items.Add(new Item(id, rr, true));
+                if (id == "sapo") _slot = rr;
+                cy += h;
+            }
+            _gear = new Rect2(cx + 5f, cy + 3f, 26f, 26f);
+            _chev = new Rect2(cx + 33f, cy + 3f, 26f, 26f);
+            return;
+        }
         float left = r.Position.X + 12f, right = _gear.Position.X - 6f;
         foreach (var id in TopLeft())
         {
@@ -705,8 +750,76 @@ public sealed partial class Notch
         }
     }
 
+    List<(string Id, float H)> ColumnItems()
+    {
+        var l = new List<(string, float)>();
+        var ids = TopLeft();
+        ids.AddRange(_der);
+        float sum = 6f;
+        foreach (var id in ids)
+        {
+            if (TopWidth(id) <= 0f) continue;
+            float h = id == "sapo" ? 40f : ColumnText(id, out _).Length > 0 ? 38f : 32f;
+            if (sum + h > H - ColFoot - 4f) break;
+            l.Add((id, h));
+            sum += h;
+        }
+        return l;
+    }
+
+    string ColumnText(string id, out Color col)
+    {
+        col = Colors.White;
+        var now = DateTime.Now;
+        switch (id)
+        {
+            case "reloj": return (_h24 ? now.Hour.ToString("00") : (now.Hour % 12 == 0 ? 12 : now.Hour % 12).ToString()) + ":" + now.Minute.ToString("00");
+            case "fecha": return now.Day + " " + Months[now.Month - 1];
+            case "temporizador": return TimerOn ? Remaining() : "";
+            case "cronometro": return WatchOn || _watch > TimeSpan.Zero ? WatchText() : "";
+            case "sapo" or "sonido" or "animo" or "energia" or "hambre" or "musica": return "";
+            case "red": return SysStats.Down < 1048576 ? SysStats.Down / 1024 + " K" : (SysStats.Down / 1048576.0).ToString("0.0") + " M";
+        }
+        return StatOf(id, out _, out var v, out col) ? v : "";
+    }
+
+    void PaintColumn(float a)
+    {
+        foreach (var it in _items)
+        {
+            var id = it.Id;
+            var c = it.R.GetCenter();
+            if (id == "sapo") { SlotIcon(c, a); continue; }
+            Hit(it.R.Grow(-3f), () => TopClick(id), a, 9);
+            var t = ColumnText(id, out var col);
+            var at = t.Length > 0 ? new Vector2(c.X, it.R.Position.Y + 12.5f) : c;
+            switch (id)
+            {
+                case "temporizador": TimerRing(at, 6.5f, a); break;
+                case "sonido": Ico(_soundOn ? "volume-2" : "volume-x", at, 16f, new Color(_soundOn ? Colors.White : Soft, a)); break;
+                case "cronometro": Ico("timer", at, 15f, new Color(WatchOn ? Red : Soft, a)); break;
+                case "reloj" or "fecha": Ico(IconOf(id), at, 14f, new Color(Soft, a)); break;
+                case "ia": Ico(IaWho, at, 15f, new Color(Brand(IaWho), a)); break;
+                default: Icon(id, at, 7f, a); break;
+            }
+            if (t.Length == 0) continue;
+            t = Fit(t, ColW - 8f, 11);
+            Mid(c.X - Width(t, 11) * 0.5f, it.R.Position.Y + 28.5f, t, new Color(col, a), 11);
+        }
+        Hit(_gear, () => _event = NotchEvent.Prefs, a, 8);
+        Ico("settings", _gear.GetCenter(), 15f, new Color(Soft, a));
+        Hit(_chev, () => Go(_page), a, 8);
+        Ico(_ax < 0.5f ? "chevron-right" : "chevron-left", _chev.GetCenter(), 16f, new Color(Soft, a));
+    }
+
     Vector2 Layout()
     {
+        if (Column)
+        {
+            float sum = 6f + ColFoot;
+            foreach (var (_, h) in ColumnItems()) sum += h;
+            return new Vector2(ColW, sum);
+        }
         switch (_kind)
         {
             case NotchKind.Idle: return MiniNow ? new Vector2(Mathf.Ceil(Width(MiniText(), 13) + MiniExtraW) + MiniLead + 24f, MiniH) : new Vector2(RestWidth(), Row);
@@ -749,11 +862,12 @@ public sealed partial class Notch
 
     Rect2 BarRect()
     {
-        var s = BarSize + new Vector2(30f, 2f) * _pre;
-        return new Rect2(new Vector2((W - s.X) * 0.5f, BarY - _pre * 1.5f), s);
+        var s = BarSize + (Dot ? new Vector2(6f, 6f) : new Vector2(30f, 2f)) * _pre;
+        float inset = Side ? 6f - _pre * 2f : 0f;
+        return new Rect2(new Vector2((W - s.X) * _ax + inset * (1f - 2f * _ax), BarY - _pre * (Dot ? 2f : 1.5f)), s);
     }
 
-    Rect2 Open(Vector2 size) => new(new Vector2((W - size.X) * 0.5f, 0f), size);
+    Rect2 Open(Vector2 size) => new(new Vector2((W - size.X) * _ax, 0f), size);
 
     Rect2 Shape(float e)
     {
@@ -819,8 +933,11 @@ public sealed partial class Notch
         }
         float half = Shape(Mathf.Clamp(_open, 0f, 1f)).Size.X * _scale * 0.5f;
         var shape = Shape(Mathf.Clamp(_open, 0f, 1f));
-        float cx = _origin.X + WinSize.X * 0.5f, top = _origin.Y + (shape.Position.Y + _oy) * _scale, bot = top + shape.Size.Y * _scale;
+        float cx = _origin.X + shape.GetCenter().X * _scale, top = _origin.Y + (shape.Position.Y + _oy) * _scale, bot = top + shape.Size.Y * _scale;
         bool low = (top + bot) * 0.5f > mon.Position.Y + mon.Size.Y * 0.5f;
+        float grip = (_pegar ? 48f : 8f) * _scale;
+        float ax = cx - half - mon.Position.X < grip ? 0f : mon.End.X - cx - half < grip ? 1f : 0.5f;
+        if (ax != 0.5f) low = Upward((top + bot) * 0.5f / mon.Size.Y - (float)mon.Position.Y / mon.Size.Y, mon, true);
         cx = Mathf.Clamp(cx, mon.Position.X + half + 6f, mon.End.X - half - 6f);
         float edgeY = low ? Mathf.Min(bot, mon.End.Y) : Mathf.Max(top, mon.Position.Y);
         float snap = 48f * _scale, mid = mon.Position.X + mon.Size.X * 0.5f;
@@ -829,9 +946,8 @@ public sealed partial class Notch
         {
             if (edgeY - mon.Position.Y < snap) edgeY = mon.Position.Y;
             if (mon.End.Y - edgeY < snap) edgeY = mon.End.Y;
-            if (cx - half - mon.Position.X < snap) cx = mon.Position.X + half + 6f;
-            if (mon.End.X - cx - half < snap) cx = mon.End.X - half - 6f;
         }
+        if (ax != 0.5f) cx = ax < 0.5f ? mon.Position.X : mon.End.X;
         bool auto = cx == mid && edgeY == mon.Position.Y;
         JsonNode node = auto ? JsonValue.Create("auto") : new JsonObject
         {
@@ -890,9 +1006,8 @@ public sealed partial class Notch
         var r = Shape(e);
         float ec = Mathf.Clamp(e, 0f, 1f);
         bool floating = _moving || (_bottom ? _origin.Y + WinSize.Y < _mon.End.Y - 1 : _origin.Y > _mon.Position.Y + 1);
-        float botR = Mathf.Min(Mathf.Lerp(3f, 17f, ec) * _round, r.Size.Y * 0.5f);
-        float topR = floating ? botR : Mathf.Lerp(3f, 0f, ec);
-        if (_bottom) (topR, botR) = (botR, topR);
+        float shut = Dot ? 9f : 3f, full = Mathf.Min(Mathf.Lerp(shut, 17f * _round, ec), Mathf.Min(r.Size.X, r.Size.Y) * 0.5f), flat = Mathf.Min(Mathf.Lerp(shut, 0f, ec), full);
+        bool atL = !_moving && _ax < 0.5f, atR = !_moving && _ax > 0.5f, atT = !floating && !_bottom, atB = !floating && _bottom;
         var bar = _in.Docked ? new Color(_in.Body, 0.97f) : BarFill;
         if (_autoHide && !_in.Docked) bar.A *= Mathf.Lerp(0.22f, 1f, Mathf.Clamp(_pre + ec, 0f, 1f));
         if ((_in.Dragging || _moving) && _open < 0.5f) bar = bar.Lerp(Red, 0.5f + 0.5f * Mathf.Sin(_time * 6f));
@@ -901,10 +1016,14 @@ public sealed partial class Notch
         bool edge = dock || _moving || _border && e > 0.5f;
         _box.BorderColor = edge ? new Color(Red, dock || _moving ? 0.9f : 0.55f) : new Color(0f, 0f, 0f, 0f);
         _box.SetBorderWidthAll(edge ? (dock ? 2 : 1) : 0);
-        if (!floating && _bottom) _box.BorderWidthBottom = 0;
-        else if (!floating) _box.BorderWidthTop = 0;
-        _box.CornerRadiusTopLeft = _box.CornerRadiusTopRight = Mathf.RoundToInt(topR);
-        _box.CornerRadiusBottomLeft = _box.CornerRadiusBottomRight = Mathf.RoundToInt(botR);
+        if (atB) _box.BorderWidthBottom = 0;
+        if (atT) _box.BorderWidthTop = 0;
+        if (atL) _box.BorderWidthLeft = 0;
+        if (atR) _box.BorderWidthRight = 0;
+        _box.CornerRadiusTopLeft = Mathf.RoundToInt(atT || atL ? flat : full);
+        _box.CornerRadiusTopRight = Mathf.RoundToInt(atT || atR ? flat : full);
+        _box.CornerRadiusBottomLeft = Mathf.RoundToInt(atB || atL ? flat : full);
+        _box.CornerRadiusBottomRight = Mathf.RoundToInt(atB || atR ? flat : full);
         _c.DrawStyleBox(_box, r);
         if (e < 0.6f) return;
         float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 90f, 0f, 1f);
@@ -915,7 +1034,7 @@ public sealed partial class Notch
         _c.DrawSetTransform(_rise);
         switch (_kind)
         {
-            case NotchKind.Idle: if (MiniNow) PaintMini(o, a); else PaintTop(a); break;
+            case NotchKind.Idle: if (MiniNow) PaintMini(o, a); else if (Column) PaintColumn(a); else PaintTop(a); break;
             case NotchKind.Detail: PaintTop(a); PaintPanel(o, a); break;
             case NotchKind.Alert: PaintAlert(o, a); break;
             case NotchKind.Listening: PaintListening(o, c, a); break;

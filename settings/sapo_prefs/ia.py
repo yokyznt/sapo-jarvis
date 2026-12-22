@@ -2,6 +2,14 @@ import base64
 import binascii
 import hashlib
 import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
 
 from . import secrets, store
 
@@ -68,7 +76,164 @@ def add(code: str) -> dict:
     return {"id": entry["id"], "provider": entry["provider"], "name": entry["name"]}
 
 
+def profiles() -> list[dict]:
+    items = store.read_json(store.home() / "cuentas.json").get("claude")
+    return [a for a in items if isinstance(a, dict) and re.fullmatch(r"[0-9a-f]{10}", str(a.get("id"))) and isinstance(a.get("name"), str)] if isinstance(items, list) else []
+
+
+def save_profiles(items: list[dict]) -> None:
+    path = store.home() / "cuentas.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"claude": items}, ensure_ascii=False, indent=2), "utf-8")
+    os.replace(tmp, path)
+
+
+def claude_cli() -> str | None:
+    tail = Path("node_modules") / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+    for path in (Path(os.environ.get("APPDATA", "")) / "npm" / tail, Path.home() / ".local" / "bin" / "claude.exe"):
+        if path.is_file():
+            return str(path)
+    return shutil.which("claude")
+
+
+def owner(path: Path) -> str:
+    who = store.read_json(path).get("oauthAccount")
+    return str(who.get("accountUuid") or "") if isinstance(who, dict) else ""
+
+
+def signed(folder: Path) -> bool:
+    auth = store.read_json(folder / ".credentials.json").get("claudeAiOauth")
+    return isinstance(auth, dict) and bool(auth.get("accessToken"))
+
+
+class Login:
+    LIMIT = 600
+
+    def __init__(self, spawn=subprocess.Popen, cli=claude_cli):
+        self.spawn, self.cli = spawn, cli
+        self.lock = threading.Lock()
+        self.proc = None
+        self.step, self.url, self.error, self.name, self.ident = "", "", "", "", ""
+
+    @property
+    def folder(self) -> Path:
+        return store.home() / "cuentas" / self.ident
+
+    def view(self) -> dict:
+        return {"step": self.step, "url": self.url, "error": self.error, "name": self.name}
+
+    def start(self, name: str) -> None:
+        name = " ".join((name or "").split())
+        if not name or len(name) > 24:
+            raise ValueError("Ponle un nombre de hasta 24 letras.")
+        taken = {a["name"].lower() for a in profiles()} | {str(a.get("name")).lower() for a in secrets.load_ia() if isinstance(a, dict)}
+        if name.lower() in taken:
+            raise ValueError("Ya hay una cuenta con ese nombre.")
+        if len(profiles()) >= MAX_ACCOUNTS:
+            raise ValueError("Ya hay demasiadas cuentas.")
+        cli = self.cli()
+        if not cli:
+            raise ValueError("Falta Claude Code en esta PC.")
+        with self.lock:
+            if self.proc:
+                raise ValueError("Ya hay un inicio de sesión abierto.")
+            self.ident, self.name = uuid.uuid4().hex[:10], name
+            self.step, self.url, self.error = "espera", "", ""
+            self.folder.mkdir(parents=True)
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+            env["CLAUDE_CONFIG_DIR"] = str(self.folder)
+            try:
+                self.proc = self.spawn([cli, "auth", "login", "--claudeai"], env=env, cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except OSError:
+                self.step = ""
+                self.clean()
+                raise ValueError("No pude abrir Claude Code.") from None
+            proc = self.proc
+        threading.Thread(target=self.follow, args=(proc,), daemon=True).start()
+        timer = threading.Timer(self.LIMIT, self.stop, (proc,))
+        timer.daemon = True
+        timer.start()
+
+    def follow(self, proc) -> None:
+        text = ""
+        while chunk := proc.stdout.read1(4096):
+            text = (text + chunk.decode("utf-8", "replace"))[-20000:]
+            found = re.search(r"https://\S+(?=\s)", text)
+            if found:
+                self.url = found[0]
+        proc.wait()
+        with self.lock:
+            if self.proc is not proc:
+                return
+            self.proc = None
+            self.finish()
+
+    def finish(self) -> None:
+        if not signed(self.folder):
+            self.step, self.error = "error", "No se completó el inicio de sesión."
+        else:
+            me = owner(self.folder / ".claude.json")
+            others = {"Claude (esta PC)": owner(Path.home() / ".claude.json")}
+            others.update({a["name"]: owner(store.home() / "cuentas" / a["id"] / ".claude.json") for a in profiles()})
+            same = next((n for n, o in others.items() if me and o == me), None)
+            if same:
+                self.step, self.error = "error", f"Es la misma cuenta que «{same}». Cambia de cuenta en claude.ai e inténtalo otra vez."
+        if self.step == "error":
+            self.clean()
+            return
+        save_profiles([*profiles(), {"id": self.ident, "name": self.name}])
+        self.step = "lista"
+
+    def code(self, text: str) -> None:
+        text = (text or "").strip()
+        proc = self.proc
+        if not proc:
+            raise ValueError("No hay un inicio de sesión abierto.")
+        if not text or len(text) > 2000 or any(c.isspace() for c in text):
+            raise ValueError("Código inválido.")
+        try:
+            proc.stdin.write((text + "\n").encode("utf-8"))
+            proc.stdin.flush()
+        except OSError:
+            raise ValueError("El inicio de sesión ya se cerró.") from None
+
+    def stop(self, only=None) -> None:
+        with self.lock:
+            proc = self.proc
+            if not proc or only is not None and proc is not only:
+                return
+            self.proc = None
+            self.step = "" if only is None else "error"
+            self.error = "" if only is None else "Se acabó el tiempo."
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            proc.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
+        self.clean()
+
+    def clean(self) -> None:
+        wipe(self.ident)
+
+
+def wipe(ident: str) -> None:
+    if not re.fullmatch(r"[0-9a-f]{10}", ident or ""):
+        return
+    folder = store.home() / "cuentas" / ident
+    for _ in range(5):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            return
+        time.sleep(0.2)
+
+
 def remove(ident: str) -> None:
+    mine = profiles()
+    if any(a["id"] == ident for a in mine):
+        save_profiles([a for a in mine if a["id"] != ident])
+        wipe(ident)
+        return
     accounts = secrets.load_ia()
     kept = [a for a in accounts if isinstance(a, dict) and a.get("id") != ident]
     if len(kept) != len(accounts):
@@ -77,5 +242,6 @@ def remove(ident: str) -> None:
 
 def state() -> dict:
     remote = [{"id": a["id"], "provider": a.get("provider"), "name": a.get("name")} for a in secrets.load_ia() if isinstance(a, dict) and "id" in a]
+    remote = [{"id": a["id"], "provider": "claude", "name": a["name"], "local": True} for a in profiles()] + remote
     usage = store.read_json(store.home() / "ia.json").get("accounts")
     return {"remote": remote, "usage": usage if isinstance(usage, list) else []}

@@ -261,7 +261,13 @@ public partial class Frog
         if (open.Count == 0) return null;
         bool free = open.Contains(here);
         if (_pinned) return free ? here : null;
-        switch (Config.GetString("food_monitor", "auto"))
+        var pick = Config.GetNode("food_monitor")?.ToString() ?? "auto";
+        if (int.TryParse(pick, out int at) && at >= 0 && at < _desk.Areas.Count)
+        {
+            var chosen = _desk.Areas[at];
+            return open.Contains(chosen) ? chosen : _desk.Allowed(chosen) ? null : free ? here : null;
+        }
+        switch (pick)
         {
             case "principal": { int i = open.FindIndex(a => a.Primary); return i >= 0 ? open[i] : free ? here : null; }
             case "arriba":

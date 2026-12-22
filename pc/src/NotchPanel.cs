@@ -149,6 +149,7 @@ public sealed partial class Notch
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
         if (_ia.Count > 0) return;
         _ia.Add(new IaRow("Claude Code", "claude", 38f, 61f, DateTimeOffset.Now.AddMinutes(134)));
+        _ia.Add(new IaRow("Claude · Escuela", "claude", 82f, 45f, DateTimeOffset.Now.AddMinutes(71)));
         _ia.Add(new IaRow("Codex", "codex", 12f, 24f, DateTimeOffset.Now.AddMinutes(48)));
         _iaMax = 38f;
     }
@@ -156,8 +157,15 @@ public sealed partial class Notch
     float IaOf(string who)
     {
         float v = -1f;
-        foreach (var r in _ia) if (r.Who == who) v = Mathf.Max(v, r.Five);
+        foreach (var r in _ia) if (r.Who == who && r.Five >= 0f) v = v < 0f ? r.Five : Mathf.Min(v, r.Five);
         return v;
+    }
+
+    string IaText(string who)
+    {
+        var l = new List<string>();
+        foreach (var r in _ia) if (r.Who == who && r.Five >= 0f && l.Count < 3) l.Add(Mathf.RoundToInt(r.Five).ToString());
+        return l.Count == 0 ? "" : string.Join(" · ", l) + "%";
     }
 
     string IaWho => IaOf("codex") > IaOf("claude") ? "codex" : "claude";
@@ -166,7 +174,7 @@ public sealed partial class Notch
     {
         float w = 0f;
         foreach (var who in new[] { "claude", "codex" })
-            if (IaOf(who) is >= 0f and var v) w += (w > 0f ? 10f : 0f) + 19f + Width(Mathf.RoundToInt(v) + "%", 12);
+            if (IaOf(who) >= 0f) w += (w > 0f ? 10f : 0f) + 19f + Width(IaText(who), 12);
         return w;
     }
 
@@ -176,7 +184,7 @@ public sealed partial class Notch
         {
             float v = IaOf(who);
             if (v < 0f) continue;
-            var t = Mathf.RoundToInt(v) + "%";
+            var t = IaText(who);
             Ico(who, new Vector2(x + 7f, cy), 14f, new Color(Brand(who), a));
             Mid(x + 19f, cy, t, new Color(v >= 70f ? IaColor(v) : Colors.White, a), 12);
             x += 29f + Width(t, 12);
@@ -333,7 +341,7 @@ public sealed partial class Notch
         "tiempo" => 142f,
         "sistema" => 196f,
         "herramientas" => 138f,
-        "ia" => _ia.Count == 0 ? 84f : Mathf.Min(4, _ia.Count) * 70f - Pad,
+        "ia" => _ia.Count == 0 ? 84f : Mathf.Min(6, _ia.Count) * IaRowH - Pad,
         _ => PageHome(0f, w, 0f, true),
     };
 
@@ -688,6 +696,8 @@ public sealed partial class Notch
         }
     }
 
+    float IaRowH => _ia.Count > 4 ? 48f : 70f;
+
     void PageIa(float x0, float w, float a)
     {
         if (_ia.Count == 0)
@@ -695,18 +705,19 @@ public sealed partial class Notch
             Empty(x0, w, a, "gauge", "Sin cuentas de IA", "Agrega Claude o Codex en Preferencias.");
             return;
         }
-        for (int i = 0; i < Mathf.Min(4, _ia.Count); i++)
+        float rh = IaRowH, k = rh / 70f, bs = 40f * k;
+        for (int i = 0; i < Mathf.Min(6, _ia.Count); i++)
         {
             var it = _ia[i];
-            var r = new Rect2(x0, PageTop + i * 70f, w, 64f);
+            var r = new Rect2(x0, PageTop + i * rh, w, rh - Pad);
             Card(r, a);
-            var box = new Rect2(r.Position + new Vector2(12f, 12f), new Vector2(40f, 40f));
-            Round(box, 11, new Color(Brand(it.Who), 0.15f * a));
-            Ico(it.Who, box.GetCenter(), 22f, new Color(Brand(it.Who), a));
-            Mid(x0 + 64f, r.Position.Y + 23f, Fit(it.Name, 116f, 13), new Color(Colors.White, a), 13);
-            Mid(x0 + 64f, r.Position.Y + 42f, Fit(it.Reset is { } rs ? "Reinicia en " + Ago(rs - DateTimeOffset.Now) : it.Five < 0f ? "Sin datos" : "Al corriente", 124f, 11), new Color(Soft, a), 11, true);
+            var box = new Rect2(x0 + 32f - bs * 0.5f, r.GetCenter().Y - bs * 0.5f, bs, bs);
+            Round(box, Mathf.RoundToInt(11f * k), new Color(Brand(it.Who), 0.15f * a));
+            Ico(it.Who, box.GetCenter(), 22f * k, new Color(Brand(it.Who), a));
+            Mid(x0 + 64f, r.Position.Y + 23f * k, Fit(it.Name, 116f, 13), new Color(Colors.White, a), 13);
+            Mid(x0 + 64f, r.Position.Y + 42f * k, Fit(it.Reset is { } rs ? "Reinicia en " + Ago(rs - DateTimeOffset.Now) : it.Five < 0f ? "Sin datos" : "Al corriente", 124f, 11), new Color(Soft, a), 11, true);
             float bx = x0 + 196f, bw = w - 196f - 14f;
-            foreach (var (label, v, dy) in new[] { ("5 h", it.Five, 21f), ("7 días", it.Seven, 43f) })
+            foreach (var (label, v, dy) in new[] { ("5 h", it.Five, 21f * k), ("7 días", it.Seven, 43f * k) })
             {
                 Mid(bx, r.Position.Y + dy, label, new Color(Soft, a), 11, true);
                 Rail(new Rect2(bx + 44f, r.Position.Y + dy - 2f, bw - 44f - 44f, 4f), v / 100f, v >= 70f ? IaColor(v) : Brand(it.Who), a);
