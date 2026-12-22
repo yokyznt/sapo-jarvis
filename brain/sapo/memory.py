@@ -17,7 +17,7 @@ CREATE TABLE ram.messages (id INTEGER PRIMARY KEY, ts REAL NOT NULL, role TEXT N
 CREATE TABLE ram.heard (id INTEGER PRIMARY KEY, ts REAL NOT NULL, text TEXT NOT NULL);
 CREATE TABLE ram.facts (id INTEGER PRIMARY KEY, ts REAL NOT NULL, text TEXT NOT NULL UNIQUE);
 """
-PLAIN_TABLES = ("messages", "heard", "facts")
+PLAIN_TABLES = ("facts_fts", "messages", "heard", "facts")
 
 
 class Retriever(Protocol):

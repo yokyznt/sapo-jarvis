@@ -82,3 +82,30 @@ def test_custom_retriever_receives_index_calls():
     assert spy.seen == [("message", "hola"), ("fact", "dato")]
     assert m.search("x") == ["vector"]
     m.close()
+
+
+def test_old_plain_database_leaves_no_trace(tmp_path):
+    import sqlite3
+
+    from sapo.memory import Memory
+
+    path = tmp_path / "memoria.db"
+    db = sqlite3.connect(path)
+    db.executescript("""
+        CREATE TABLE messages (id INTEGER PRIMARY KEY, ts REAL, role TEXT, text TEXT);
+        CREATE TABLE heard (id INTEGER PRIMARY KEY, ts REAL, text TEXT);
+        CREATE TABLE facts (id INTEGER PRIMARY KEY, ts REAL, text TEXT);
+        CREATE VIRTUAL TABLE facts_fts USING fts5(text, content='facts', content_rowid='id');
+        INSERT INTO messages (ts, role, text) VALUES (1, 'user', 'mensajito');
+        INSERT INTO heard (ts, text) VALUES (1, 'orejita');
+        INSERT INTO facts (ts, text) VALUES (1, 'prefiere pistache');
+        INSERT INTO facts_fts (rowid, text) VALUES (1, 'prefiere pistache');
+    """)
+    db.commit()
+    db.close()
+    for _ in range(2):
+        memory = Memory(path)
+        assert memory.all_facts() == ["prefiere pistache"]
+        memory.close()
+    raw = b"".join(p.read_bytes() for p in tmp_path.glob("memoria.db*"))
+    assert not [w for w in (b"mensajito", b"orejita", b"pistache", b"facts_fts") if w in raw]
