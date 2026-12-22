@@ -45,6 +45,17 @@ def test_tour_can_be_skipped():
     assert 'id="tour-skip"' in html and '$("#tour-skip").onclick = tourEnd' in js
 
 
+def test_window_fits_the_screen():
+    from sapo_prefs.app import fit
+
+    assert fit((0, 0, 1920, 1032)) == {"width": 1000, "height": 720, "x": 460, "y": 156}
+    small = fit((0, 0, 1024, 720))
+    assert small["x"] >= 0 and small["x"] + small["width"] <= 1024
+    assert small["y"] >= 0 and small["y"] + small["height"] <= 720
+    assert fit((0, -1080, 1920, -48))["y"] == -924
+    assert fit((0, 0, 2880, 1728), 1.5)["x"] == 460
+
+
 class Proc:
     def __init__(self, code=None):
         self.code = code

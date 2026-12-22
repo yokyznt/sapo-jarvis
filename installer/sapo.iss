@@ -60,6 +60,7 @@ es.InstallingLabel=Tarda un minuto. No tienes que hacer nada.
 es.FinishedHeadingLabel=¡Ya llegué!
 es.FinishedLabelNoIcons=Al abrirme sale la guía. Me actualizo solo cuando hay una versión nueva.
 es.FinishedLabel=Al abrirme sale la guía. Me actualizo solo cuando hay una versión nueva.
+es.ClickNext=
 es.ClickFinish=
 es.ButtonFinish=&Listo
 

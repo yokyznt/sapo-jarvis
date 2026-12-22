@@ -1,0 +1,54 @@
+# 13 · Sapo juega Roblox
+
+Estado: plan. Nada de esto está programado.
+
+## Qué se busca
+
+«Sapo, juega Roblox» → el Sapo toma teclado y mouse, juega viendo la pantalla y cuenta lo que hace. Se detiene en cuanto tocas algo.
+
+## Reglas de Roblox
+
+- [Cheating and Exploiting](https://en.help.roblox.com/hc/en-us/articles/203312450-Cheating-and-Exploiting): hacer trampa lleva a borrar la cuenta.
+- [Community Standards](https://about.roblox.com/community-standards): prohíben sacar ventaja injusta con exploits y «usar bots u otra automatización programada para tareas disruptivas».
+- No encontramos un permiso explícito para un bot personal que solo mira y teclea. El riesgo para la cuenta no es cero.
+
+Por eso el Sapo:
+
+- solo mira la pantalla y manda teclas normales; nunca lee memoria, inyecta código ni modifica el cliente;
+- juega en una cuenta secundaria y, de preferencia, en servidor privado;
+- no farmea sin ti, no juega competitivo, no escribe en el chat, no compra ni intercambia;
+- no intenta esconderse del anti-cheat. Si Roblox lo bloquea, se acaba la función.
+
+## Cómo funciona
+
+Un modelo por capturas es lento para reaccionar, así que se separa en dos.
+
+| Parte | Ritmo | Hace |
+|---|---|---|
+| Estratega (Gemini, computer use de escritorio) | una decisión cada pocos segundos | Lee la pantalla, entiende el objetivo y da una meta corta: «ve a la puerta azul» |
+| Reflejos (local, sin nube) | 15-20 veces por segundo | Mantiene teclas, gira la cámara, salta, sigue el objetivo y detecta si está atorado |
+| Memoria por juego | al terminar | Guarda controles, metas y qué funcionó, para empezar mejor la próxima vez |
+
+Se reutiliza: captura de ventana (`attention.py`), `SendInput` (`pc.py`), detección de juego (`Desktop.cs`) y `AGENT_MODELS` (`llm.py`).
+
+## Freno
+
+- Mover tu mouse o tocar una tecla lo pausa al instante; «Sapo, para» y una tecla fija lo terminan.
+- Solo manda teclas si Roblox está al frente. Si cambia la ventana, suelta todo.
+- Límite de tiempo por partida y aviso en el notch mientras tiene el control.
+- Windows tiene un solo mouse: mientras juega, no puedes usar la PC para otra cosa.
+
+## Etapas
+
+- [ ] **A. Medir.** Capturas de tres juegos, sin tocar teclas: tiempo por decisión, cupo gastado y cuántas decisiones son correctas. Si tarda más de 4 s o acierta menos de 7 de 10, no se sigue.
+- [ ] **B. Freno y manos.** Teclas, cámara, pausa y límites, probados en un mapa propio vacío.
+- [ ] **C. Obby fácil.** Caminar, saltar y reaparecer. Meta: pasar 10 obstáculos seguidos en 3 de 5 intentos.
+- [ ] **D. Juego tranquilo.** Tycoon o simulador en servidor privado: leer botones, juntar y comprar mejoras con dinero del juego.
+- [ ] **E. Memoria y voz.** Recuerda cada juego, comenta la partida y acepta órdenes: «ve por la moneda».
+
+## Qué esperar
+
+- Posible: explorar, tycoons, simuladores y obbys fáciles.
+- Difícil: obbys de precisión y juegos con cámara rápida.
+- No viable así: shooters y PvP; la nube responde tarde.
+- Costo: el cupo gratis de Gemini puede acabarse a media partida. La etapa A dice cuánto rinde.

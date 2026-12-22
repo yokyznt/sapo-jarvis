@@ -100,6 +100,9 @@ def main():
     check(wait(lambda: windows(alive("SapoPreferencias.exe")), 60), "la guía se abre sola")
     time.sleep(6)
     shot("2-guia")
+    wide, tall = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    guide = max((r for _, r, _ in windows(alive("SapoPreferencias.exe"))), key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), default=(-1, 0, 0, 0))
+    check(guide[0] >= 0 and guide[1] >= 0 and guide[2] <= wide and guide[3] <= tall, f"la guía cabe en la pantalla {guide}")
     tour = json.loads((HOME / "config.json").read_text("utf-8")).get("startup", {}).get("tour", "pendiente")
     check(tour != "listo", f"la guía queda pendiente ({tour})")
 

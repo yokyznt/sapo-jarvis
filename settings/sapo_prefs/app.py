@@ -37,6 +37,41 @@ def page() -> str:
     return html.replace("{{CSS}}", css).replace("{{JS}}", f"const START_TAB = {tab};\n" + js)
 
 
+def fit(work: tuple[int, int, int, int], scale: float = 1.0) -> dict[str, int]:
+    left, top, right, bottom = (v / scale for v in work)
+    width = max(820, min(1000, int(right - left) - 24))
+    height = max(560, min(720, int(bottom - top) - 24))
+    return {
+        "width": width,
+        "height": height,
+        "x": int(left + max(0, right - left - width) / 2),
+        "y": int(top + max(0, bottom - top - height) / 2),
+    }
+
+
+def placement() -> dict[str, int]:
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        from .chrome import MONITORINFO
+
+        user32 = ctypes.WinDLL("user32")
+        user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        user32.MonitorFromPoint.restype = wintypes.HMONITOR
+        user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.c_void_p]
+        at = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(at))
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if user32.GetMonitorInfoW(user32.MonitorFromPoint(at, 2), ctypes.byref(info)):
+            w = info.rcWork
+            return fit((w.left, w.top, w.right, w.bottom), user32.GetDpiForSystem() / 96)
+    except (AttributeError, ImportError, OSError):
+        pass
+    return {"width": 1000, "height": 720}
+
+
 def main() -> None:
     try:
         store.migrate_file()
@@ -49,20 +84,18 @@ def main() -> None:
     except (AttributeError, OSError):
         pass
     api = Api()
-    extra = {}
+    extra = placement()
     pos = os.environ.get("SAPO_PREFS_POS")
     if pos:
         try:
             x, y = (int(v) for v in pos.split(","))
-            extra = {"x": x, "y": y, "focus": False}
+            extra |= {"x": x, "y": y, "focus": False}
         except ValueError:
             pass
     window = webview.create_window(
         "Preferencias del Sapo",
         html=page(),
         js_api=api,
-        width=1000,
-        height=720,
         min_size=(820, 560),
         background_color="#111113",
         frameless=True,
