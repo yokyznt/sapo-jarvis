@@ -886,6 +886,7 @@ const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", 
 const itemOf = id => (S.notch_widgets || []).find(w => w.id === id) || {};
 const blocksOf = page => (S.notch_widgets || []).filter(w => w.page === page).map(w => w.id);
 const INNER = Object.keys(PAGES).filter(p => p !== "inicio");
+const SMALL = { musica: ["musica"], avisos: ["avisos"], agenda: ["fecha", "reloj", "clima", "recordatorio"], tiempo: ["temporizador", "cronometro"], sistema: ["cpu", "gpu", "ram", "disco", "bateria", "red"], volumen: ["sonido"], ia: ["ia", "claude", "codex"] };
 let view = "inicio", adding = null;
 const lowZone = () => view === "inicio" ? "abajo" : view;
 
@@ -944,8 +945,7 @@ function freeOf(zone) {
   const loose = (S.notch_widgets || []).filter(w => !w.page).map(w => w.id), part = (title, group, ids) => ({ title, group, ids: left(group, ids) });
   if (zone === "top") return [part("", "top", loose)];
   if (zone === "pag") return [part("Páginas", "pag", Object.keys(PAGES)), part("Junto a las páginas", "abajo", TAB_ONLY)];
-  const own = INNER.includes(zone) ? [part("De esta página", zone, blocksOf(zone))] : [];
-  return [...own, part("Datos y accesos", zone, loose), ...INNER.filter(p => p !== zone).map(p => part(PAGES[p][1], zone, blocksOf(p)))];
+  return [part("", zone, zone === "abajo" ? loose : [...blocksOf(zone), ...(SMALL[zone] || [])])];
 }
 
 function iaText(who) {
@@ -1303,7 +1303,7 @@ function paintPop() {
     h.textContent = p.title;
     return [h, box];
   }));
-  if (!parts.length) body.textContent = "Ya está todo puesto.";
+  if (!parts.length) body.textContent = INNER.includes(adding) ? `Ya está puesto todo lo de ${PAGES[adding][1]}.` : "Ya está todo puesto.";
 }
 
 function openPop(b) {
