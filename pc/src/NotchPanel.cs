@@ -503,7 +503,7 @@ public sealed partial class Notch
             Card(r, a);
             var chip = new Rect2(x0 + 9f, y + 8f, 29f, 29f);
             Round(chip, 8, new Color(1f, 1f, 1f, 0.1f * a));
-            Centered(chip, n.App.Length > 0 ? n.App[..1].ToUpperInvariant() : "·", new Color(Colors.White, a), 13);
+            Centered(chip, n.App.Length > 0 && !char.IsSurrogate(n.App[0]) ? n.App[..1].ToUpperInvariant() : "·", new Color(Colors.White, a), 13);
             var tail = Since(n.At);
             float tw = Width(tail, 11, true), mw = w - 48f - 44f - tw;
             Mid(x0 + 48f, y + 15f, Fit(n.Title.Length > 0 ? n.Title : n.App, mw, 13), new Color(Colors.White, a), 13);

@@ -295,7 +295,7 @@ public partial class Frog : Node2D
         _nearT -= dt;
         if (_nearT > 0f) fps = Math.Max(fps, 30);
         if (_food is { Moving: true }) fps = Math.Max(fps, 60);
-        if (_docked || _userHidden) fps = 8;
+        if (_hidden) fps = 8;
         if (_notch != null) fps = Math.Max(fps, _notch.Fps);
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
@@ -335,7 +335,7 @@ public partial class Frog : Node2D
         Win32.ShowWindow(_hwnd, hide ? Win32.SW_HIDE : Win32.SW_SHOWNOACTIVATE);
         if (!hide) Win32.Raise(_hwnd);
         _lowered = false;
-        Sleep(hide && !_docked && _desk.GameRunning);
+        Sleep(hide && !_docked && _desk.GameRunning && _notch is not { Visible: true });
     }
 
     void UpdateZ()
