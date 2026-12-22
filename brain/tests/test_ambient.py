@@ -29,12 +29,11 @@ def test_gist_prefers_result_line_and_drops_markdown():
     assert gist("## Hecho\n\nYa quedó. Todo bien. Otra cosa larga") .startswith("Hecho Ya quedó.")
 
 
-def test_ambient_writes_daily_file(tmp_path):
-    from datetime import datetime
-    amb = Ambient(tmp_path / "recuerdos", clock=lambda: 0.0)
-    amb.note("hoy me compré unos tenis", datetime(2026, 11, 17, 15, 4))
-    day = (tmp_path / "recuerdos" / "2026-11-17.md").read_text(encoding="utf-8")
-    assert "- 15:04 hoy me compré unos tenis" in day and day.startswith("# Lo que te oí")
+def test_ambient_only_lives_in_memory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    amb = Ambient(clock=lambda: 0.0)
+    amb.note("hoy me compré unos tenis")
+    assert list(tmp_path.iterdir()) == []
     assert amb.recent() == ["hoy me compré unos tenis"]
 
 
@@ -73,11 +72,11 @@ async def test_heard_is_saved_and_roasted_once(make_brain, outbox, memory, clock
     assert memory.heard_count() == 2 and not [m for m in outbox if m["type"] == "say"]
 
 
-async def test_heard_personal_fact_is_kept(make_brain, memory, clock):
+async def test_overheard_talk_never_becomes_a_saved_fact(make_brain, memory, clock):
     brain = make_brain(FakeLLM())
     brain.ambient.last_roast = clock.now = 50.0
     await brain.handle({"type": "heard", "text": "me gusta mucho el rap argentino"})
-    assert any("rap argentino" in f for f in memory.all_facts())
+    assert memory.all_facts() == [] and memory.search_heard("rap argentino")
 
 
 async def test_heard_stays_quiet_in_call_and_when_turned_off(make_brain, outbox, memory, clock):

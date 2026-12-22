@@ -18,6 +18,7 @@ from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_setting
 from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
+from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
 
@@ -139,6 +140,9 @@ def clip_seconds(text: str) -> float | None:
     return value if value > 0 else None
 
 
+MAX_WHATSAPP = 2000
+
+
 class ToolError(Exception):
     pass
 
@@ -164,6 +168,7 @@ class Tool:
     handler: Handler
     desktop: bool = False
     confirms: bool = False
+    private: bool = False
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -267,7 +272,56 @@ class Toolbox:
         self.timers: set[asyncio.Task] = set()
         self.pila = Pila()
         self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
+        self.whatsapp: Any = None
         self.tools = {t.name: t for t in self.build()}
+
+    def attach_whatsapp(self, wa: Any) -> None:
+        self.whatsapp = wa
+        wa.on_change = self.sync_whatsapp
+        self.sync_whatsapp()
+
+    def sync_whatsapp(self) -> None:
+        for tool in self.whatsapp_tools():
+            if tool.name != "whatsapp_send" or self.whatsapp.linked:
+                self.tools[tool.name] = tool
+            else:
+                self.tools.pop(tool.name, None)
+
+    def whatsapp_tools(self) -> list[Tool]:
+        return [
+            Tool("whatsapp_chats", "Muestra los chats recientes de WhatsApp. unread: solo los que tienen mensajes sin leer.", {"unread": {"type": "boolean"}}, (), self.whatsapp_chats, private=True),
+            Tool("whatsapp_read", "Muestra los últimos mensajes del chat de WhatsApp con una persona o grupo.", {"who": text("persona o grupo")}, ("who",), self.whatsapp_read, private=True),
+            Tool("whatsapp_search", "Busca un texto en los chats de WhatsApp.", {"query": text("qué buscar")}, ("query",), self.whatsapp_search, private=True),
+            Tool(
+                "whatsapp_send",
+                "Manda un mensaje de WhatsApp a una persona o grupo (pide confirmación). text: solo lo que hay que decir, tal cual.",
+                {"to": text("persona o grupo"), "text": text("mensaje")},
+                ("to", "text"),
+                self.whatsapp_send,
+                confirms=True,
+                private=True,
+            ),
+        ]
+
+    async def whatsapp_chats(self, a, ask) -> str:
+        return self.whatsapp.overview(bool(a.get("unread")))
+
+    async def whatsapp_read(self, a, ask) -> str:
+        return self.whatsapp.conversation(str(a.get("who") or "").strip())
+
+    async def whatsapp_search(self, a, ask) -> str:
+        return self.whatsapp.lookup(str(a.get("query") or "").strip())
+
+    async def whatsapp_send(self, a, ask) -> str:
+        body = str(a.get("text") or "").strip()[:MAX_WHATSAPP]
+        if not body:
+            raise ToolError("falta el mensaje")
+        jid, name = self.whatsapp.pick(str(a.get("to") or "").strip())
+        body = body[0].upper() + body[1:]
+        if not await self.confirmed(ask, f"¿Le mando a {name}: «{body}»?"):
+            return "ok: no mandé nada"
+        await self.whatsapp.send(jid, body)
+        return f"ok: mandado a {name}"
 
     def build(self) -> list[Tool]:
         return [
@@ -399,7 +453,8 @@ class Toolbox:
         ]
 
     def specs(self) -> list[dict[str, Any]]:
-        return [t.spec() for t in self.tools.values()]
+        hide = self.whatsapp is not None and not self.whatsapp.linked
+        return [t.spec() for t in self.tools.values() if not (hide and t.private)]
 
     async def run(self, name: str, args: Any, game: bool = False, ask: Ask | None = None) -> Result:
         tool = self.tools.get(name)
@@ -417,7 +472,7 @@ class Toolbox:
         self.in_game = game
         try:
             return Result(await tool.handler(args, ask))
-        except ToolError as e:
+        except (ToolError, WhatsAppError) as e:
             return Result(f"error: {e}", ok=False)
         except Exception as e:
             log.warning("la herramienta %s falló: %r", name, e)

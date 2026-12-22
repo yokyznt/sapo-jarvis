@@ -29,6 +29,7 @@
 <button role="tab" data-tab="comandos"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Comandos</button>
 <button role="tab" data-tab="clips"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/></svg>Clips</button>
 <button role="tab" data-tab="celular"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Celular</button>
+<button role="tab" data-tab="whatsapp"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8.2 18.8z"/><path d="M9 10h6M9 13h4"/></svg>WhatsApp</button>
 <button role="tab" data-tab="general"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg>General</button>
 </nav>
 <p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
@@ -247,6 +248,29 @@
 <div class="group">
 <h2>Vinculados</h2>
 <ul class="devices" id="devices"></ul>
+</div>
+</section>
+
+<section id="tab-whatsapp" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>WhatsApp</h1><p>Lee tus chats y manda mensajes cuando se lo pides.</p></header>
+<div class="group">
+<h2>Sesión</h2>
+<div class="row"><div class="lbl"><h3 id="wa-title"></h3><p class="hint" id="wa-hint"></p></div><button class="btn" id="wa-act"></button></div>
+<div class="pair" id="wa-box" hidden>
+<img id="wa-qr" class="qr" alt="Código QR para vincular WhatsApp">
+<p class="hint">En tu celular: WhatsApp › Dispositivos vinculados › Vincular un dispositivo.</p>
+</div>
+</div>
+<div class="group">
+<h2>Antes de conectarlo</h2>
+<ul class="facts">
+<li>Usa una conexión no oficial. WhatsApp puede limitar o bloquear tu número.</li>
+<li>Tus chats solo viven en la memoria mientras el Sapo está abierto. No se guardan ni se mandan a Gemini.</li>
+<li>Tus mensajes salen escritos en el globo. Solo los lee en voz alta con la voz local.</li>
+<li>Si no entiende tu orden a la primera, esa frase sí va a Gemini para interpretarla.</li>
+<li>Siempre te enseña el mensaje y espera tu sí antes de mandarlo.</li>
+<li>Al desvincular se borra la sesión de esta PC.</li>
+</ul>
 </div>
 </section>
 

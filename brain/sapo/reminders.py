@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .config import home_dir
-from .vault import load_json, save_json
+from .vault import load_sealed, save_sealed
 
 REPEATS = ("no", "diario", "semanal")
 MAX_ITEMS = 100
@@ -25,7 +25,7 @@ class Reminders:
         self.now = now
 
     def items(self) -> list[dict]:
-        raw = load_json(self.path).get("items")
+        raw = load_sealed(self.path).get("items")
         out = []
         for it in raw if isinstance(raw, list) else []:
             if not isinstance(it, dict) or not isinstance(it.get("text"), str) or parse_due(it.get("due")) is None:
@@ -36,7 +36,7 @@ class Reminders:
 
     def save(self, items: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        save_json(self.path, {"items": items})
+        save_sealed(self.path, {"items": items})
 
     def add(self, text: str, due: datetime, repeat: str = "no") -> dict:
         item = {"id": uuid.uuid4().hex[:12], "text": " ".join(text.split())[:MAX_TEXT], "due": due.replace(microsecond=0).isoformat(), "repeat": repeat if repeat in REPEATS else "no"}

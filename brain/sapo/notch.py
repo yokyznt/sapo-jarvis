@@ -74,8 +74,10 @@ def shape_weather(data: dict, place: str, sky: Callable[[Any], str]) -> dict:
     }
 
 
+LAST_SPOT: dict = {}
+
+
 async def locate(get) -> tuple[float, float, str]:
-    path = home_dir() / "notch" / "lugar.json"
     last: Exception = ValueError("sin ubicación")
     for url in ("https://ipapi.co/json/", "https://ipwho.is/"):
         try:
@@ -84,12 +86,10 @@ async def locate(get) -> tuple[float, float, str]:
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
             last = e
             continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        save_json(path, spot)
+        LAST_SPOT.update(spot)
         return spot["lat"], spot["lon"], spot["city"]
-    old = load_json(path)
-    if "lat" in old and "lon" in old:
-        return old["lat"], old["lon"], old.get("city", "")
+    if LAST_SPOT:
+        return LAST_SPOT["lat"], LAST_SPOT["lon"], LAST_SPOT["city"]
     raise last
 
 

@@ -1058,7 +1058,7 @@ class Clipper:
         except Exception as e:
             log.warning("clip falló: %r", e)
             return ClipResult("error", reason="failed", via=method)
-        log.info("clip guardado: %s (%.1f s, %s)", path, length, method)
+        log.info("clip guardado (%.1f s, %s)", length, method)
         return ClipResult("saved", path, length, via=method)
 
     def wanted(self) -> tuple | None:

@@ -97,10 +97,12 @@ def confirm(cid: str, text: str) -> dict[str, Any]:
     return {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
 
 
-def say(text: str, mood: str = "sarcastic", urgent: bool = False) -> dict[str, Any]:
+def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False) -> dict[str, Any]:
     msg = {"type": "say", "text": text[:MAX_SAY], "mood": mood if mood in MOODS else "sarcastic"}
     if urgent:
         msg["urgent"] = True
+    if private:
+        msg["private"] = True
     return msg
 
 

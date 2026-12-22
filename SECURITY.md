@@ -1,0 +1,86 @@
+# Seguridad y privacidad
+
+Este documento dice qué guarda Sapo, dónde lo guarda y con quién se conecta. `brain/tests/test_seguridad.py` lo compara con el código: si alguien agrega un servidor o un archivo que escribe en disco sin declararlo aquí, la prueba falla.
+
+## En corto
+
+- No hay cuenta de Sapo, servidor propio, telemetría ni anuncios.
+- Tus chats de WhatsApp, lo que platicas y lo que se oye viven en memoria. Se pierden al cerrar.
+- Las llaves y lo personal que sí debe durar se cifran con DPAPI de Windows. Solo tu usuario, en esa PC, puede abrirlo.
+- Los registros no incluyen lo que dices, lo que responde ni tus mensajes.
+- Al desinstalar se borra todo lo que Sapo creó en tus carpetas de datos.
+
+## Lo que sale de tu PC
+
+Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz, no todo es local. Para que las respuestas y la voz se hagan en tu PC, elige Ollama como cerebro y la voz local.
+
+| Servidor | Cuándo | Qué recibe |
+|---|---|---|
+| `generativelanguage.googleapis.com` | Cerebro o voz en Gemini | Lo que le pides, el contexto de la plática y el texto que lee. Una captura si le pides ver la pantalla o si la visión está activa |
+| `api.groq.com` | Solo si pones `GROQ_API_KEY` | El texto de la plática, como respaldo |
+| `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Clima | Ciudad o coordenadas aproximadas |
+| `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
+| `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
+| `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |
+| Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
+
+El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. La primera vez se descargan los modelos de voz.
+
+Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
+
+`www.w3.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
+
+## Lo que queda en disco
+
+Todo está en `%APPDATA%\Sapo`.
+
+| Archivo | Contenido | Protección | Código |
+|---|---|---|---|
+| `secrets.json` | Llave de Gemini, celulares vinculados, tokens de uso de IA | DPAPI | `vault.py`, `secrets.py`, `phone.py` |
+| `memoria.db` | Datos que le contaste. Nombre y hora de eventos del sapo, sin texto | Datos con DPAPI | `memory.py` |
+| `recordatorios.json` | Tus recordatorios | DPAPI | `reminders.py` |
+| `phone_style.json` | Estilo de respuesta para el celular | DPAPI | `phone.py` |
+| `whatsapp/sesion.sello` | Sesión de WhatsApp con el Sapo cerrado | DPAPI | `whatsapp.py` |
+| `whatsapp/estado.json` | Estado de la conexión y QR temporal | QR con DPAPI | `whatsapp.py` |
+| `config.json` | Preferencias | Sin secretos | `store.py`, `Config.cs` |
+| `mascota.json` | Hambre, energía y ánimo | Sin secretos | `Pet.cs` |
+| `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
+| `cuentas/` | Sesiones que crea el programa oficial de Claude | Las administra ese programa | `ia.py` |
+| `notch/` | Portada de la canción actual | Se reemplaza en cada canción | `notch.py` |
+| `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
+
+Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`), notas (`tools.py`) y el perfil de OBS para grabarlos (`obs.py`). `brain.py` guarda si el oído ambiental está apagado.
+
+## WhatsApp
+
+- Está apagado hasta que escaneas el QR. Usa `neonize`, una biblioteca no oficial: WhatsApp puede limitar o bloquear el número.
+- Los chats están en una base SQLite en memoria (`Chats` en `whatsapp.py`).
+- El resultado de leer o buscar chats no se manda a ningún modelo de IA. Con la voz de Gemini se muestra escrito y no se lee.
+- Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
+- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación.
+- Desvincular cierra la sesión y borra la carpeta.
+
+## Controles
+
+- El cerebro escucha solo en `127.0.0.1` y rechaza conexiones hechas desde páginas web.
+- El enlace con el celular abre un puerto en tu red local solo si lo activas. Pide un código de 6 dígitos que vence en 5 minutos y después un token por dispositivo.
+- La lista negra evita capturar o comentar bancos, gestores de contraseñas, correo, WhatsApp y ventanas de incógnito.
+- Sapo no pide permisos de administrador.
+
+## Límites conocidos
+
+- Mientras WhatsApp está conectado, su biblioteca necesita `sesion.db` sin cifrar. Se cifra al cerrar. Si la PC se apaga de golpe, queda así hasta el siguiente cierre normal.
+- DPAPI no protege contra un programa malicioso que ya corre con tu usuario.
+- El enlace con el celular no cifra el tráfico dentro de tu red local. Úsalo solo en redes de confianza.
+
+## Compruébalo
+
+```
+git grep -nE "https?://|wss?://" -- brain/sapo settings/sapo_prefs pc/src
+git grep -nE "write_text|write_bytes|save_json|save_sealed|sqlite3.connect" -- brain/sapo settings/sapo_prefs
+cd brain && uv run --with pytest python -m pytest tests/test_seguridad.py tests/test_whatsapp.py tests/test_memory.py
+```
+
+## Reportar un problema
+
+Abre un issue que diga que encontraste un problema de seguridad, sin los detalles para explotarlo. No publiques llaves, tokens ni capturas con datos personales.

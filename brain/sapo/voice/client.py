@@ -202,7 +202,7 @@ class Listener:
             self.reused += 1
         self.last_stt = time.perf_counter() - start
         self.last_text = text
-        log.info("stt %.0f ms%s (%.1f s de audio): %r", self.last_stt * 1000, " especulativo" if self.last_reused else "", len(segment) / RATE, text)
+        log.info("stt %.0f ms%s (%.1f s de audio)", self.last_stt * 1000, " especulativo" if self.last_reused else "", len(segment) / RATE)
         return text
 
     def notify(self, msg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -231,7 +231,7 @@ class Listener:
                 text = ""
             if key == start and self.wake.match(text).found:
                 self.woke = start
-                log.info("palabra clave oída a media frase: %r", text)
+                log.info("palabra clave oída a media frase")
                 return self.notify(listening(True))
         size = len(audio)
         if self.early is None and 0.5 * RATE <= size <= 4 * RATE:
@@ -263,9 +263,9 @@ class Listener:
             return quick
         if not text:
             return quick
-        log.info("stt preciso %.0f ms: %r", (time.perf_counter() - start) * 1000, text)
+        log.info("stt preciso %.0f ms", (time.perf_counter() - start) * 1000)
         if foreign(text) and quick.strip():
-            log.info("stt preciso en otro idioma, uso el rápido: %r", quick)
+            log.info("stt preciso en otro idioma, uso el rápido")
             return quick
         hit = self.wake.match(text)
         if hit.found:
@@ -278,7 +278,7 @@ class Listener:
         if unfinished(command) and not self.direct:
             self.prefix = command
             self.armed_until = self.clock() + 3.5
-            log.info("frase a medias, espero el resto: %r", command)
+            log.info("frase a medias, espero el resto")
             return out + [listening(True)]
         if len(command) >= MIN_COMMAND:
             self.heard_line(command)
@@ -287,7 +287,6 @@ class Listener:
 
     def heard_line(self, command: str) -> None:
         self.heard = command
-        print(f"oí: {command}", flush=True)
 
     def segment(self, segment: np.ndarray) -> list[dict[str, Any]]:
         self.refresh()
@@ -312,7 +311,7 @@ class Listener:
             rest = hit.rest if hit.found else " ".join(text.split())
             if not self.prefix and len(rest) < MIN_COMMAND:
                 self.armed_until = self.clock() + self.timeout
-                log.info("solo oí la palabra clave o ruido, sigo escuchando: %r", text)
+                log.info("solo oí la palabra clave o ruido, sigo escuchando")
                 return []
             self.armed_until = None
             out = self.notify(listening(False))
@@ -363,7 +362,7 @@ class Barge:
         text = self.transcribe(self.buf)
         if not text or not wake.match(text).found:
             return False
-        log.info("me interrumpieron: %r", text)
+        log.info("me interrumpieron")
         self.reset()
         return True
 
@@ -514,7 +513,7 @@ class Speaker:
             log.info("no hablo esta vez: %s", e)
             return
         self.last_first_audio = time.perf_counter() - start
-        log.info("tts %s %s %.0f ms: %r", getattr(self.voice, "last_engine", "local"), getattr(getattr(self.voice, "gemini", None), "used", ""), self.last_first_audio * 1000, text)
+        log.info("tts %s %s %.0f ms", getattr(self.voice, "last_engine", "local"), getattr(getattr(self.voice, "gemini", None), "used", ""), self.last_first_audio * 1000)
         self.on_mouth(speaking(True))
         try:
             self.play(samples, rate)
@@ -653,7 +652,7 @@ class Speaker:
                         if self.gen != gen:
                             return
                         if not got:
-                            log.info("live primer audio %.0f ms: %r", (time.perf_counter() - start) * 1000, text)
+                            log.info("live primer audio %.0f ms", (time.perf_counter() - start) * 1000)
                         got.append(block)
                         blocks.put(block)
                 finally:
@@ -673,7 +672,7 @@ class Speaker:
         human = getattr(self.voice, "human", None)
         if human is None or not human():
             self.last_engine = "silencio"
-            log.info("sin voz humana, me callo: %r", text)
+            log.info("sin voz humana, me callo")
             return
         try:
             samples, rate = self.voice.synth(text)
@@ -830,7 +829,6 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     await ws.send(encode({"type": "hush"}))
                 if msg["type"] == "chat":
                     state["asked"] = time.monotonic()
-                    print(f"tú (voz)> {msg['text']}", flush=True)
                 await ws.send(encode(msg))
 
     def hush() -> None:
@@ -863,7 +861,6 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                     talks[talk.id] = talk
                     await sayings.put((speaker.gen, talk))
             elif kind == "say_part" and isinstance(msg.get("text"), str) and msg["text"].strip():
-                print(f"sapo> {msg['text']}", flush=True)
                 if barge is not None:
                     barge.said.append(msg["text"])
                 talk = talks.get(str(msg.get("id")))
@@ -874,9 +871,10 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 if talk is not None:
                     talk.end()
             elif kind == "say" and msg.get("text"):
-                print(f"sapo> {msg['text']}", flush=True)
                 if barge is not None:
                     barge.said.append(msg["text"])
+                if msg.get("private") and speaker_in_cloud(conf):
+                    continue
                 if should_speak(state, conf, urgent=bool(msg.get("urgent"))):
                     await sayings.put((speaker.gen, msg["text"]))
 
@@ -913,6 +911,13 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
     finally:
         for task in tasks:
             task.cancel()
+
+
+def speaker_in_cloud(conf: LiveConfig | None) -> bool:
+    if conf is None:
+        return True
+    conf.poll()
+    return conf.voice.engine != "local"
 
 
 def should_speak(state: dict[str, Any], conf: LiveConfig | None, now: float | None = None, urgent: bool = False) -> bool:

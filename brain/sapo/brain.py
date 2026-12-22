@@ -84,7 +84,7 @@ class Brain:
         projects: list[str] | None = None,
     ):
         self.llm = llm
-        self.ambient = ambient or Ambient(None, clock=clock)
+        self.ambient = ambient or Ambient(clock=clock)
         self.ambient_state = ambient_state
         self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
         self.hermes_seen = float("-inf")
@@ -193,9 +193,6 @@ class Brain:
             return
         self.memory.add_heard(text)
         self.ambient.note(text)
-        fact = learn(text, datetime.now())
-        if fact and not fact.split(") ", 1)[-1].startswith(("oye", "sapo")):
-            self.memory.add_fact(fact)
         if self.quiet() or self.lock.locked() or self.pending or self.clock() - self.last_heard_chat < 25:
             return
         if laugh and self.ambient.laugh_due():
@@ -447,7 +444,7 @@ class Brain:
         seen = self.recent.match(reply.say) if reply.say else None
         if seen is None:
             return reply
-        log.info("frase repetida (%r ~ %r), regenero", reply.say, seen)
+        log.info("frase repetida, regenero")
         again = await self.ask_llm(messages + [{"role": "user", "content": self.persona.retry_prompt(seen)}], lite)
         if again.say and not self.recent.repeats(again.say):
             return again
@@ -472,7 +469,7 @@ class Brain:
             return self.persona.strings["forgot"].replace("{n}", str(n)).replace("{que}", gone)
         fact = learn(text, datetime.now())
         if fact and self.memory.add_fact(fact):
-            log.info("memoria nueva: %s", fact)
+            log.info("memoria nueva")
             if memo(text):
                 return self.persona.strings["saved"].replace("{dato}", fact)
         return ""
@@ -540,9 +537,8 @@ class Brain:
     async def run_call(self, call: dict[str, Any]) -> Result:
         assert self.tools is not None
         fn = call["function"]
-        log.info("herramienta %s(%s)", fn["name"], fn.get("arguments"))
         result = await self.tools.run(fn["name"], fn.get("arguments") or {}, game=self.game, ask=self.ask)
-        log.info("resultado %s: %s", fn["name"], result.text)
+        log.info("herramienta %s: %s", fn["name"], "ok" if result.ok else "falló")
         self.ctx.tras(fn["name"], fn.get("arguments"), result.ok)
         return result
 
@@ -556,7 +552,19 @@ class Brain:
             log.warning("la pasada de herramientas falló: %r", e)
             return []
 
+    def secret(self, done: Done) -> Reply | None:
+        tools = getattr(self.tools, "tools", {})
+        if not any(getattr(tools.get(c["function"]["name"]), "private", False) for c, _ in done):
+            return None
+        if any(r.blocked for _, r in done):
+            return self.canned("game_block")
+        text = "; ".join(r.text.removeprefix("ok:").removeprefix("error:").strip() for _, r in done)
+        return Reply(clip(text[:1].upper() + text[1:]), "happy" if all(r.ok for _, r in done) else "annoyed", private=True)
+
     def verdict(self, done: Done) -> Reply | None:
+        secret = self.secret(done)
+        if secret is not None:
+            return secret
         stop = {"cancelado": "Va, me detengo.", "pasos": "Hasta aquí llegué, ya fueron demasiados pasos.", "tiempo": "Ya me tardé demasiado, lo dejo ahí."}.get(self.agent.motivo or "")
         if stop is not None:
             return Reply(stop, "happy" if self.agent.motivo == "cancelado" else "annoyed")
@@ -715,14 +723,14 @@ class Brain:
         await self.send(action("jump"))
 
     def remember(self, reply: Reply) -> None:
-        if reply.say:
+        if reply.say and not reply.private:
             self.memory.add_message("sapo", reply.say)
             self.recent.add(reply.say)
 
     async def deliver(self, reply: Reply) -> None:
         self.remember(reply)
         if reply.say:
-            await self.send(say(reply.say, reply.mood))
+            await self.send(say(reply.say, reply.mood, private=reply.private))
         if reply.action != "none":
             await self.send(action(reply.action))
 
@@ -733,8 +741,9 @@ class Brain:
         async with self.lock:
             note = self.learn(text)
             messages = self.build(self.noted(text) + (f"\n\n[{note}]" if note else ""))
-            self.memory.add_message("user", text)
             reply = await (self.think_tools(text, messages) if kind == "tools" else self.think(messages))
+            if reply is None or not reply.private:
+                self.memory.add_message("user", text)
         if reply is None or (not reply.say and reply.action == "none"):
             reply = self.canned("error")
         return reply
@@ -819,12 +828,13 @@ class Brain:
         turn = self.ticket(text)
         async with self.lock:
             if turn is not None and turn != self.turns:
-                log.info("orden reemplazada por una más nueva: %r", text)
+                log.info("orden reemplazada por una más nueva")
                 self.memory.add_message("user", text)
                 return
             await self.send(thinking(True))
             messages, factual, verdict = await self.compose(text)
-            self.memory.add_message("user", text)
+            if verdict is None or not verdict.private:
+                self.memory.add_message("user", text)
             if verdict is None:
                 task = asyncio.create_task(self.pump(messages, factual=factual))
                 self.streaming = task
@@ -850,7 +860,8 @@ class Brain:
         async with self.lock:
             await self.send(thinking(True))
             messages, factual, verdict = await self.compose(text)
-            self.memory.add_message("user", text)
+            if verdict is None or not verdict.private:
+                self.memory.add_message("user", text)
             if verdict is not None:
                 await self.send(thinking(False))
                 return verdict
@@ -874,7 +885,7 @@ class Brain:
         return None
 
     async def run_macro(self, macro: Macro) -> None:
-        log.info("macro «%s»: %d pasos", macro.phrase, len(macro.steps))
+        log.info("macro de %d pasos", len(macro.steps))
         for step in macro.steps:
             await self.on_chat(step, macros=False)
 

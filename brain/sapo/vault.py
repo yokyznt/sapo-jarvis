@@ -97,6 +97,25 @@ def save_json(path: Path, data: dict) -> None:
             time.sleep(0.05)
 
 
+def save_sealed(path: Path, data: dict) -> None:
+    save_json(path, {"sealed": protect(json.dumps(data, ensure_ascii=False))})
+
+
+def load_sealed(path: Path) -> dict:
+    data = load_json(path)
+    blob = data.get("sealed")
+    if not isinstance(blob, str):
+        if data:
+            save_sealed(path, data)
+        return data
+    try:
+        out = json.loads(unprotect(blob))
+    except (OSError, ValueError) as e:
+        log.warning("no pude descifrar %s (%s)", path.name, type(e).__name__)
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
 class KeyStore:
     def __init__(self, name: str = "gemini_api_key", env: str = "GEMINI_API_KEY", path: Path | None = None):
         self.name = name

@@ -235,7 +235,7 @@ class DesktopAgent:
             before = now
             prompt = PROMPT.format(goal=goal, title=title, history="; ".join(history[-6:]) or "ninguno", acciones="|".join(ACTIONS), changed=changed)
             step = parse_step(await self.see(shot.image, prompt))
-            log.info("paso %s %s %s", step.action, step.point, step.note)
+            log.info("paso %s", step.action)
             self.log.append(f"{step.action} {step.point} {step.note}")
             if step.action == "listo":
                 ok, why = parse_verdict(await self.check(shot.image, VERIFY.format(goal=goal)))

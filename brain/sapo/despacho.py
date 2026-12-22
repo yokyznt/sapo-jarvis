@@ -5,6 +5,7 @@ from typing import Any
 from .agent import RELLENO, normalizar
 from .contexto import Ctx
 from .ordenes import route
+from .whatsapp import understand
 
 MEDIA = {"pausa": "play_pause", "sigue": "resume", "siguiente": "next", "anterior": "previous"}
 POWER = {"sistema.apagar": "shutdown", "sistema.reiniciar": "restart", "sistema.suspender": "sleep"}
@@ -108,6 +109,8 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
             return "volume", {"action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
         return None
+    if h == "whatsapp.enviar" and a.get("contacto") and a.get("texto"):
+        return "whatsapp_send", {"to": a["contacto"], "text": a["texto"]}
     if h == "web.abrir" and a.get("url"):
         url = a["url"] if "://" in a["url"] else "https://" + a["url"]
         return "open_url", {"url": url}
@@ -163,6 +166,9 @@ def _plan(texto: str, clave: tuple = ()) -> tuple[tuple[str, tuple[tuple[str, An
 
 def despachar(texto: str, nombres: Any = None, ctx: Ctx | None = None) -> list[dict[str, Any]] | None:
     directo = resolver(texto, ctx)
+    leer = None if directo else understand(texto or "")
+    if leer and (nombres is None or leer[0] in nombres):
+        directo = [leer]
     if directo:
         plan = tuple((n, tuple(sorted(a.items()))) for n, a in directo)
     else:

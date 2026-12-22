@@ -93,7 +93,7 @@ public partial class Frog
 
     static bool DigestOk(string path, string digest)
     {
-        if (string.IsNullOrEmpty(digest) || !digest.StartsWith("sha256:")) return true;
+        if (string.IsNullOrEmpty(digest) || !digest.StartsWith("sha256:")) return false;
         using var f = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(f)).Equals(digest[7..], StringComparison.OrdinalIgnoreCase);
     }
@@ -105,7 +105,7 @@ public partial class Frog
         try
         {
             Process.Start(new ProcessStartInfo(path, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(path) });
-            GD.Print("actualización: instalando " + path);
+            GD.Print("actualización: instalando " + Path.GetFileName(path));
             StopCore();
             GetTree().Quit();
         }

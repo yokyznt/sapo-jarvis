@@ -313,3 +313,5 @@ select option { background: #18181b; color: var(--ink); }
 .npage[aria-pressed="false"] .wi { opacity: 0.5; }
 .brand-l { display: flex; align-items: center; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.qr { width: 232px; height: 232px; padding: 12px; background: #fff; border-radius: 8px; }
+.facts { margin: 0; padding: 14px 16px 14px 32px; display: grid; gap: 8px; color: var(--mute); line-height: 1.5; }

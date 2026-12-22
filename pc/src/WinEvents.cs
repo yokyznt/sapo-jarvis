@@ -460,7 +460,7 @@ public partial class Frog
         if (files.Length == 0) return;
         Win32.GetCursorPos(out var p);
         var c = new Vector2(p.X, p.Y);
-        GD.Print($"files dropped at {c}: {files[0]}");
+        GD.Print("files dropped");
         if (!OnFrog(c) && c.DistanceTo(_pos) > R * 2f) return;
         Eat(files[0]);
     }
@@ -473,7 +473,7 @@ public partial class Frog
         _napTimer = 0f;
         _peekT = 0f;
         _boredom = Mathf.Max(0f, _boredom - 0.3f);
-        GD.Print("file_drop " + path);
+        GD.Print("file_drop");
         Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = "file_drop", ["path"] = path });
     }
 
@@ -618,7 +618,7 @@ public partial class Frog
         text = text.Trim();
         if (text.Length > 0)
         {
-            GD.Print("chat " + text);
+            GD.Print("chat enviado");
             Send(new Dictionary<string, object> { ["type"] = "chat", ["text"] = text, ["source"] = "bubble" });
             _streaming = false;
             React();

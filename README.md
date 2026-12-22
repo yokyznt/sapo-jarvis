@@ -67,10 +67,14 @@ Actívalos en Preferencias → Clips.
 
 ## Privacidad
 
-- Todo corre en tu PC salvo lo que mandes a Gemini si lo activas.
+- Sin cuenta, servidor propio ni telemetría. Con Ollama y la voz local, las respuestas y la voz se hacen en tu PC; con Gemini, lo que le pides se procesa en Google.
+- Tus pláticas, lo que se oye y tus chats de WhatsApp viven en memoria y se pierden al cerrar.
+- Llaves, recuerdos, recordatorios y sesiones se cifran con DPAPI de Windows.
 - Lista negra editable: nunca comenta ni captura bancos, gestores de contraseñas, WhatsApp, correo ni ventanas de incógnito.
 - No lee archivos `.env`, llaves ni carpetas `.ssh`.
 - El cerebro solo escucha en `127.0.0.1` y rechaza conexiones desde páginas web.
+
+[SECURITY.md](SECURITY.md) detalla cada archivo que guarda y cada servidor con el que se conecta, con pruebas que lo comparan con el código.
 
 ## Controles
 
@@ -87,7 +91,7 @@ Actívalos en Preferencias → Clips.
 
 **¿Consume mucho?** En reposo usa poca CPU; el cerebro local (Ollama) es lo más pesado. Con Gemini casi todo corre en la nube.
 
-**¿Cómo lo desinstalo?** Configuración de Windows → Aplicaciones → Sapo → Desinstalar. Tus ajustes quedan en `%APPDATA%\Sapo` por si lo vuelves a instalar.
+**¿Cómo lo desinstalo?** Configuración de Windows → Aplicaciones → Sapo → Desinstalar. También se borran tus ajustes, recuerdos, modelos y sesiones. Tus clips y notas se quedan.
 
 ## Desarrollo
 

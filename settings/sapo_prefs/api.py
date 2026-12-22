@@ -1,7 +1,7 @@
 import os
 import threading
 
-from . import __version__, autostart, gemini, ia, mic, phone, secrets, store, system, voicetest
+from . import __version__, autostart, gemini, ia, mic, phone, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -35,6 +35,7 @@ class Api:
             "env_key": bool(os.environ.get("GEMINI_API_KEY")),
             "startup": self._startup(cfg),
             "phone": phone.state(),
+            "whatsapp": whatsapp.state(),
             "voice_off": (store.home() / "oido_apagado").is_file(),
             "maximized": bool(self._frame and self._frame.maximized()),
             "about": {"version": __version__, "home": str(store.home()), "config": str(store.config_path())},
@@ -192,6 +193,16 @@ class Api:
         except OSError:
             return {"ok": False, "error": "Windows no me dejó cambiar el inicio automático.", "startup": self._startup()}
         return {"ok": True, "startup": self._startup()}
+
+    def whatsapp_state(self) -> dict:
+        return whatsapp.state()
+
+    def whatsapp_order(self, op: str) -> dict:
+        try:
+            whatsapp.order(op)
+        except (OSError, ValueError):
+            return {"ok": False, "error": "No pude avisarle al Sapo."}
+        return {"ok": True}
 
     def phone_state(self) -> dict:
         return phone.state()

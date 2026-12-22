@@ -74,14 +74,14 @@ def test_gemini_network_error_backoff():
     assert tts.down_until - time.monotonic() > 20
 
 
-def test_voice_falls_back_to_local_without_key(tmp_path):
+def test_voice_falls_back_to_local_without_key():
     local = FakeLocal()
-    v = Voice(local, GeminiTts(lambda: None, "m", "Puck", client=client_with(lambda r: httpx.Response(200))), TtsCache(tmp_path), lambda: "gemini")
+    v = Voice(local, GeminiTts(lambda: None, "m", "Puck", client=client_with(lambda r: httpx.Response(200))), TtsCache(), lambda: "gemini")
     v.synth("hola")
     assert local.calls == 1 and v.last_engine == "local"
 
 
-def test_voice_rotates_models_and_never_uses_robot(tmp_path):
+def test_voice_rotates_models_and_never_uses_robot():
     seen = []
 
     def handler(req):
@@ -91,7 +91,7 @@ def test_voice_rotates_models_and_never_uses_robot(tmp_path):
 
     local = FakeLocal()
     g = GeminiTts(lambda: KEY, "lite", "Puck", client=client_with(handler), fallbacks=("flash", "otro"))
-    v = Voice(local, g, TtsCache(tmp_path), lambda: "gemini")
+    v = Voice(local, g, TtsCache(), lambda: "gemini")
     v.synth("hola")
     assert v.last_engine == "gemini" and g.used == "flash" and local.calls == 0
     v.synth("adiós")
@@ -100,7 +100,7 @@ def test_voice_rotates_models_and_never_uses_robot(tmp_path):
     assert v.last_engine == "gemini-cache" and len(seen) == 3
 
 
-def test_voice_waits_for_cooldown_then_speaks(tmp_path):
+def test_voice_waits_for_cooldown_then_speaks():
     now = {"t": 0.0}
     state = {"busy": True}
 
@@ -114,12 +114,12 @@ def test_voice_waits_for_cooldown_then_speaks(tmp_path):
     local = FakeLocal()
     g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(handler), fallbacks=(), clock=lambda: now["t"])
     g.rest = lambda model, base: g.model_down.__setitem__(model, now["t"] + 5.0)
-    v = Voice(local, g, TtsCache(tmp_path), lambda: "gemini", patience=12.0, sleep=sleep)
+    v = Voice(local, g, TtsCache(), lambda: "gemini", patience=12.0, sleep=sleep)
     v.synth("hola")
     assert v.last_engine == "gemini" and local.calls == 0 and now["t"] == 5.0
 
 
-def test_voice_silent_instead_of_robot_when_all_down(tmp_path):
+def test_voice_silent_instead_of_robot_when_all_down():
     now = {"t": 0.0}
 
     def sleep(sec):
@@ -127,33 +127,33 @@ def test_voice_silent_instead_of_robot_when_all_down(tmp_path):
 
     local = FakeLocal()
     g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(lambda r: httpx.Response(503)), fallbacks=("n",), clock=lambda: now["t"])
-    v = Voice(local, g, TtsCache(tmp_path), lambda: "gemini", patience=12.0, sleep=sleep)
+    v = Voice(local, g, TtsCache(), lambda: "gemini", patience=12.0, sleep=sleep)
     with pytest.raises(TtsError):
         v.synth("hola")
     assert local.calls == 0 and v.last_engine == "silencio" and now["t"] <= 12.0
 
 
-def test_voice_offline_is_silent_fast(tmp_path):
+def test_voice_offline_is_silent_fast():
     def boom(req):
         raise httpx.ConnectError("sin red")
 
     slept = []
     local = FakeLocal()
-    v = Voice(local, GeminiTts(lambda: KEY, "m", "Puck", client=client_with(boom)), TtsCache(tmp_path), lambda: "gemini", sleep=slept.append)
+    v = Voice(local, GeminiTts(lambda: KEY, "m", "Puck", client=client_with(boom)), TtsCache(), lambda: "gemini", sleep=slept.append)
     with pytest.raises(TtsError):
         v.synth("hola")
     assert local.calls == 0 and slept == []
 
 
-def test_voice_local_engine_skips_gemini(tmp_path):
+def test_voice_local_engine_skips_gemini():
     local = FakeLocal()
     g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(lambda r: pytest.fail("no debía llamar")))
-    Voice(local, g, TtsCache(tmp_path), lambda: "local").synth("hola")
+    Voice(local, g, TtsCache(), lambda: "local").synth("hola")
     assert local.calls == 1
 
 
-def test_cache_roundtrip_and_limit(tmp_path):
-    c = TtsCache(tmp_path, limit=60_000)
+def test_cache_roundtrip_and_limit():
+    c = TtsCache(limit=60_000)
     s = np.linspace(-0.5, 0.5, 24000, dtype=np.float32)
     assert c.get("gemini", "Puck", "uno") is None
     c.put("gemini", "Puck", "uno", s, 24000)
@@ -229,7 +229,7 @@ def test_gemini_wav_with_metadata_is_trimmed():
     assert rate == 24000 and out == pcm
 
 
-def test_gemini_tts_wav_response_decodes(tmp_path):
+def test_gemini_tts_wav_response_decodes():
     import struct
     pcm = (np.sin(np.arange(4800) / 5) * 8000).astype("<i2").tobytes()
     fmt = struct.pack("<HHIIHH", 1, 1, 24000, 48000, 2, 16)
@@ -304,18 +304,18 @@ def test_similar_ignores_accents_and_punctuation():
     assert similar("hola", "") == 0.0
 
 
-def test_voice_uses_live_when_tts_quota_is_gone(tmp_path):
+def test_voice_uses_live_when_tts_quota_is_gone():
     local = FakeLocal()
     g = GeminiTts(lambda: KEY, "m", "Aoede", client=client_with(lambda r: httpx.Response(429)), fallbacks=())
     live = LiveTts(lambda: KEY, "live", "Aoede", connect=lambda u, k: FakeLiveWs("hola sapito"))
-    v = Voice(local, g, TtsCache(tmp_path), lambda: "gemini", live=live, sleep=lambda s: None)
+    v = Voice(local, g, TtsCache(), lambda: "gemini", live=live, sleep=lambda s: None)
     samples, rate = v.synth("hola sapito")
     assert v.last_engine == "live" and local.calls == 0 and rate == 24000
     v.synth("hola sapito")
     assert v.last_engine == "gemini-cache"
 
 
-def test_accent_changes_cache_key_but_never_the_spoken_text(tmp_path):
+def test_accent_changes_cache_key_but_never_the_spoken_text():
     sent = []
 
     def handler(request):
@@ -323,9 +323,10 @@ def test_accent_changes_cache_key_but_never_the_spoken_text(tmp_path):
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(b"\x10\x00" * 4800).decode()}}]}}]})
 
     g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(handler), fallbacks=())
-    v = Voice(None, g, TtsCache(tmp_path), lambda: "gemini")
+    cache = TtsCache()
+    v = Voice(None, g, cache, lambda: "gemini")
     v.synth("hola")
     g.style = "argentino"
     v.synth("hola")
     assert len(sent) == 2 and all(b["contents"][0]["parts"][0]["text"] == "hola" and "systemInstruction" not in b for b in sent)
-    assert g.cache_voice() == "Puck|argentino" and len(list(tmp_path.glob("*.wav"))) == 2
+    assert g.cache_voice() == "Puck|argentino" and len(cache.items) == 2

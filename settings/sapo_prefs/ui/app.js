@@ -120,6 +120,7 @@ function render() {
   renderChips();
   renderStartup();
   renderPhone();
+  renderWa();
   renderMacros();
   renderApps();
 }
@@ -376,6 +377,41 @@ function renderPhone() {
     li.append(info, b);
     return li;
   }));
+}
+
+const WA = {
+  off: ["Sin conectar", "Escanea un código con tu celular para empezar."],
+  starting: ["Conectando", "Preparando el código."],
+  qr: ["Escanea el código", "Cambia solo cada pocos segundos."],
+  on: ["Conectado", "Ya puedes pedirle que lea o mande mensajes."],
+  reconnecting: ["Reconectando", "Vuelve solo en cuanto haya conexión."],
+  error: ["No se pudo conectar", ""],
+};
+let waTimer = 0;
+let waAsked = 0;
+
+function renderWa() {
+  const w = S.whatsapp;
+  const waiting = waAsked && Date.now() - waAsked < 15000 && w.status === "off" && !w.linked;
+  const status = waiting ? "starting" : w.status;
+  const [title, hint] = WA[status] || WA.off;
+  const busy = status === "starting" || status === "qr";
+  $("#wa-title").textContent = title;
+  $("#wa-hint").textContent = w.error || hint;
+  $("#wa-box").hidden = status !== "qr" || !w.qr;
+  if (w.qr) $("#wa-qr").src = w.qr; else $("#wa-qr").removeAttribute("src");
+  const b = $("#wa-act");
+  const op = w.linked ? "unlink" : busy ? "cancel" : "link";
+  b.dataset.op = op;
+  b.textContent = { unlink: "Desvincular", cancel: "Cancelar", link: "Conectar" }[op];
+  b.className = "btn " + { unlink: "danger", cancel: "", link: "primary" }[op];
+}
+
+async function pollWa() {
+  if ($("#tab-whatsapp").hidden) return;
+  S.whatsapp = await pywebview.api.whatsapp_state();
+  if (S.whatsapp.status !== "off") waAsked = 0;
+  renderWa();
 }
 
 function hideCode(msg, kind) {
@@ -635,6 +671,15 @@ function bind() {
   $("#app-proc").onkeydown = e => { if (e.key === "Enter") addApp(); };
 
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
+  $("#wa-act").onclick = async () => {
+    const op = $("#wa-act").dataset.op;
+    const r = await pywebview.api.whatsapp_order(op);
+    if (!r.ok) { toast(r.error); return; }
+    waAsked = op === "link" ? Date.now() : 0;
+    renderWa();
+  };
+  clearInterval(waTimer);
+  waTimer = setInterval(pollWa, 1000);
   $("#pair-new").onclick = async () => {
     const r = await pywebview.api.phone_pair();
     if (!r.ok) { toast(r.error); return; }

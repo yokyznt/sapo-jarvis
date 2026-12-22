@@ -76,6 +76,7 @@ public sealed class Core
         var bin = System.Environment.GetEnvironmentVariable("SAPO_BIN");
         if (!File.Exists(Path.Combine(Dir, "sapo-brain.exe")) && !string.IsNullOrEmpty(bin) && File.Exists(Path.Combine(bin, "sapo-brain.exe"))) Dir = bin;
         _logDir = Path.Combine(Config.Dir, "logs");
+        CleanLogs(_logDir);
         var uri = Uri.TryCreate(brainUrl, UriKind.Absolute, out var u) ? u : new Uri("ws://127.0.0.1:8765");
         string host = uri.Host, port = uri.Port.ToString();
         var brain = Path.Combine(Dir, "sapo-brain.exe");
@@ -184,10 +185,12 @@ public sealed class Core
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = Dir,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
             psi.Environment["PYTHONUTF8"] = "1";
+            psi.Environment["SAPO_PADRE"] = "1";
             psi.Environment["PYTHONIOENCODING"] = "utf-8";
             var log = OpenLog(s.Name);
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -211,6 +214,19 @@ public sealed class Core
             GD.Print($"core: no pude lanzar {s.Name}: {e.Message}");
             s.NextTry = now + TimeSpan.FromSeconds(10);
         }
+    }
+
+    static void CleanLogs(string dir)
+    {
+        var mark = Path.Combine(dir, "limpio");
+        if (!Directory.Exists(dir) || File.Exists(mark)) return;
+        foreach (var file in Directory.GetFiles(dir, "*.log*"))
+        {
+            try { File.Delete(file); }
+            catch (Exception) { }
+        }
+        try { File.WriteAllText(mark, ""); }
+        catch (Exception) { }
     }
 
     StreamWriter OpenLog(string name)
@@ -241,7 +257,12 @@ public sealed class Core
             {
                 if (!s.Proc.HasExited)
                 {
-                    s.Proc.Kill(true);
+                    if (s.Name == "sapo-brain")
+                    {
+                        s.Proc.StandardInput.Close();
+                        s.Proc.WaitForExit(6000);
+                    }
+                    if (!s.Proc.HasExited) s.Proc.Kill(true);
                     s.Proc.WaitForExit(3000);
                 }
                 GD.Print($"core: cerré {s.Name}");
