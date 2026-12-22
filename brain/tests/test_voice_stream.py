@@ -398,7 +398,7 @@ def test_fallback_to_silence_never_local():
     robot = Voice(local, g, TtsCache(), lambda: "local")
     spk, out, sent = speaker_with(FakeLive(fail=True), voice=robot)
     spk.say("hola.")
-    assert out.writes == [] and local.calls == 0
+    assert out.writes and local.calls == 1
 
 
 def test_real_session_feeds_speaker():

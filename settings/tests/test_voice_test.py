@@ -5,7 +5,7 @@ import urllib.error
 
 import pytest
 
-from sapo_prefs import gemini, secrets, store, system, voicetest
+from sapo_prefs import cable, gemini, secrets, store, system, voicetest
 from sapo_prefs.api import Api
 
 
@@ -13,6 +13,7 @@ from sapo_prefs.api import Api
 def sapo_home(tmp_path, monkeypatch):
     monkeypatch.setenv("SAPO_HOME", str(tmp_path))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(cable, "reach", lambda timeout=0.6: None)
     return tmp_path
 
 
@@ -209,3 +210,80 @@ def test_effective_fits_voice_to_engine(sapo_home):
     assert store.effective()["voice"]["voice"] == "ef_dora"
     (sapo_home / "config.json").write_text(json.dumps({"voice": {"engine": "gemini", "voice": "kore"}}), "utf-8")
     assert store.effective()["voice"]["voice"] == "Kore"
+
+
+class Line:
+    def __init__(self, msgs):
+        self.msgs = list(msgs)
+        self.sent = []
+        self.open = True
+
+    def send(self, msg):
+        self.sent.append(msg)
+
+    def read(self, wait):
+        if self.msgs:
+            return self.msgs.pop(0)
+        threading.Event().wait(0.01)
+        return None
+
+    def close(self):
+        self.open = False
+
+
+def frog(line, spy=None):
+    spy = spy or Spy()
+    return Api(voice_test=voicetest.VoiceTest(synth=spy.synth, play=spy.play, key=lambda: "k", reach=lambda: line))
+
+
+def test_open_frog_says_it_himself():
+    spy, line = Spy(), Line([{"type": "speaking", "on": False}, {"type": "mouth", "level": 0.2}, {"type": "speaking", "on": True}, {"type": "speaking", "on": False}])
+    api = frog(line, spy)
+    assert api.test_voice("Kore", "  ¿Inútil   yo? ", "angry")["ok"]
+    api._voice_test.wait()
+    assert line.sent == [{"type": "try_voice", "text": "¿Inútil yo?", "mood": "angry"}]
+    assert spy.synth_calls == [] and api.test_voice_state()["state"] == "done" and not line.open
+
+
+def test_stop_hushes_the_frog():
+    line = Line([{"type": "speaking", "on": True}])
+    api = frog(line)
+    api.test_voice("Kore")
+    api.test_voice_stop()
+    api._voice_test.wait()
+    assert line.sent[-1] == {"type": "hush"} and api.test_voice_state()["state"] == "done"
+
+
+def test_silent_frog_is_reported(monkeypatch):
+    monkeypatch.setattr(voicetest, "START", 0.05)
+    api = frog(Line([]))
+    api.test_voice("Kore")
+    api._voice_test.wait()
+    assert api.test_voice_state()["state"] == "error"
+
+
+def test_local_voice_needs_the_frog():
+    line = Line([{"type": "speaking", "on": True}, {"type": "speaking", "on": False}])
+    api = frog(line)
+    api.set("voice", "engine", "local")
+    assert api.test_voice("em_alex")["ok"]
+    api._voice_test.wait()
+    assert api.test_voice_state()["state"] == "done"
+    closed = make(Spy())
+    r = closed.test_voice("em_alex")
+    assert not r["ok"] and "sapo" in r["error"] and closed.test_voice_state()["state"] == "idle"
+
+
+def test_closed_frog_still_acts():
+    spy = Spy()
+    api = make(spy)
+    api.test_voice("Kore", "Se borró, jajaja, todo.", "laugh")
+    api._voice_test.wait()
+    assert spy.synth_calls[0][2] == "[laughing] Se borró, [laughs], todo."
+
+
+def test_gemini_tuning_is_saved(sapo_home):
+    api = make(Spy())
+    assert store.effective()["voice"]["gemini_pitch"] == 0.0
+    assert api.set("voice", "gemini_pitch", 4)["ok"] and api.set("voice", "gemini_speed", 1.2)["ok"]
+    assert not api.set("voice", "gemini_speed", 9)["ok"]

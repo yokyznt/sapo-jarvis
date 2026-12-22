@@ -22,8 +22,9 @@ from ..vault import KeyStore
 from . import acting, models
 from .gate import Gate
 from .ptt import Ptt
-from .engine import END_SILENCE, RATE, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
+from .engine import END_SILENCE, RATE, VOICES, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
 from .speech import FPS, GEMINI_RATE, GeminiTts, Lips, LiveSession, LiveTts, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels, reader
+from .warp import Warp
 
 log = logging.getLogger("sapo.voice")
 
@@ -448,8 +449,10 @@ class Speaker:
         output: Callable[[int], Any] | None = None,
         poll: float = 0.02,
         laughs: acting.Laughs | None = None,
+        tune: Callable[[], tuple[float, float]] | None = None,
     ) -> None:
         self.voice = voice
+        self.tune = tune or (lambda: (0.0, 1.0))
         self.laughs = laughs
         self.loud = 0.1
         self.device = device
@@ -565,6 +568,13 @@ class Speaker:
             self.cut()
         return played
 
+    def local(self) -> bool:
+        engine = getattr(self.voice, "engine", None)
+        return callable(engine) and engine() == "local"
+
+    def tuned(self, blocks: Iterable[np.ndarray]) -> Iterable[np.ndarray]:
+        return blocks if self.local() else Warp(*self.tune()).run(blocks)
+
     def line(self, text: str, mood: str) -> str:
         human = getattr(self.voice, "human", None)
         return acting.tagged(text, mood) if human is not None and human() else text
@@ -585,7 +595,7 @@ class Speaker:
                 phrase = self.take(ready, gen)
                 if phrase is None:
                     break
-                self.play_blocks(self.drain(phrase, gen), GEMINI_RATE, gen)
+                self.play_blocks(self.tuned(self.drain(phrase, gen)), GEMINI_RATE, gen)
             if self.talking and self.gen == gen:
                 self.stream(GEMINI_RATE).write(np.zeros((int(GEMINI_RATE * 0.25), 1), dtype=np.float32))
         finally:
@@ -617,15 +627,16 @@ class Speaker:
 
     def split(self, parts: Iterable[str], mood: str) -> Iterator[tuple[np.ndarray | None, str]]:
         first = True
+        laughs = None if self.local() else self.laughs
         for text in parts:
             text = text.strip()
             if not text:
                 continue
-            found = acting.pieces(text) if self.laughs is not None else [(False, text)]
-            if first and mood == "laugh" and self.laughs is not None and not any(laugh for laugh, _ in found):
+            found = acting.pieces(text) if laughs is not None else [(False, text)]
+            if first and mood == "laugh" and laughs is not None and not any(laugh for laugh, _ in found):
                 found = [(True, "jajaja"), *found]
             first = False
-            takes = [self.laughs.get(acting.seconds(piece), self.loud) if laugh else None for laugh, piece in found]
+            takes = [laughs.get(acting.seconds(piece), self.loud) if laugh else None for laugh, piece in found]
             if any(laugh and take is None for (laugh, _), take in zip(found, takes)):
                 yield None, text
                 continue
@@ -662,6 +673,10 @@ class Speaker:
 
     def fetch(self, text: str, blocks: queue.Queue, gen: int, mood: str = "") -> None:
         start = time.perf_counter()
+        if self.local():
+            blocks.put(at_rate(*self.voice.synth(text)))
+            self.last_engine = "local"
+            return
         plain, text = text, acting.directed(text, mood)
         limit = int(acting.longest(plain) * GEMINI_RATE)
         cache = getattr(self.voice, "cache", None)
@@ -738,6 +753,8 @@ def build_voice(args: argparse.Namespace, conf: LiveConfig) -> Voice:
     gemini = GeminiTts(KeyStore().get, conf.voice.tts_model, conf.voice.gemini_voice)
     live = LiveTts(KeyStore().get, conf.voice.live_model, conf.voice.gemini_voice)
     def engine() -> str:
+        local.sid = VOICES.get(conf.voice.voice, local.sid)
+        local.pitch, local.speed = conf.voice.pitch, conf.voice.speed
         gemini.model = conf.voice.tts_model
         gemini.voice = conf.voice.gemini_voice
         live.model = conf.voice.live_model
@@ -759,6 +776,22 @@ def build_live(conf: LiveConfig) -> LiveSession:
         settings=lambda: (conf.voice.live, conf.voice.live_model, conf.voice.gemini_voice),
         reader=lambda: reader(conf.brain.accent),
     )
+
+
+def tune(conf: LiveConfig) -> Callable[[], tuple[float, float]]:
+    return lambda: (conf.voice.gemini_pitch, conf.voice.gemini_speed)
+
+
+class Settled:
+    def __init__(self, value: Callable[[], Any], wait: float = 90.0, clock: Callable[[], float] = time.monotonic) -> None:
+        self.value, self.wait, self.clock = value, wait, clock
+        self.seen, self.since = value(), clock() - wait
+
+    def __call__(self) -> bool:
+        now = self.value()
+        if now != self.seen:
+            self.seen, self.since = now, self.clock()
+        return self.clock() - self.since >= self.wait
 
 
 def build_laughs(conf: LiveConfig) -> acting.Laughs:
@@ -820,8 +853,9 @@ async def run(args: argparse.Namespace) -> None:
     live = build_live(conf)
     live.start()
     laughs = build_laughs(conf)
-    laughs.start(lambda: conf.voice.enabled and conf.voice.live and conf.voice.engine == "gemini" and bool(KeyStore().get()))
-    speaker = Speaker(build_voice(args, conf), args.salida, live=live, laughs=laughs)
+    settled = Settled(lambda: conf.voice.gemini_voice)
+    laughs.start(lambda: settled() and conf.voice.enabled and conf.voice.live and conf.voice.engine == "gemini" and bool(KeyStore().get()))
+    speaker = Speaker(build_voice(args, conf), args.salida, live=live, laughs=laughs, tune=tune(conf))
     print(f"Modelos listos en {time.perf_counter() - start:.1f} s. Di '{phrase()}'.", flush=True)
     mic_choice = args.mic if args.mic is not None else pick_mic(conf.voice.mic)
     ptt = Ptt(lambda: conf.voice.ptt_key)
@@ -1058,7 +1092,7 @@ def main() -> None:
         raise SystemExit(models.main())
     if args.decir:
         conf = LiveConfig()
-        Speaker(build_voice(args, conf), args.salida, live=build_live(conf)).say(args.decir)
+        Speaker(build_voice(args, conf), args.salida, live=build_live(conf), tune=tune(conf)).say(args.decir)
         return
     try:
         asyncio.run(run(args))

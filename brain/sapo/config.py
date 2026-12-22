@@ -186,6 +186,8 @@ class VoiceConfig:
     voice: str = "ef_dora"
     pitch: float = 2.5
     speed: float = 1.08
+    gemini_pitch: float = 0.0
+    gemini_speed: float = 1.0
     live: bool = True
     live_timeout: float = 20.0
     tts_model: str = "gemini-3.8-flash-tts"
@@ -228,7 +230,7 @@ class VoiceConfig:
         values["quiet_hours"] = norm_quiet(raw.get("quiet_hours"))
         values["ptt_key"] = valid_ptt(raw.get("ptt_key", DEFAULT_PTT))
         names = {n.lower(): n for n in GEMINI_VOICES}
-        for key in ("gemini_voice", "voice"):
+        for key in ("voice", "gemini_voice"):
             v = raw.get(key)
             if isinstance(v, str) and v.strip().lower() in names:
                 values["gemini_voice"] = names[v.strip().lower()]
@@ -236,7 +238,7 @@ class VoiceConfig:
         for key in ("enabled", "live"):
             if isinstance(raw.get(key), bool):
                 values[key] = raw[key]
-        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("live_timeout", 5, 120), ("wake_threshold", 0.05, 1)):
+        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("gemini_pitch", -12, 12), ("gemini_speed", 0.5, 2), ("live_timeout", 5, 120), ("wake_threshold", 0.05, 1)):
             v = raw.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high:
                 values[key] = float(v)

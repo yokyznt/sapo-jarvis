@@ -73,6 +73,11 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
             value = 0
         return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:32], "value": float(value), "text": str(data.get("text") or "")[:120]}
+    if kind == "try_voice":
+        text = data.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ProtocolError("try_voice sin texto")
+        return {"type": "try_voice", "text": " ".join(text.split())[:160], "mood": data["mood"] if data.get("mood") in MOODS else "sarcastic"}
     if kind == "hush":
         return hush()
     if kind == "heard":

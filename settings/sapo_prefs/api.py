@@ -251,8 +251,11 @@ class Api:
         self._meter.stop()
         return {"ok": True}
 
-    def test_voice(self, voice: str | None = None) -> dict:
-        return self._voice_test.start(voice if isinstance(voice, str) else None)
+    def test_voice(self, voice: str | None = None, text: str | None = None, mood: str | None = None) -> dict:
+        return self._voice_test.start(voice if isinstance(voice, str) else None, text, mood)
+
+    def test_voice_stop(self) -> dict:
+        return self._voice_test.stop()
 
     def test_voice_state(self) -> dict:
         return self._voice_test.state()

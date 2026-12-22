@@ -23,7 +23,7 @@ from .memory import Memory
 from .pc import WindowsPC
 from .personality import Persona
 from .phone import PhoneLink, StyleStore
-from .protocol import RELAYED, ProtocolError, decode, encode, relayed
+from .protocol import RELAYED, ProtocolError, decode, encode, hush, relayed, say
 from .spotify import Spotify
 from .tools import Toolbox
 from . import ia_usage, mezclador
@@ -105,6 +105,10 @@ def make_handler(brain: Brain, hub: Hub, feed: NotchFeed | None = None):
                     msg = decode(raw)
                 except ProtocolError as e:
                     log.warning("mensaje ignorado: %s", e)
+                    continue
+                if msg["type"] == "try_voice":
+                    await hub.send(hush())
+                    await hub.send(say(msg["text"], msg["mood"], urgent=True))
                     continue
                 if msg["type"] == "notch":
                     if feed:
