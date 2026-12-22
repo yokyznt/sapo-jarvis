@@ -1001,8 +1001,7 @@ def main() -> None:
         print(sd.query_devices())
         return
     if args.descargar:
-        models.main()
-        return
+        raise SystemExit(models.main())
     if args.decir:
         conf = LiveConfig()
         Speaker(build_voice(args, conf), args.salida, live=build_live(conf)).say(args.decir)

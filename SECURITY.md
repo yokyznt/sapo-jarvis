@@ -22,9 +22,10 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
 | `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
 | `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |
+| `huggingface.co` | Solo si eliges transcripción precisa y tienes tarjeta NVIDIA | Nada personal. Descarga el modelo Whisper |
 | Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
 
-El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. La primera vez se descargan los modelos de voz.
+El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
 
 Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
 
@@ -46,6 +47,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `mascota.json` | Hambre, energía y ánimo | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
 | `cuentas/` | Sesiones que crea el programa oficial de Claude | Las administra ese programa | `ia.py` |
+| `models/` | Modelos de voz y avance de la descarga | Archivos públicos, sin datos tuyos | `models.py` |
 | `notch/` | Portada de la canción actual | Se reemplaza en cada canción | `notch.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
 

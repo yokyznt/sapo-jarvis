@@ -48,7 +48,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 
 Desde ahí en adelante **se actualiza solo**. Si prefieres actualizar a mano, apágalo en Preferencias → General → *Actualizarse solo*.
 
-La voz local necesita unos 510 MB de modelos que se bajan aparte la primera vez.
+Al abrirlo por primera vez, un recorrido te guía para conectar tu llave de Gemini, elegir cuándo te escucha y descargar los modelos de voz (433 MB).
 
 ## Cerebro: Gemini o local
 

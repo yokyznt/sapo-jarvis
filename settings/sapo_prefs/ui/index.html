@@ -119,6 +119,7 @@
 <header class="head"><h1>Voz y oído</h1><p>Micrófono, activación y respuesta hablada.</p></header>
 <div class="group">
 <h2>Escucha</h2>
+<div class="row models" hidden><div class="lbl"><h3>Modelos de voz</h3><p class="hint models-hint" aria-live="polite"></p></div><button class="btn models-go">Descargar</button></div>
 <div class="row"><div class="lbl"><h3>Modo</h3><p class="hint" id="listen-hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="ptt">Con tecla</button><button data-v="apagado">Apagado</button></div></div>
 <div class="row" id="ptt-row" hidden><div class="lbl"><h3>Tecla para hablar</h3><p class="hint">Mantenla presionada mientras hablas: F9, una letra o Alt derecho.</p></div><input type="text" data-bind="voice.ptt_key" maxlength="30" class="field" placeholder="F9" spellcheck="false" aria-label="Tecla para hablar"></div>
 <p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
@@ -128,7 +129,7 @@
 <div class="row"><div class="lbl"><h3>Nivel</h3><p class="hint" id="meter-hint"></p></div><div class="meter" id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Nivel del micrófono"></div></div>
 <div class="row"><div class="lbl"><h3>Descanso</h3><p class="hint" id="quiet-hint"></p></div><div class="quiet"><input type="text" class="field time" id="q-from" maxlength="5" inputmode="numeric" placeholder="23:00" aria-label="Desde" spellcheck="false"><span>a</span><input type="text" class="field time" id="q-to" maxlength="5" inputmode="numeric" placeholder="07:00" aria-label="Hasta" spellcheck="false"><label class="switch"><input type="checkbox" id="q-on" aria-label="Horario sin escuchar"><span></span></label></div></div>
 <details class="more"><summary>Más opciones</summary>
-<div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">La precisa usa Whisper en tu tarjeta NVIDIA; sin ella, Parakeet.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Precisa</button><button data-v="rapido">Rápida</button></div></div>
+<div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">La precisa descarga Whisper (1.6 GB) si tienes tarjeta NVIDIA; sin ella, Parakeet (470 MB).</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Precisa</button><button data-v="rapido">Rápida</button></div></div>
 <div class="row"><div class="lbl"><h3>Detector</h3><p class="hint" id="engine-hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>
 <div class="row" id="threshold-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint">Bajo despierta fácil; alto, menos falsas alarmas.</p></div><div class="range"><input type="range" min="0.5" max="0.99" step="0.01" data-bind="voice.wake_threshold" data-type="float" data-fmt="thr" aria-label="Sensibilidad"><output></output></div></div>
 </details>
@@ -162,15 +163,15 @@
 </div>
 <div class="group">
 <h2>Modelo</h2>
-<div class="row"><div class="lbl"><h3>Proveedor</h3><p class="hint">Gemini es gratis con tu key. Local usa Ollama.</p></div><div class="seg" data-bind="brain.provider"><button data-v="gemini">Gemini</button><button data-v="ollama">Local</button></div></div>
+<div class="row"><div class="lbl"><h3>Proveedor</h3><p class="hint">Gemini es gratis con tu llave. Local usa Ollama.</p></div><div class="seg" data-bind="brain.provider"><button data-v="gemini">Gemini</button><button data-v="ollama">Local</button></div></div>
 <div class="keybox" id="key-card">
-        <div class="row"><div class="lbl"><h3>Key de Gemini</h3><p class="hint">Cifrada con tu usuario de Windows. Nunca sale de esta PC.</p></div><span class="pill" id="key-pill"><i></i><span></span></span></div>
+        <div class="row"><div class="lbl"><h3>Llave de Gemini</h3><p class="hint">Cifrada con tu usuario de Windows. Solo se usa para hablar con Google.</p></div><span class="pill" id="key-pill"><i></i><span></span></span></div>
         <div class="keyline">
-          <input type="password" id="key" class="field" placeholder="Pega aquí tu key" autocomplete="off" spellcheck="false" aria-label="Key de Gemini">
+          <input type="password" id="key" class="field" placeholder="Pega aquí tu llave" autocomplete="off" spellcheck="false" aria-label="Llave de Gemini">
           <button class="btn primary" id="key-save">Guardar</button>
         </div>
         <div class="keyline">
-          <a href="#" class="link" data-url="https://aistudio.google.com/apikey">Conseguir una key gratis</a>
+          <a href="#" class="link" data-url="https://aistudio.google.com/apikey">Conseguir una llave gratis</a>
           <span class="grow"></span>
           <button class="btn" id="key-test">Probar</button>
           <button class="btn danger" id="key-del">Borrar</button>
@@ -281,6 +282,7 @@
 <div class="group">
 <h2>Windows</h2>
 <div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint" id="auto-hint"></p></div><label class="switch"><input type="checkbox" id="auto" aria-label="Arrancar con Windows"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Recorrido inicial</h3><p class="hint">Repasa la llave, el micrófono y las funciones.</p></div><button class="btn" id="tour-open">Ver</button></div>
 <div class="row"><div class="lbl"><h3>Actualizarse solo</h3><p class="hint">Se instala cuando no estás jugando.</p></div><label class="switch"><input type="checkbox" data-bind="pc.auto_update" aria-label="Actualizarse solo"><span></span></label></div>
 <details class="more"><summary>Más opciones</summary>
 <div class="row col"><div class="lbl"><h3>Comando de arranque</h3></div><input type="text" class="field mono-in" id="auto-cmd" placeholder="&quot;C:\ruta\a\Sapo.exe&quot;" spellcheck="false" aria-label="Comando"></div>
@@ -291,6 +293,69 @@
 </section>
 
 </main>
+<div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-t0" hidden>
+<div class="tour-in">
+<div class="tour-top"><ol class="tour-bar" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol><span id="tour-n" aria-live="polite"></span></div>
+
+<section class="tour-step" data-step="hola">
+<h1 id="tour-t0" tabindex="-1">Configura tu Sapo</h1>
+<p class="tour-lead">Un asistente que vive en tu escritorio y controla la PC cuando se lo pides. Esto toma unos tres minutos.</p>
+<ul class="tour-facts">
+<li><strong>Tu configuración se queda aquí</strong><span>No hay cuenta de Sapo, servidor propio ni telemetría.</span></li>
+<li><strong>Lo delicado va cifrado</strong><span>Tu llave y tus recuerdos solo se abren con tu usuario de Windows.</span></li>
+<li><strong>El código es público</strong><span><a href="#" class="link" data-url="https://github.com/yokyznt/sapo-jarvis/blob/main/SECURITY.md">Lee qué guarda y qué envía</a></span></li>
+</ul>
+</section>
+
+<section class="tour-step" data-step="llave" hidden>
+<h1 id="tour-t1" tabindex="-1">Conecta tu llave de Gemini</h1>
+<p class="tour-lead">Sapo piensa con Gemini, de Google. La llave es gratis y necesaria para continuar.</p>
+<ol class="tour-how">
+<li><div><strong>Abre Google AI Studio</strong><span>Entra con tu cuenta de Google y acepta sus términos.</span></div><button class="btn" data-url="https://aistudio.google.com/apikey">Abrir AI Studio</button></li>
+<li><div><strong>Copia tu llave</strong><span>Si ya aparece una, cópiala. Si no, elige «Create API key» o «Crear clave de API».</span></div></li>
+<li><div><strong>Pégala aquí</strong><span>Se comprueba con Google y se guarda cifrada.</span></div></li>
+</ol>
+<div class="keyline"><input type="password" id="tour-key" class="field" placeholder="Llave de Gemini" autocomplete="off" spellcheck="false" aria-label="Llave de Gemini" aria-describedby="tour-key-result"><button class="btn primary" id="tour-key-go">Comprobar</button></div>
+<p class="result" id="tour-key-result" aria-live="polite"></p>
+<p class="tour-note">Lo que le pides, y tu pantalla cuando la mira, se envía a Google con esta llave. En el plan gratis, Google puede usarlo para mejorar sus productos y personas pueden revisarlo. No le mandes datos sensibles. Google pide ser mayor de 18 años. <a href="#" class="link" data-url="https://ai.google.dev/gemini-api/terms">Términos de Google</a></p>
+</section>
+
+<section class="tour-step" data-step="oido" hidden>
+<h1 id="tour-t2" tabindex="-1">Elige cuándo te escucha</h1>
+<p class="tour-lead">El micrófono sigue apagado hasta que termines este recorrido.</p>
+<div class="tour-opts" id="tour-listen" role="group" aria-labelledby="tour-t2">
+<button class="tour-opt" data-v="palabra" aria-pressed="false"><i></i><span><strong>Con la palabra</strong><small>Despierta cuando dices «oye sapo».</small></span></button>
+<button class="tour-opt" data-v="ptt" aria-pressed="false"><i></i><span><strong>Con tecla</strong><small>Te oye solo mientras mantienes F9.</small></span></button>
+<button class="tour-opt" data-v="siempre" aria-pressed="false"><i></i><span><strong>Siempre</strong><small>Oye todo y decide cuándo participar.</small></span></button>
+<button class="tour-opt" data-v="apagado" aria-pressed="false"><i></i><span><strong>Apagado</strong><small>No usa el micrófono. Le escribes con clic derecho → Hablarle.</small></span></button>
+</div>
+<p class="tour-note" id="tour-voice"></p>
+</section>
+
+<section class="tour-step" data-step="funciones" hidden>
+<h1 id="tour-t3" tabindex="-1">Pídeselo con tus palabras</h1>
+<p class="tour-lead">Por voz, o con clic derecho sobre el Sapo → Hablarle.</p>
+<ul class="tour-fun">
+<li><strong>Abrir programas</strong><q>abre Spotify</q></li>
+<li><strong>Controlar la PC</strong><q>pon el volumen al 30</q></li>
+<li><strong>Copiar y pegar</strong><q>pega lo que copié antes</q></li>
+<li><strong>Recordatorios</strong><q>recuérdame a las 6 llamar al banco</q></li>
+<li><strong>Ver tu pantalla</strong><q>qué dice este error</q></li>
+<li><strong>Hermes y Claude</strong><q>qué chats tengo en Claude</q></li>
+</ul>
+<p class="tour-note">WhatsApp, el enlace con tu celular y los clips están apagados. Actívalos en su sección cuando los quieras.</p>
+</section>
+
+<section class="tour-step" data-step="listo" hidden>
+<h1 id="tour-t4" tabindex="-1">Todo listo</h1>
+<p class="tour-lead">El Sapo ya está en tu escritorio. Arrástralo para moverlo y pasa el cursor por el notch para ver tu día.</p>
+<div class="group tour-group"><div class="row models" hidden><div class="lbl"><h3>Modelos de voz</h3><p class="hint models-hint" aria-live="polite"></p></div><button class="btn models-go">Descargar</button></div>
+<div class="row"><div class="lbl"><h3>Arrancar con Windows</h3><p class="hint">Puedes cambiarlo en General.</p></div><label class="switch"><input type="checkbox" id="tour-auto" aria-label="Arrancar con Windows"><span></span></label></div></div>
+</section>
+
+<div class="tour-foot"><button class="btn" id="tour-back">Atrás</button><button class="btn primary" id="tour-next">Continuar</button></div>
+</div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <script>{{JS}}</script>
 </body>

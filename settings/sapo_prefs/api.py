@@ -1,7 +1,7 @@
 import os
 import threading
 
-from . import __version__, autostart, gemini, ia, mic, phone, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -15,6 +15,7 @@ class Api:
         self._run_name = run_name
         self._lock = threading.Lock()
         self._login = ia.Login()
+        self._models = modelos.Models()
         self._frame = None
 
     def state(self) -> dict:
@@ -34,6 +35,7 @@ class Api:
             "has_key": secrets.has_key(),
             "env_key": bool(os.environ.get("GEMINI_API_KEY")),
             "startup": self._startup(cfg),
+            "models": self._models.state(),
             "phone": phone.state(),
             "whatsapp": whatsapp.state(),
             "voice_off": (store.home() / "oido_apagado").is_file(),
@@ -151,22 +153,40 @@ class Api:
         try:
             secrets.save_key(key or "")
         except ValueError:
-            return {"ok": False, "error": "Eso no parece una key. Cópiala completa desde AI Studio."}
+            return {"ok": False, "error": "Eso no parece una llave. Cópiala completa desde AI Studio."}
         except OSError:
-            return {"ok": False, "error": "Windows no pudo cifrar o guardar la key."}
+            return {"ok": False, "error": "Windows no pudo cifrar o guardar la llave."}
         return {"ok": True, "has_key": True}
+
+    def models_state(self) -> dict:
+        return self._models.state()
+
+    def models_start(self) -> dict:
+        with self._lock:
+            return self._models.start()
+
+    def setup_key(self, key: str) -> dict:
+        try:
+            key = secrets.clean_key(key or "")
+        except ValueError:
+            return {"ok": False, "status": "bad", "error": "Eso no parece una llave. Cópiala completa desde AI Studio."}
+        status, message = gemini.probe(key)
+        if status not in ("ok", "limit"):
+            return {"ok": False, "status": status, "error": message.replace(key, "•••")}
+        saved = self.save_key(key)
+        return {**saved, "status": status, "message": message.replace(key, "•••")}
 
     def delete_key(self) -> dict:
         try:
             secrets.delete_key()
         except OSError:
-            return {"ok": False, "error": "No pude borrar la key."}
+            return {"ok": False, "error": "No pude borrar la llave."}
         return {"ok": True, "has_key": False}
 
     def test_key(self) -> dict:
         key = secrets.load_key() or os.environ.get("GEMINI_API_KEY")
         if not key:
-            return {"ok": False, "message": "Primero pega una key."}
+            return {"ok": False, "message": "Primero pega una llave."}
         ok, message = gemini.test_key(key)
         return {"ok": ok, "message": message.replace(key, "•••")}
 

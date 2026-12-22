@@ -50,6 +50,7 @@ public partial class Frog
         AddChild(_tray);
         _tray.Menu = _tray.GetPathTo(_trayMenu);
         RefreshTray();
+        if (Exported && _trayTest == null && File.Exists(Path.Combine(ExeDir, "SapoPreferencias.exe")) && Config.TourPending()) RunTray("prefs");
     }
 
     IEnumerable<(string id, string label)> TrayItems()

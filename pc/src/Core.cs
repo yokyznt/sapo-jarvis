@@ -89,7 +89,7 @@ public sealed class Core
         _job = JobNative.KillOnClose();
         _services.Add(new Service { Name = "sapo-brain", Exe = brain, Args = $"--host {host} --port {port}", External = () => PortOpen(host, uri.Port), Wanted = () => true });
         if (File.Exists(voice))
-            _services.Add(new Service { Name = "sapo-voice", Exe = voice, Args = $"--url {uri.Scheme}://{host}:{port}", External = () => Process.GetProcessesByName("sapo-voice").Length > 0, Wanted = VoiceReady });
+            _services.Add(new Service { Name = "sapo-voice", Exe = voice, Args = $"--url {uri.Scheme}://{host}:{port}", External = () => Process.GetProcessesByName("sapo-voice").Length > 0, Wanted = () => !Config.TourPending() && VoiceReady() });
         GD.Print($"core: vigilo {string.Join(", ", _services.ConvertAll(s => s.Name))} en {Dir}");
     }
 
@@ -145,8 +145,8 @@ public sealed class Core
             if (s.GaveUp || now < s.NextTry) continue;
             if (!s.Wanted())
             {
-                Say(s, "sin modelos de voz; corre sapo-voice --descargar");
-                s.NextTry = now + TimeSpan.FromSeconds(30);
+                Say(s, "espera el recorrido inicial o los modelos de voz");
+                s.NextTry = now + TimeSpan.FromSeconds(5);
                 continue;
             }
             if (s.External())

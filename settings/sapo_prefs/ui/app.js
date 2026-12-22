@@ -132,7 +132,7 @@ function renderVoiceTest(message) {
   const noKey = !S.has_key && !S.env_key;
   $("#voice-test").disabled = voiceBusy || local || noKey;
   if (message !== undefined) $("#voice-hint").textContent = message;
-  else if (!voiceBusy) $("#voice-hint").textContent = local ? "La voz local no se prueba desde aquí." : noKey ? "Pega tu key en Cerebro para probarla." : "Suena una frase corta con la voz elegida.";
+  else if (!voiceBusy) $("#voice-hint").textContent = local ? "La voz local no se prueba desde aquí." : noKey ? "Pega tu llave en Cerebro para probarla." : "Suena una frase corta con la voz elegida.";
 }
 
 async function testVoice() {
@@ -451,7 +451,7 @@ function renderPin(pin) {
 function renderKey() {
   const pill = $("#key-pill");
   pill.classList.toggle("ok", S.has_key || S.env_key);
-  $("span", pill).textContent = S.has_key ? "Key guardada" : S.env_key ? "GEMINI_API_KEY" : "Sin key";
+  $("span", pill).textContent = S.has_key ? "Llave guardada" : S.env_key ? "GEMINI_API_KEY" : "Sin llave";
   $("#key-del").disabled = !S.has_key;
   $("#key-test").disabled = !S.has_key && !S.env_key;
 }
@@ -643,7 +643,7 @@ function bind() {
   };
   $("#key-del").onclick = async () => {
     const r = await pywebview.api.delete_key();
-    if (r.ok) { S.has_key = false; renderKey(); $("#key-result").className = "result"; $("#key-result").textContent = "Key borrada de esta PC."; }
+    if (r.ok) { S.has_key = false; renderKey(); $("#key-result").className = "result"; $("#key-result").textContent = "Llave borrada de esta PC."; }
     else toast(r.error);
   };
 
@@ -717,7 +717,7 @@ async function saveKey() {
   if (r.ok) {
     S.has_key = true;
     res.className = "result ok";
-    res.textContent = "Key guardada y cifrada. Dale a Probar para revisarla.";
+    res.textContent = "Llave guardada y cifrada. Dale a Probar para revisarla.";
     saved();
   } else {
     res.className = "result bad";
@@ -1423,6 +1423,135 @@ function initIa() {
   }, 30000);
 }
 
+const TOUR = ["hola", "llave", "oido", "funciones", "listo"];
+let tourAt = 0;
+let tourHeard = false;
+let tourBusy = false;
+
+function tourKeyed() {
+  return S.has_key || S.env_key;
+}
+
+function tourNeeded() {
+  const state = S.config.startup.tour;
+  return state === "empezado" || (state !== "listo" && !tourKeyed() && S.config.brain.provider === "gemini");
+}
+
+function renderTour() {
+  const step = TOUR[tourAt];
+  $$(".tour-step").forEach(s => (s.hidden = s.dataset.step !== step));
+  $$(".tour-bar li").forEach((li, i) => li.classList.toggle("on", i <= tourAt));
+  $("#tour-n").textContent = `Paso ${tourAt + 1} de ${TOUR.length}`;
+  $("#tour").setAttribute("aria-labelledby", "tour-t" + tourAt);
+  $("#tour-back").hidden = tourAt === 0;
+  const next = $("#tour-next");
+  next.textContent = step === "hola" ? "Empezar" : step === "listo" ? "Terminar" : step === "oido" && tourWantsModels() ? "Descargar y continuar" : "Continuar";
+  $("#tour-voice").textContent = tourWantsModels() ? "Tu voz se convierte a texto en esta PC. Para eso se descargan 433 MB de modelos, una sola vez." : "";
+  next.disabled = tourBusy || (step === "llave" && !tourKeyed()) || (step === "oido" && !tourHeard);
+  $("#tour-key-go").disabled = tourBusy;
+  $$("#tour-listen button").forEach(b => b.setAttribute("aria-pressed", tourHeard && b.dataset.v === S.config.voice.listen));
+  $("#tour-auto").checked = S.startup.enabled;
+  $("#tour-auto").disabled = !S.startup.available && !S.startup.enabled;
+}
+
+function tourGo(i) {
+  tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
+  if (TOUR[tourAt] === "llave" && tourKeyed() && !$("#tour-key-result").textContent) tourSay("Ya tienes una llave guardada. Pega otra solo si quieres cambiarla.", "ok");
+  renderTour();
+  $("#tour").scrollTop = 0;
+  $("#tour-t" + tourAt).focus({ preventScroll: true });
+}
+
+function tourOpen() {
+  tourHeard = S.config.startup.tour === "listo";
+  $("#tour").hidden = false;
+  $("main").inert = $(".side").inert = true;
+  meterStop();
+  tourGo(0);
+}
+
+function tourClose() {
+  $("#tour").hidden = true;
+  $("main").inert = $(".side").inert = false;
+  render();
+}
+
+function tourSay(text, kind = "") {
+  const res = $("#tour-key-result");
+  res.className = "result " + kind;
+  res.textContent = text;
+}
+
+async function tourKey() {
+  const inp = $("#tour-key");
+  const key = inp.value.trim();
+  if (!key || tourBusy) return;
+  tourBusy = true;
+  tourSay("Comprobando con Google…");
+  renderTour();
+  let r;
+  for (let i = 0; i < 14; i++) {
+    r = await pywebview.api.setup_key(key);
+    if (r.status !== "wait") break;
+    tourSay("Google puede tardar un minuto en activar una llave nueva. Sigo intentando…");
+    await new Promise(done => setTimeout(done, 5000));
+  }
+  tourBusy = false;
+  if (r.ok) {
+    S.has_key = true;
+    inp.value = "";
+    tourSay(r.status === "limit" ? "Llave guardada. Llegaste al límite gratis por ahora; espera un rato para usarla." : "Llave comprobada y guardada.", "ok");
+    renderKey();
+  } else tourSay(r.error, "bad");
+  renderTour();
+  if (r.ok) $("#tour-next").focus();
+}
+
+let modelsTimer = 0;
+
+function renderModels() {
+  const m = S.models;
+  $$(".models").forEach(r => (r.hidden = m.ready));
+  $$(".models-hint").forEach(h => (h.textContent = m.running ? (m.percent >= 99 ? "Instalando…" : `Descargando, ${m.percent} %. Puedes cerrar esta ventana.`) : m.error || "Hacen falta para oírte y hablar. Son 433 MB, una sola vez."));
+  $$(".models-go").forEach(b => (b.hidden = m.running));
+  clearTimeout(modelsTimer);
+  if (m.running) modelsTimer = setTimeout(async () => { S.models = await pywebview.api.models_state(); renderModels(); renderTour(); }, 1000);
+}
+
+async function modelsStart() {
+  S.models = await pywebview.api.models_start();
+  renderModels();
+}
+
+function tourWantsModels() {
+  return tourHeard && S.config.voice.listen !== "apagado" && !S.models.ready && !S.models.running;
+}
+
+function bindTour() {
+  $$(".models-go").forEach(b => (b.onclick = modelsStart));
+  $("#tour-open").onclick = tourOpen;
+  $("#tour-back").onclick = () => tourGo(tourAt - 1);
+  $("#tour-next").onclick = async () => {
+    if (TOUR[tourAt] === "hola" && S.config.startup.tour === "pendiente") await put("startup.tour", "empezado");
+    if (TOUR[tourAt] === "oido" && tourWantsModels()) await modelsStart();
+    if (TOUR[tourAt] !== "listo") return tourGo(tourAt + 1);
+    await put("startup.tour", "listo");
+    if (S.config.startup.tour === "listo") tourClose();
+  };
+  $("#tour-key-go").onclick = tourKey;
+  $("#tour-key").onkeydown = e => { if (e.key === "Enter") tourKey(); };
+  $$("#tour-listen button").forEach(b => (b.onclick = async () => {
+    const r = await pywebview.api.set_listen(b.dataset.v);
+    if (!r.ok) return toast("No se guardó: " + r.error);
+    S.config.voice.listen = r.value;
+    S.config.brain.ambient = r.ambient;
+    tourHeard = true;
+    renderTour();
+  }));
+  $("#tour-auto").onchange = async () => { await applyStartup($("#tour-auto").checked); renderTour(); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#tour").hidden && S.config.startup.tour === "listo") tourClose(); });
+}
+
 async function start() {
   S = await pywebview.api.state();
   document.body.classList.toggle("max", !!S.maximized);
@@ -1432,11 +1561,14 @@ async function start() {
   bind();
   initLayout();
   initIa();
+  bindTour();
+  renderModels();
   render();
   const old = { oido: "voz", inicio: "general", acerca: "general" };
   const want = old[START_TAB] || START_TAB;
   const first = (want && $(`nav button[data-tab="${want}"]`)) || $("nav button");
   showTab(first);
+  if (tourNeeded()) tourOpen();
   setInterval(async () => {
     const pin = await pywebview.api.pin();
     if (JSON.stringify(pin) !== JSON.stringify(S.config.pc.pin)) { S.config.pc.pin = pin; renderPin(pin); }

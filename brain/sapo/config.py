@@ -192,7 +192,7 @@ class VoiceConfig:
     live_model: str = "gemini-3.8-live"
     mic: str = ""
     speaker: str = ""
-    stt: str = "preciso"
+    stt: str = "rapido"
     wake_engine: str = "texto"
     wake_model: str = "tools/wake/salida/oye_sapo.onnx"
     wake_threshold: float = 0.9

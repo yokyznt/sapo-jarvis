@@ -187,7 +187,7 @@ def test_synth_wav_errors(monkeypatch):
         raise urllib.error.HTTPError(req.full_url, 403, "x", {}, None)
 
     monkeypatch.setattr("urllib.request.urlopen", denied)
-    with pytest.raises(gemini.VoiceError, match="key"):
+    with pytest.raises(gemini.VoiceError, match="llave"):
         gemini.synth_wav("k", "Zephyr", "hola")
 
     def offline(req, timeout=0):
