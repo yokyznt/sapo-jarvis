@@ -19,6 +19,7 @@ from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
 from .agentes import AgentError
+from .mezclador import MixerError, pick
 from .portapapeles import ClipError
 from .whatsapp import WhatsAppError
 
@@ -285,6 +286,59 @@ class Toolbox:
             Tool("paste", "Pega en la ventana actual. text: texto a pegar; vacío pega lo que ya está copiado.", {"text": text("texto a pegar")}, (), self.paste, desktop=True),
         ):
             self.tools[tool.name] = tool
+
+    def attach_mixer(self, mixer: Any) -> None:
+        self.mixer = mixer
+        for tool in (
+            Tool(
+                "app_volume",
+                "Volumen de una sola app que esté sonando (Spotify, Discord, un juego): subir, bajar, fijar %, silenciar.",
+                {"app": text("nombre de la app"), "action": {"type": "string", "enum": ["up", "down", "set", "mute", "unmute"]}, "percent": {"type": "integer", "description": "0-100; para set o cuánto subir/bajar"}},
+                ("app", "action"),
+                self.app_volume,
+            ),
+            Tool(
+                "audio_output",
+                "Cambia por dónde sale el audio (audífonos, bocinas, tele). Con app, solo esa app.",
+                {"output": text("nombre de la salida"), "app": text("app; vacío para toda la PC")},
+                ("output",),
+                self.audio_output,
+            ),
+        ):
+            self.tools[tool.name] = tool
+
+    async def app_volume(self, a, ask) -> str:
+        try:
+            app = pick(str(a.get("app") or ""), (await self.call(self.mixer.read))["apps"])
+            action, pct = a.get("action"), a.get("percent")
+            has = isinstance(pct, (int, float)) and not isinstance(pct, bool)
+            if action in ("mute", "unmute"):
+                await self.call(self.mixer.set_mute, app["id"], action == "mute")
+                return f"{app['name']}: " + ("silenciado" if action == "mute" else "con sonido")
+            if action == "set" and not has:
+                raise ToolError("falta percent")
+            if action not in ("up", "down", "set"):
+                raise ToolError("acción inválida")
+            step = int(pct) if has and pct else 10
+            level = int(pct) if action == "set" else app["volume"] + (step if action == "up" else -step)
+            level = max(0, min(100, level))
+            await self.call(self.mixer.set_volume, app["id"], level)
+            return f"volumen de {app['name']}: {level}%"
+        except MixerError as e:
+            raise ToolError(str(e)) from e
+
+    async def audio_output(self, a, ask) -> str:
+        try:
+            now = await self.call(self.mixer.read)
+            out = pick(str(a.get("output") or ""), now["outputs"])
+            if str(a.get("app") or "").strip():
+                app = pick(str(a["app"]), now["apps"])
+                await self.call(self.mixer.route, app["id"], out["id"])
+                return f"{app['name']} sale por {out['name']}"
+            await self.call(self.mixer.use, out["id"])
+            return f"el audio sale por {out['name']}"
+        except MixerError as e:
+            raise ToolError(str(e)) from e
 
     async def copy_selection(self, a, ask) -> str:
         return await self.call(self.clips.copy)

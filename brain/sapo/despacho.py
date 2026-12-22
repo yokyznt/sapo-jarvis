@@ -95,6 +95,16 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return ("set_timer", {"text": a["texto"], **c}) if c else None
     if h == "recordatorios.listar":
         return "list_timers", {}
+    if h == "sistema.salida" and a.get("salida"):
+        return "audio_output", {"output": a["salida"], **({"app": a["app"]} if a.get("app") else {})}
+    if h == "sistema.silencio" and a.get("app"):
+        return "app_volume", {"app": a["app"], "action": "mute" if a.get("on", True) else "unmute"}
+    if h == "sistema.volumen" and a.get("app"):
+        if isinstance(a.get("nivel"), (int, float)):
+            return "app_volume", {"app": a["app"], "action": "set", "percent": int(a["nivel"])}
+        if isinstance(a.get("cambio"), (int, float)) and a["cambio"]:
+            return "app_volume", {"app": a["app"], "action": "up" if a["cambio"] > 0 else "down", "percent": abs(int(a["cambio"]))}
+        return None
     if h == "sistema.silencio":
         return "volume", {"action": "mute" if a.get("on", True) else "unmute"}
     if h == "sistema.brillo":

@@ -95,25 +95,9 @@ public static class Config
         catch (Exception) { return def; }
     }
 
-    public static (float x, float y)? GetPin()
-    {
-        try
-        {
-            if (Pc["pin"] is not JsonObject p) return null;
-            return (p["x"].GetValue<float>(), p["y"].GetValue<float>());
-        }
-        catch (Exception) { return null; }
-    }
-
     public static void Set(string key, JsonNode value)
     {
         Pc[key] = value;
-        Save();
-    }
-
-    public static void SetPin((float x, float y)? pin)
-    {
-        Pc["pin"] = pin is { } p ? new JsonObject { ["x"] = p.x, ["y"] = p.y } : null;
         Save();
     }
 

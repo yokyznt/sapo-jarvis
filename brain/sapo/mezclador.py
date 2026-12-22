@@ -1,0 +1,252 @@
+import ctypes
+import hashlib
+import logging
+import re
+import sys
+import threading
+import uuid
+from ctypes import wintypes
+from typing import Any
+
+from .ambient import fold
+
+log = logging.getLogger("sapo.mezclador")
+
+MAX_APPS = 8
+SILENT = {"godot", "sapo", "audiodg", "svchost"}
+NICE = {"msedge": "Edge", "msedgewebview2": "WebView", "chrome": "Chrome", "firefox": "Firefox", "vlc": "VLC", "obs64": "OBS", "steamwebhelper": "Steam"}
+KINDS = {
+    "audifonos": ("audifono", "headphone", "headset", "auricular", "earbud", "buds", "cascos"),
+    "bocinas": ("bocina", "speaker", "altavo", "parlante"),
+    "tele": ("tele", "tv", "hdmi", "display", "monitor"),
+}
+SAME = {"audifono": "audifonos", "auriculares": "audifonos", "cascos": "audifonos", "headset": "audifonos", "bocina": "bocinas", "altavoces": "bocinas", "parlantes": "bocinas", "television": "tele", "monitor": "tele", "pantalla": "tele"}
+POLICY = "Windows.Media.Internal.AudioPolicyConfig"
+POLICY_IIDS = ("ab3d4648-e242-459f-b02f-541c70306324", "2a59116d-6c4f-45e0-a74f-707e3fef9258")
+RENDER = "{e6327cad-dcec-4949-ae8a-991e976a79d2}"
+FRIENDLY = "{A45C254E-DF1C-4EFD-8020-67D146A850E0} 14"
+
+
+class MixerError(Exception):
+    pass
+
+
+def short(device: str) -> str:
+    return hashlib.sha1(device.encode()).hexdigest()[:12]
+
+
+def stem(process: str) -> str:
+    return re.sub(r"\.exe$", "", process.strip().lower())[:32]
+
+
+def nice(process: str) -> str:
+    base = re.sub(r"\.exe$", "", process.strip(), flags=re.I)
+    return NICE.get(base.lower()) or base[:1].upper() + base[1:]
+
+
+def pick(words: str, items: list[dict]) -> dict:
+    want = fold(words).strip()
+    names = [(i, fold(i["name"])) for i in items]
+    for test in (lambda n: n == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: n in want):
+        hit = next((i for i, n in names if want and n and test(n)), None)
+        if hit:
+            return hit
+    kind = KINDS.get(SAME.get(want, want), ())
+    hit = next((i for i, n in names if any(k in n for k in kind)), None)
+    if hit:
+        return hit
+    have = ", ".join(i["name"] for i in items[:6]) or "nada"
+    raise MixerError(f"no veo «{words}». Ahora hay: {have}")
+
+
+class Policy:
+    def __init__(self) -> None:
+        self.co = ctypes.WinDLL("combase")
+        self.co.WindowsCreateString.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)]
+        self.co.WindowsDeleteString.argtypes = [ctypes.c_void_p]
+        self.co.WindowsGetStringRawBuffer.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        self.co.WindowsGetStringRawBuffer.restype = ctypes.c_wchar_p
+        self.co.RoGetActivationFactory.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        self.co.RoGetActivationFactory.restype = ctypes.c_long
+        name = self.text(POLICY)
+        self.it = ctypes.c_void_p()
+        try:
+            for iid in POLICY_IIDS:
+                raw = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(iid).bytes_le)
+                if self.co.RoGetActivationFactory(name, raw, ctypes.byref(self.it)) == 0 and self.it:
+                    break
+        finally:
+            self.co.WindowsDeleteString(name)
+        if not self.it:
+            raise MixerError("esta versión de Windows no deja cambiar la salida por app")
+        table = ctypes.cast(ctypes.cast(self.it, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        self.release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])
+        self.setter = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)(table[25])
+        self.getter = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(table[26])
+
+    def text(self, s: str) -> ctypes.c_void_p:
+        out = ctypes.c_void_p()
+        self.co.WindowsCreateString(s, len(s), ctypes.byref(out))
+        return out
+
+    def set(self, pid: int, device: str) -> bool:
+        path = self.text(f"\\\\?\\SWD#MMDEVAPI#{device}#{RENDER}") if device else ctypes.c_void_p()
+        try:
+            return all(self.setter(self.it, pid, 0, role, path) == 0 for role in (0, 1))
+        finally:
+            if path:
+                self.co.WindowsDeleteString(path)
+
+    def get(self, pid: int) -> str:
+        out = ctypes.c_void_p()
+        if self.getter(self.it, pid, 0, 1, ctypes.byref(out)) != 0 or not out:
+            return ""
+        try:
+            m = re.search(r"#(\{[^#]+)#", self.co.WindowsGetStringRawBuffer(out, None) or "")
+            return m.group(1) if m else ""
+        finally:
+            self.co.WindowsDeleteString(out)
+
+    def close(self) -> None:
+        if self.it:
+            self.release(self.it)
+            self.it = ctypes.c_void_p()
+
+
+class WinAudio:
+    def __init__(self) -> None:
+        self.names: dict[str, str] = {}
+
+    def start(self) -> None:
+        import comtypes
+
+        comtypes.CoInitialize()
+
+    def name(self, dev: Any, key: str) -> str:
+        if key not in self.names:
+            import warnings
+
+            from pycaw.pycaw import AudioUtilities
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                self.names[key] = str(AudioUtilities.CreateDevice(dev).properties.get(FRIENDLY) or "Salida")
+        return self.names[key]
+
+    def devices(self) -> tuple[str, list[tuple[str, str, Any]]]:
+        from pycaw.pycaw import AudioUtilities
+
+        enum = AudioUtilities.GetDeviceEnumerator()
+        found = enum.EnumAudioEndpoints(0, 1)
+        out = []
+        for i in range(found.GetCount()):
+            dev = found.Item(i)
+            key = dev.GetId()
+            out.append((key, self.name(dev, key), dev))
+        return (enum.GetDefaultAudioEndpoint(0, 1).GetId() if out else ""), out
+
+    def sessions(self, dev: Any) -> list[tuple[int, str, bool, Any]]:
+        import comtypes
+        import psutil
+        from pycaw.pycaw import IAudioSessionControl2, IAudioSessionManager2, ISimpleAudioVolume
+
+        found = dev.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(IAudioSessionManager2).GetSessionEnumerator()
+        out = []
+        for i in range(found.GetCount()):
+            ctl = found.GetSession(i).QueryInterface(IAudioSessionControl2)
+            pid = ctl.GetProcessId()
+            state = ctl.GetState()
+            if not pid or state == 2:
+                continue
+            try:
+                name = psutil.Process(pid).name()
+            except psutil.Error:
+                continue
+            out.append((pid, name, state == 1, ctl.QueryInterface(ISimpleAudioVolume)))
+        return out
+
+    def use(self, device: str) -> None:
+        from pycaw.constants import ERole
+        from pycaw.pycaw import AudioUtilities
+
+        AudioUtilities.SetDefaultDevice(device, [ERole.eConsole, ERole.eMultimedia])
+
+    def policy(self) -> Policy:
+        return Policy()
+
+
+class Mixer:
+    def __init__(self, audio: Any = None) -> None:
+        self.audio = audio or WinAudio()
+        self.lock = threading.Lock()
+
+    def scan(self) -> tuple[str, list[tuple[str, str, Any]], dict[str, dict]]:
+        self.audio.start()
+        default, devices = self.audio.devices()
+        apps: dict[str, dict] = {}
+        for key, _, dev in devices:
+            for pid, process, active, vol in self.audio.sessions(dev):
+                sid = stem(process)
+                if sid in SILENT or sid.startswith("godot"):
+                    continue
+                app = apps.setdefault(sid, {"id": sid, "name": nice(process), "active": False, "vols": [], "pids": set(), "on": []})
+                app["active"] = app["active"] or active
+                app["vols"].append((active, vol))
+                app["pids"].add(pid)
+                app["on"].append((active, key))
+        return default, devices, apps
+
+    def read(self) -> dict | None:
+        with self.lock:
+            default, devices, apps = self.scan()
+            out = []
+            for a in sorted(apps.values(), key=lambda a: (not a["active"], a["name"].lower()))[:MAX_APPS]:
+                vol = max(a["vols"], key=lambda v: v[0])[1]
+                on = max(a["on"], key=lambda v: (v[0], v[1] == default))[1]
+                out.append({"id": a["id"], "name": a["name"], "active": a["active"], "volume": round(vol.GetMasterVolume() * 100), "muted": bool(vol.GetMute()), "output": short(on)})
+            return {"apps": out, "outputs": [{"id": short(k), "name": n, "default": k == default} for k, n, _ in devices]}
+
+    def app(self, apps: dict[str, dict], sid: str) -> dict:
+        if sid not in apps:
+            raise MixerError("esa app ya no está sonando")
+        return apps[sid]
+
+    def set_volume(self, sid: str, percent: int) -> None:
+        with self.lock:
+            level = max(0, min(100, int(percent)))
+            for _, vol in self.app(self.scan()[2], sid)["vols"]:
+                vol.SetMasterVolume(level / 100, None)
+                if level and vol.GetMute():
+                    vol.SetMute(0, None)
+
+    def set_mute(self, sid: str, on: bool) -> None:
+        with self.lock:
+            for _, vol in self.app(self.scan()[2], sid)["vols"]:
+                vol.SetMute(1 if on else 0, None)
+
+    def device(self, devices: list, key: str) -> str:
+        hit = next((k for k, _, _ in devices if short(k) == key), None)
+        if hit is None:
+            raise MixerError("esa salida ya no está conectada")
+        return hit
+
+    def route(self, sid: str, output: str) -> None:
+        with self.lock:
+            _, devices, apps = self.scan()
+            device = self.device(devices, output) if output else ""
+            policy = self.audio.policy()
+            try:
+                done = [policy.set(pid, device) for pid in self.app(apps, sid)["pids"]]
+            finally:
+                policy.close()
+            if not any(done):
+                raise MixerError("Windows no me dejó cambiar la salida de esa app")
+
+    def use(self, output: str) -> None:
+        with self.lock:
+            self.audio.start()
+            self.audio.use(self.device(self.audio.devices()[1], output))
+
+
+def build() -> Mixer | None:
+    return Mixer() if sys.platform == "win32" else None

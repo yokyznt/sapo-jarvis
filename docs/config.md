@@ -10,7 +10,6 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "size": 0,
     "monitor": "auto | <índice>",
     "notch": "principal | arriba | apagado",
-    "pin": { "x": 960, "y": -250 },
     "sounds": true,
     "volume": 0.6
   },

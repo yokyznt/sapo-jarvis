@@ -8,7 +8,10 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from .baterias import low, read_batteries
 from .config import home_dir
+from .ia_usage import crossings, enabled
+from .portapapeles import ClipError, Order
 from .reminders import Reminders
 from .vault import load_json, save_json
 
@@ -258,7 +261,7 @@ def changed_music(old: dict | None, new: dict | None, elapsed: float) -> bool:
 
 
 class NotchFeed:
-    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None):
+    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries):
         self.home = home or home_dir()
         self.send = send
         self.reminders = reminders or Reminders(self.home / "recordatorios.json")
@@ -266,7 +269,11 @@ class NotchFeed:
         self.media = media or Media(self.home / "notch")
         self.notices = notices or Notices()
         self.weather = weather or fetch_weather
-        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": []}
+        self.clips = clips
+        self.mixer = mixer
+        self.batteries = batteries
+        self.tired: set[str] = set()
+        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": []}
         self.music_at = 0.0
         self.seen: set[int] | None = None
         self.poke = asyncio.Event()
@@ -313,6 +320,35 @@ class NotchFeed:
                 asyncio.ensure_future(notify(it["text"]))
         await self.put("reminders", self.reminders.items())
 
+    async def step_clips(self) -> None:
+        shown = self.clips is not None and uses(pc_config(self.home), "portapapeles", ("portapapeles",))
+        await self.put("clips", self.clips.recent() if shown else [])
+
+    async def step_audio(self) -> None:
+        shown = self.mixer is not None and uses(pc_config(self.home), "volumen", ("volumen",))
+        await self.put("audio", await asyncio.to_thread(self.mixer.read) if shown else None)
+
+    async def step_ia(self) -> None:
+        if not enabled():
+            return
+        accounts = load_json(self.home / "ia.json").get("accounts")
+        path = self.home / "ia_avisos.json"
+        before = load_json(path)
+        news, after = crossings([a for a in accounts if isinstance(a, dict)] if isinstance(accounts, list) else [], before)
+        if after != before:
+            save_json(path, after)
+        for app, title, text in news:
+            await self.send({"type": "notch_alert", "kind": "ia", "id": 0, "app": app, "title": title, "text": text})
+
+    async def step_batteries(self) -> None:
+        items = await asyncio.to_thread(self.batteries)
+        await self.put("batteries", items)
+        weak = {i["name"] for i in items if low(i)}
+        for i in items:
+            if i["name"] in weak - self.tired:
+                await self.send({"type": "notch_alert", "kind": "battery", "id": 0, "app": i["name"], "title": f"Batería al {i['level']}%", "text": "ponlo a cargar"})
+        self.tired = weak | {n for n in self.tired if n not in {i["name"] for i in items}}
+
     async def step_weather(self) -> bool:
         pc = pc_config(self.home)
         if not uses(pc, "clima", ("agenda",)):
@@ -355,9 +391,29 @@ class NotchFeed:
 
     async def run(self) -> None:
         jobs = [self.loop(self.step_reminders, 1, "recordatorios"), self.loop_weather()]
+        jobs.append(self.loop(self.step_ia, 10, "avisos de IA"))
+        if self.clips is not None:
+            jobs.append(self.loop(self.step_clips, 0.5, "portapapeles"))
         if sys.platform == "win32":
+            if self.mixer is not None:
+                jobs.append(self.loop(self.step_audio, 2, "volumen"))
+            jobs.append(self.loop(self.step_batteries, 60, "baterías"))
             jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_notices, 2, "avisos")]
         await asyncio.gather(*jobs)
+
+    async def clip(self, do: str, cid: str) -> None:
+        try:
+            if do == "clip_copy":
+                await asyncio.to_thread(self.clips.reuse, cid)
+            elif do == "clip_paste":
+                await asyncio.to_thread(lambda: self.clips.paste(self.clips.by_id(cid)))
+            elif do == "clip_drop":
+                self.clips.drop(cid)
+            else:
+                await asyncio.to_thread(self.clips.run, Order("clear"))
+        except ClipError as e:
+            await self.send({"type": "notch_alert", "kind": "clip", "id": 0, "app": "Portapapeles", "title": str(e)[:1].upper() + str(e)[1:], "text": ""})
+        await self.step_clips()
 
     async def handle(self, msg: dict) -> None:
         do = msg["do"]
@@ -381,5 +437,12 @@ class NotchFeed:
                 await self.step_reminders()
             elif do == "weather":
                 self.poke.set()
+            elif do.startswith("clip_") and self.clips is not None:
+                await self.clip(do, str(msg.get("id")))
+            elif do in ("app_volume", "app_mute", "app_output", "output") and self.mixer is not None:
+                act = {"app_volume": self.mixer.set_volume, "app_mute": self.mixer.set_mute, "app_output": self.mixer.route, "output": self.mixer.use}[do]
+                extra = {"app_volume": (int(msg.get("value", 0)),), "app_mute": (msg.get("value", 0) > 0,), "app_output": (msg.get("text", ""),), "output": ()}[do]
+                await asyncio.to_thread(act, str(msg.get("id")), *extra)
+                await self.step_audio()
         except Exception as e:
             log.info("acción %s del notch: %r", do, e)

@@ -87,6 +87,13 @@ public sealed class Pet
         _dirty = true;
     }
 
+    public void Boost(float energy, float mood)
+    {
+        Energy = Clamp01(Energy + energy);
+        Mood = Clamp01(Mood + mood);
+        _dirty = true;
+    }
+
     public void Feed(float amount)
     {
         Mood = Clamp01(Mood + 0.04f + 0.1f * Hunger);

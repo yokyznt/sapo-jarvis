@@ -306,11 +306,16 @@ def trim(folder: Path, keep: int) -> int:
     files = sorted(folder.glob("seg*.ts"), key=lambda p: p.stat().st_mtime if p.exists() else 0)
     removed = 0
     for p in files[: max(0, len(files) - keep)]:
-        try:
-            p.unlink()
-            removed += 1
-        except OSError:
-            pass
+        for _ in range(5):
+            try:
+                p.unlink()
+                removed += 1
+            except PermissionError:
+                time.sleep(0.02)
+                continue
+            except OSError:
+                pass
+            break
     return removed
 
 

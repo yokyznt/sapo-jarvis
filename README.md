@@ -81,7 +81,7 @@ Actívalos en Preferencias → Clips.
 | Acción | Qué hace |
 |---|---|
 | Arrastrar / aventar | Lo mueves; rebota en las orillas |
-| Clic derecho en el sapo | Hablarle, fijar, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
+| Clic derecho en el sapo | Hablarle, darle de comer, dormir, accesorio, energía, tamaño, croacs, configuración, salir |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
 

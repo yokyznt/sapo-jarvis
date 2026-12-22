@@ -450,8 +450,39 @@ SILENCIO_ON = re.compile(r"^(?:silencio|silencia\w*|mutea\w*|mute|quita(?:le)? e
 VOLUMEN = re.compile(r"\b(?:volumen|bajale|subele|bajarle|subirle|mas fuerte|mas bajito|mas quedito|mas alto|menos ruido)\b|^(?:sube|baja)(?:le)?(?: (?:el|la))?(?: (?:volumen|sonido|musica|tantito|un poco|poquito|un chingo|mucho))?$|^(?:sube|baja) (?:el|la) (?:sonido|musica)\b")
 
 
+TODA_LA_PC = {"compu", "computadora", "pc", "laptop", "todo", "todos", "eso", "esto", "musica", "cancion", "rola", "sonido", "audio", "volumen", "sistema", "windows", "equipo", "maquina", "bocina", "bocinas", "audifonos", "microfono", "mic", "notificaciones", "avisos", "celular", "telefono", "ya", "tantito", "poco", "mitad", "maximo", "minimo", "tope", "full", "mas", "menos", "tele", "television", "monitor", "pantalla"}
+SUENA = r"(?:(?:el|la|mi) )?(?P<app>[a-z0-9][a-z0-9.+-]*(?: [a-z0-9][a-z0-9.+-]*)?)"
+VOLUMEN_APP = re.compile(r"\b(?:volumen|sonido|audio) (?:de|del|a|al) " + SUENA + r"(?= (?:a|al|en|hasta|un|tantito|poquito|mucho|bastante|por)\b|$)")
+SILENCIO_APP = re.compile(r"^(?:silencia\w*|mutea\w*|mute|quitale el (?:sonido|volumen|audio)) (?:(?:a|al) )?" + SUENA + "$")
+SONIDO_APP = re.compile(r"^(?:quitale el (?:silencio|mute)|desmutea\w*|desilencia\w*|regresale el sonido|devuelvele el sonido|activa el sonido) (?:(?:a|al|de|del) )?" + SUENA + "$")
+SALIDA = r"(?P<salida>audifonos?|auriculares|cascos|headset|bocinas?|altavoces|parlantes|tele|television|monitor|pantalla)"
+SALIDA_PC = re.compile(r"^(?:pon|manda|pasa|saca|cambia|quiero)\w* (?:(?:el|la|todo el) )?(?:audio|sonido|salida(?: de(?:l)? (?:audio|sonido))?) (?:a|al|en|por|hacia) (?:(?:el|la|los|las|mis) )?" + SALIDA + "$")
+SALIDA_APP = re.compile(r"^(?:manda|pasa|saca|cambia)\w* (?:(?:el|la) )?(?:(?:audio|sonido) (?:de|del) )?" + SUENA + r" (?:a|al|en|por|hacia) (?:(?:el|la|los|las|mis) )?" + SALIDA + "$")
+
+
+def de_app(m) -> str | None:
+    app = m.group("app") if m else None
+    return app if app and app.split()[0] not in TODA_LA_PC and not app.split()[0].isdigit() else None
+
+
 def r_sonido(f, ctx):
     s = f.s
+    m = SALIDA_PC.match(s)
+    if m:
+        return paso("sistema.salida", salida=m.group("salida"))
+    m = SALIDA_APP.match(s)
+    if de_app(m):
+        return paso("sistema.salida", salida=m.group("salida"), app=m.group("app"))
+    app = de_app(SONIDO_APP.match(s))
+    if app:
+        return paso("sistema.silencio", on=False, app=app)
+    app = de_app(SILENCIO_APP.match(s))
+    if app:
+        return paso("sistema.silencio", on=True, app=app)
+    app = de_app(VOLUMEN_APP.search(s))
+    if app:
+        a = ajuste(s)
+        return paso("sistema.volumen", app=app, **a) if a else None
     if SILENCIO_OFF.search(s):
         return paso("sistema.silencio", on=False)
     if SILENCIO_ON.search(s):
@@ -875,6 +906,7 @@ HERRAMIENTAS = {
     "apps.mostrar": ("traer al frente una ventana", ["muestrame discord", "traeme el chrome", "cambiate a spotify"]),
     "sistema.volumen": ("subir o bajar el volumen del sonido", ["sube el volumen", "bajale tantito", "volumen al 40", "mas fuerte", "esta muy alto bajale"]),
     "sistema.silencio": ("silenciar o quitar el silencio", ["silencia la compu", "mutea todo", "quita el mute", "regresale el sonido"]),
+    "sistema.salida": ("cambiar por donde sale el audio", ["pon el audio en los audifonos", "manda spotify a las bocinas", "cambia el sonido a la tele"]),
     "sistema.brillo": ("brillo de la pantalla", ["sube el brillo", "bajale al brillo", "brillo al 50", "esta muy brillante la pantalla"]),
     "sistema.apagar": ("apagar la computadora", ["apaga la compu", "apaga la pc", "ya apagate compu"]),
     "sistema.reiniciar": ("reiniciar la computadora", ["reinicia la pc", "reinicia la computadora"]),

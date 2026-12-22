@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 CLAUDE_URL = "https://api.anthropic.com/api/oauth/usage"
 CODEX_URL = "https://chatgpt.com/backend-api/wham/usage"
 INTERVAL = 300
+WARN = 80
+CLEAR = 50
 TIMEOUT = 15
 
 
@@ -200,6 +202,32 @@ def refresh(store: KeyStore | None = None, getter=get_json, home: Path | None = 
     accounts = collect(store, getter, home)
     save_json(home_dir() / "ia.json", {"accounts": accounts})
     return accounts
+
+
+def past(iso: str | None, now: datetime) -> bool:
+    try:
+        return bool(iso) and datetime.fromisoformat(str(iso).replace("Z", "+00:00")) <= now
+    except (ValueError, TypeError):
+        return False
+
+
+def crossings(accounts: list[dict], warned: dict, now: datetime | None = None) -> tuple[list[tuple[str, str, str]], dict]:
+    now = now or datetime.now(timezone.utc)
+    warned, out = dict(warned), []
+    for a in accounts:
+        for field, when, label in (("five_hour", "resets_at", "de 5 horas"), ("seven_day", "seven_day_resets_at", "semanal")):
+            v = a.get(field)
+            if not isinstance(v, (int, float)):
+                continue
+            key, name = f"{a.get('name')}|{field}", str(a.get("name") or "IA")
+            done = past(a.get(when), now)
+            if key in warned and (done or v < CLEAR):
+                del warned[key]
+                out.append((name, f"Se reinició el límite {label}", "ya puedes seguir"))
+            elif key not in warned and v >= WARN and not done:
+                warned[key] = a.get(when) or ""
+                out.append((name, f"Llevas {round(v)}% del límite {label}", "guarda lo importante"))
+    return out, warned
 
 
 async def watch(interval: float = INTERVAL) -> None:

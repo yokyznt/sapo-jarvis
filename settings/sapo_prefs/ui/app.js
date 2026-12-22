@@ -101,7 +101,6 @@ function render() {
 
   $$(".skin").forEach(el => el.setAttribute("aria-checked", el.dataset.id === c.pc.accessory));
   fillSelect($("#monitor"), [["auto", "Automático"], ...S.monitors.map(m => [m.index, m.label])], c.pc.monitor);
-  renderPin(c.pc.pin);
   renderStage();
 
   const voices = S.voices[c.voice.engine === "local" ? "local" : "gemini"];
@@ -443,11 +442,6 @@ function showCode(r) {
   }, 1000);
 }
 
-function renderPin(pin) {
-  $("#pin-text").textContent = pin ? `Sentado en su nenúfar (${Math.round(pin.x)}, ${Math.round(pin.y)}).` : "Anda libre por el escritorio.";
-  $("#unpin").disabled = !pin;
-}
-
 function renderKey() {
   const pill = $("#key-pill");
   pill.classList.toggle("ok", S.has_key || S.env_key);
@@ -624,11 +618,6 @@ function bind() {
   $("#q-from").onchange = saveQuiet;
   $("#q-to").onchange = saveQuiet;
 
-  $("#unpin").onclick = async () => {
-    const r = await pywebview.api.unpin();
-    if (r.ok) { S.config.pc.pin = null; renderPin(null); saved(); } else toast(r.error);
-  };
-
   $("#key-save").onclick = saveKey;
   $("#key").onkeydown = e => { if (e.key === "Enter") saveKey(); };
   $("#key-test").onclick = async () => {
@@ -765,7 +754,7 @@ const ICONS = {
 };
 const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock" };
 const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
-const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], ia: ["gauge", "Uso de IA"] };
+const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
 const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 
 function cloneLayout(l) {
@@ -1569,10 +1558,6 @@ async function start() {
   const first = (want && $(`nav button[data-tab="${want}"]`)) || $("nav button");
   showTab(first);
   if (tourNeeded()) tourOpen();
-  setInterval(async () => {
-    const pin = await pywebview.api.pin();
-    if (JSON.stringify(pin) !== JSON.stringify(S.config.pc.pin)) { S.config.pc.pin = pin; renderPin(pin); }
-  }, 2000);
 }
 
 if (window.pywebview && window.pywebview.api && window.pywebview.api.state) start();

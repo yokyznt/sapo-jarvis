@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta
 
 import httpx
@@ -8,6 +9,7 @@ from sapo.notch import NotchFeed, changed_music, locate, sky_icon, uses
 from sapo.protocol import ProtocolError, decode
 from sapo.reminders import Reminders
 from sapo.tools import Toolbox
+from sapo.vault import save_json
 
 T0 = datetime(2026, 12, 21, 10, 0, 0)
 
@@ -173,3 +175,49 @@ def test_provider_switch(tmp_path, monkeypatch):
     assert ia_usage.shown("claude")
     (tmp_path / "config.json").write_text('{"pc": {"notch_claude": false}}', encoding="utf-8")
     assert not ia_usage.shown("claude") and ia_usage.shown("codex")
+
+
+def test_ia_alert_survives_restart(feed, tmp_path):
+    acc = {"name": "Claude", "provider": "claude", "five_hour": 85.0, "seven_day": 5.0, "resets_at": "2999-01-01T00:00:00Z"}
+    save_json(tmp_path / "ia.json", {"accounts": [acc]})
+    asyncio.run(feed.step_ia())
+    asyncio.run(feed.step_ia())
+    assert [(m["kind"], m["title"]) for m in feed.sent] == [("ia", "Llevas 85% del límite de 5 horas")]
+    save_json(tmp_path / "ia.json", {"accounts": [{**acc, "five_hour": 3.0}]})
+    asyncio.run(feed.step_ia())
+    assert feed.sent[-1]["title"] == "Se reinició el límite de 5 horas"
+
+
+def test_low_battery_warns_once(feed):
+    level = [15]
+    feed.batteries = lambda: [{"name": "Buds", "level": level[0], "kind": "bluetooth"}]
+    asyncio.run(feed.step_batteries())
+    level[0] = 12
+    asyncio.run(feed.step_batteries())
+    assert [m["title"] for m in feed.sent if m["type"] == "notch_alert"] == ["Batería al 15%"]
+    level[0] = 90
+    asyncio.run(feed.step_batteries())
+    level[0] = 10
+    asyncio.run(feed.step_batteries())
+    assert len([m for m in feed.sent if m["type"] == "notch_alert"]) == 2
+
+
+def test_clip_view_copies_drops_and_reports(feed, tmp_path):
+    from tests.test_portapapeles import Desk
+
+    desk = Desk(tmp_path)
+    feed.clips = desk.clips
+    desk.user_copies("uno")
+    desk.user_copies("dos  con\nsaltos")
+    asyncio.run(feed.step_clips())
+    rows = feed.sent[-1]["clips"]
+    assert [r["text"] for r in rows] == ["dos con saltos", "uno"]
+    asyncio.run(feed.handle({"do": "clip_copy", "id": rows[1]["id"]}))
+    assert desk.pc.clip == "uno"
+    asyncio.run(feed.handle({"do": "clip_drop", "id": rows[0]["id"]}))
+    assert [r["text"] for r in feed.state["clips"]] == ["uno"]
+    asyncio.run(feed.handle({"do": "clip_copy", "id": rows[0]["id"]}))
+    assert feed.sent[-1]["kind"] == "clip"
+    desk.keep = False
+    asyncio.run(feed.step_clips())
+    assert feed.state["clips"] is None

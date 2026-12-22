@@ -25,8 +25,7 @@ public partial class Frog
     Energy _energy = Energy.Normal;
     int _sizeIdx = 1;
     float _baseR;
-    bool _pinned, _dropThrough, _prevRmb, _menuOpen;
-    Vector2 _pin;
+    bool _dropThrough, _prevRmb, _menuOpen;
     float _jumpTimer = 25f, _menuT, _menuIdle;
     readonly List<MenuItem> _menu = new();
 
@@ -57,8 +56,6 @@ public partial class Frog
         _sizeIdx = Math.Clamp((int)Config.GetFloat("size", _sizeIdx), 0, Sizes.Length - 1);
         if (_sizeIdx != oldSize) ApplySize();
         if (_energy != oldEnergy) ResetJumpTimer();
-        if (_pinned && Config.GetPin() is null) Unpin();
-        else if (!_pinned) RestorePin();
         LoadSoundPrefs();
         if (_menuOpen) OpenMenu();
     }
@@ -69,7 +66,6 @@ public partial class Frog
         R = _baseR * SizeScale;
         _jelly = new Jelly(R);
         if (_pos != Vector2.Zero) _pos.Y = foot - _jelly.Bottom;
-        if (_pinned) PlaceOnPin();
     }
 
     void ResetJumpTimer()
@@ -83,55 +79,6 @@ public partial class Frog
         _jumpTimer = _rng.RandfRange(a, b);
     }
 
-    void RestorePin()
-    {
-        if (Config.GetPin() is not { } p) return;
-        var v = new Vector2(p.x, p.y);
-        foreach (var a in _desk.Areas)
-            if (_desk.Allowed(a) && a.Work.HasPoint((Vector2I)v.Round()))
-            {
-                Pin(v, false);
-                return;
-            }
-    }
-
-    void Pin(Vector2 foot, bool save = true)
-    {
-        _pinned = true;
-        _pin = foot;
-        EndTongue();
-        EndDance();
-        PlaceOnPin();
-        if (save) Config.SetPin((foot.X, foot.Y));
-    }
-
-    void PlaceOnPin()
-    {
-        _pos = new Vector2(_pin.X, _pin.Y - _jelly.Bottom - 8f);
-        _vel = Vector2.Zero;
-        _platform = new Platform(IntPtr.Zero, (int)_pin.Y, (int)(_pin.X - R * 2f), (int)(_pin.X + R * 2f));
-        if (_state != State.Sleep) _state = State.Idle;
-    }
-
-    void Unpin()
-    {
-        _pinned = false;
-        Config.SetPin(null);
-        _state = State.Air;
-        _platform = null;
-        _vel = new Vector2(0, -420f);
-    }
-
-    Vector2 PadCenter => _pinned && _state != State.Held ? _pin : new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f);
-
-    bool OnPad(Vector2 c)
-    {
-        if (!_pinned) return false;
-        var d = c - PadCenter;
-        float rx = R * 1.8f, ry = R * 0.5f;
-        return d.X * d.X / (rx * rx) + d.Y * d.Y / (ry * ry) <= 1f;
-    }
-
     bool Open(Vector2 p)
     {
         foreach (var a in _desk.Areas)
@@ -141,7 +88,7 @@ public partial class Frog
 
     bool HopMonitor(Rect2I? only = null)
     {
-        if (_pinned || _state != State.Idle) return false;
+        if (_state != State.Idle) return false;
         var cur = _desk.AreaAt(_pos).Work;
         var opts = new List<(Rect2I w, int dir)>();
         foreach (var a in _desk.Areas)
@@ -195,7 +142,6 @@ public partial class Frog
         _menuIdle = 0f;
         Add("talk", "Hablarle");
         Add("feed", "Darle de comer");
-        Add("pin", _pinned ? "Soltar" : "Fijar aquí");
         Add("sleep", _calm ? "Despertar" : "Dormir");
         Add("accessory", "Accesorio: " + _acc.Name);
         Add("energy", "Energía: " + EnergyNames[(int)_energy]);
@@ -292,11 +238,6 @@ public partial class Frog
                 CloseMenu();
                 AskFood();
                 return;
-            case "pin":
-                CloseMenu();
-                if (_pinned) Unpin();
-                else Pin(new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f));
-                return;
             case "sleep":
                 _calm = !_calm;
                 CloseMenu();
@@ -378,50 +319,6 @@ public partial class Frog
             DrawStyleBox(st, rect);
             var tsz = font.GetStringSize(it.Label, HorizontalAlignment.Left, -1, fs);
             DrawString(font, rect.Position + new Vector2((rect.Size.X - tsz.X) * 0.5f, (rect.Size.Y + font.GetAscent(fs) - font.GetDescent(fs)) * 0.5f), it.Label, HorizontalAlignment.Left, -1, fs, new Color(Ink, e));
-        }
-    }
-
-    void DrawPad()
-    {
-        if (!_pinned) return;
-        var c = PadCenter - Origin + new Vector2(0, Mathf.Sin(_time * 1.3f) * 1.5f);
-        float rx = R * 1.75f, ry = R * 0.46f;
-        var pad = new Color("8fd07a");
-        var dark = new Color("6db35a");
-        var pts = new List<Vector2> { c };
-        for (int i = 0; i <= 40; i++)
-        {
-            float a = Mathf.Lerp(-0.42f * Mathf.Pi, 1.42f * Mathf.Pi, i / 40f);
-            pts.Add(c + new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * ry));
-        }
-        var arr = pts.ToArray();
-        var closed = new Vector2[arr.Length + 1];
-        arr.CopyTo(closed, 0);
-        closed[^1] = arr[0];
-        if (Geometry2D.TriangulatePolygon(arr).Length > 0) DrawColoredPolygon(arr, pad);
-        DrawPolyline(closed, dark, 3f, true);
-        for (int i = 0; i < 5; i++)
-        {
-            float a = Mathf.Lerp(0.05f, 0.95f, i / 4f) * Mathf.Pi + Mathf.Pi;
-            DrawLine(c + new Vector2(0, ry * 0.1f), c + new Vector2(Mathf.Cos(a) * rx * 0.72f, Mathf.Sin(a) * ry * 0.72f), dark, 2.5f, true);
-        }
-        var f = c + new Vector2(rx * 0.72f, -ry * 0.15f);
-        for (int i = 0; i < 5; i++)
-        {
-            float a = Mathf.Tau * i / 5f - Mathf.Pi * 0.5f;
-            DrawCircle(f + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * R * 0.11f, R * 0.1f, new Color("ffc1d6"), true, -1f, true);
-        }
-        DrawCircle(f, R * 0.07f, new Color("ffd65a"), true, -1f, true);
-    }
-
-    void AddPadRegion(List<Vector2> pts)
-    {
-        if (!_pinned) return;
-        var c = PadCenter - Origin;
-        for (int i = 0; i < 12; i++)
-        {
-            float a = Mathf.Tau * i / 12f;
-            pts.Add(c + new Vector2(Mathf.Cos(a) * R * 1.9f, Mathf.Sin(a) * R * 0.6f));
         }
     }
 }

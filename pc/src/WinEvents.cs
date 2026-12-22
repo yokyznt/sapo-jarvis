@@ -191,6 +191,7 @@ public partial class Frog
         _scare = Mathf.Max(0f, _scare - dt);
         _flash = Mathf.Max(0f, _flash - dt);
         _moveAccum = Mathf.Max(0f, _moveAccum - dt * R * 0.5f);
+        StepTreat(dt);
         if (_eatT >= 0f)
         {
             float prev = _eatT;
@@ -200,6 +201,7 @@ public partial class Frog
             {
                 _eatT = -1f;
                 _happy = 0.9f;
+                Digest();
             }
         }
         if (_testDropAt >= 0f && _time >= _testDropAt)
@@ -224,7 +226,7 @@ public partial class Frog
 
     void RideBar()
     {
-        if (_pinned || _state != State.Idle || _platform is not { } fp || fp.Hwnd != IntPtr.Zero) return;
+        if (_state != State.Idle || _platform is not { } fp || fp.Hwnd != IntPtr.Zero) return;
         foreach (var b in _desk.Bars)
         {
             if (b.Y >= fp.Y - 4 || _pos.X < b.X0 + R * 0.5f || _pos.X > b.X1 - R * 0.5f) continue;
@@ -469,6 +471,7 @@ public partial class Frog
     {
         if (string.IsNullOrEmpty(path)) return;
         _eatT = 0f;
+        _treat = null;
         _eatPath = path;
         _napTimer = 0f;
         _peekT = 0f;
@@ -510,6 +513,7 @@ public partial class Frog
     void DrawReactions()
     {
         if (_hidden) return;
+        DrawTreat();
         if (_eatT >= 0f && _eatT < 0.35f)
         {
             float k = _eatT / 0.35f;
@@ -538,6 +542,7 @@ public partial class Frog
 
     void AddReactionRegion(List<Vector2> pts)
     {
+        AddTreatRegion(pts);
         if (_eatT >= 0f && _eatT < 0.35f) AddCircle(pts, PaperPos() - Origin, R * 0.45f);
         if (_flash > 0f) AddCircle(pts, _pos - Origin + new Vector2(R * 1.1f, -R * 1.3f - _hop.V), R * 0.55f);
         if (_chatOpen)

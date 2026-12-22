@@ -16,6 +16,8 @@ VERBOS = {
     "play_music": "Poniendo {query}",
     "media": "Moviendo la música",
     "volume": "Ajustando el volumen",
+    "app_volume": "Ajustando el volumen de {app}",
+    "audio_output": "Cambiando la salida a {output}",
     "window": "Moviendo la ventana de {title}",
     "close_window": "Cerrando {title}",
     "minimize_all": "Minimizando todo",

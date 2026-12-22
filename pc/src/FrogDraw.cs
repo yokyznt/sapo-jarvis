@@ -164,7 +164,6 @@ public partial class Frog
             pts.Add(new Vector2(rect.Position.X - 4f, rect.Position.Y - 4f));
             pts.Add(rect.End + new Vector2(4f, 16f));
         }
-        AddPadRegion(pts);
         AddMenuRegion(pts);
         AddReactionRegion(pts);
         AddAnimRegion(pts);
@@ -206,7 +205,6 @@ public partial class Frog
     public override void _Draw()
     {
         if (_hidden) return;
-        DrawPad();
         var xf = BaseXf();
         DrawSetTransformMatrix(xf);
         DrawSetTransformMatrix(Transform2D.Identity);

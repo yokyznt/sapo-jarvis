@@ -138,17 +138,6 @@ class Api:
     def win_drag(self, edge: str = "caption") -> bool:
         return bool(self._frame and self._frame.drag(edge))
 
-    def pin(self):
-        return store.effective()["pc"]["pin"]
-
-    def unpin(self) -> dict:
-        try:
-            with self._lock:
-                store.remove("pc", "pin")
-            return {"ok": True}
-        except OSError:
-            return {"ok": False, "error": "No pude guardar el archivo de configuración."}
-
     def save_key(self, key: str) -> dict:
         try:
             secrets.save_key(key or "")

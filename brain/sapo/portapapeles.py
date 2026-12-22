@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import re
 import threading
@@ -59,6 +60,10 @@ class Order:
 class Clip:
     text: str
     at: float
+
+    @property
+    def id(self) -> str:
+        return hashlib.sha1(self.text.encode("utf-8", "replace")).hexdigest()[:12]
 
 
 def understand(text: str) -> Order | None:
@@ -168,6 +173,26 @@ class Clips:
             self.sync()
             self.pc.combo(*((SHIFT, INSERT) if stem(fg.process) == "mintty" else (CTRL, 0x56)))
         return "ok: pegado"
+
+    def recent(self) -> list[dict] | None:
+        if not self.keep():
+            return None
+        with self.lock:
+            return [{"id": c.id, "text": " ".join(c.text[:400].split())[:160], "size": len(c.text), "at": int(c.at)} for c in self.clips]
+
+    def by_id(self, cid: str) -> str:
+        hit = next((c.text for c in self.clips if c.id == cid), None)
+        if hit is None:
+            raise ClipError("eso ya no está en el historial")
+        return hit
+
+    def reuse(self, cid: str) -> None:
+        self.pc.set_clipboard(self.by_id(cid))
+        self.sync()
+
+    def drop(self, cid: str) -> None:
+        with self.lock:
+            self.clips = [c for c in self.clips if c.id != cid]
 
     def nth(self, n: int) -> str:
         self.sync()

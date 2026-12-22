@@ -10,10 +10,10 @@ from . import system
 
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
-PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "ia")
+PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia")
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia"], "abajo": ["animo", "energia", "hambre", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "pin": None, "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia"], "abajo": ["animo", "energia", "hambre", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "hermes": True, "clip_history": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
@@ -504,12 +504,6 @@ def validate(section: str, key: str, value):
     return check(value)
 
 
-def _pin(v):
-    if isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) for k in ("x", "y")):
-        return {"x": v["x"], "y": v["y"]}
-    return None
-
-
 def fit_voice(engine: str, voice: str) -> str:
     if engine == "local":
         return voice if voice in system.LOCAL_VOICES else "ef_dora"
@@ -524,9 +518,6 @@ def effective(data: dict | None = None) -> dict:
         raw = data.get(section) if isinstance(data.get(section), dict) else {}
         sec = {}
         for key, default in defaults.items():
-            if key == "pin":
-                sec[key] = _pin(raw.get(key))
-                continue
             try:
                 sec[key] = validate(section, key, raw[key])
             except (KeyError, ValueError):

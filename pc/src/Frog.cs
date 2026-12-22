@@ -157,7 +157,6 @@ public partial class Frog : Node2D
         SetupSound();
         _desk.Refresh(MinTopGap);
         _rng.Randomize();
-        RestorePin();
         if (_argAcc != null) _acc = _accs.Find(k => k.Id == _argAcc) ?? _acc;
         SetupWin();
         SetupCore();
@@ -325,7 +324,6 @@ public partial class Frog : Node2D
                 EndTongue();
                 EndDance();
                 _platform = null;
-                _pinned = false;
                 _state = State.Air;
                 _vel = Vector2.Zero;
                 _pos = new Vector2(a.Position.X + a.Size.X * 0.5f, a.Position.Y + R * 2f);
@@ -364,7 +362,7 @@ public partial class Frog : Node2D
         _cursorVel = _cursorVel.Lerp((c - _cursor) / dt, 0.35f);
         _cursor = c;
         bool rmb = Win32.KeyDown(0x02);
-        if (rmb && !_prevRmb && !_hidden && _state != State.Held && (OnFrog(c) || OnPad(c)))
+        if (rmb && !_prevRmb && !_hidden && _state != State.Held && OnFrog(c))
         {
             if (_menuOpen) CloseMenu();
             else OpenMenu();
@@ -393,7 +391,7 @@ public partial class Frog : Node2D
             _prevLmb = lmb;
             return;
         }
-        if (lmb && !_prevLmb && !_hidden && (OnFrog(c) || OnPad(c)))
+        if (lmb && !_prevLmb && !_hidden && OnFrog(c))
         {
             _pressPos = c;
             _pressTime = _time;
@@ -405,16 +403,6 @@ public partial class Frog : Node2D
             bool click = _time - _pressTime < 0.25f && c.DistanceTo(_pressPos) < 8f;
             if (!click && TryDock(c))
             {
-                if (_pinned) Unpin();
-                _prevLmb = lmb;
-                return;
-            }
-            if (_pinned)
-            {
-                _state = State.Idle;
-                Pin(new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f));
-                if (click) { Pet(c); _hop.Vel += R * 4f; }
-                else Croak("plop");
                 _prevLmb = lmb;
                 return;
             }
@@ -487,15 +475,12 @@ public partial class Frog : Node2D
                 if (_menuOpen || _chatOpen || _eatT >= 0f) break;
                 if (StepWalk(dt)) break;
                 _actionTimer -= dt;
-                if (!_pinned)
+                _jumpTimer -= dt;
+                if (_jumpTimer <= 0f)
                 {
-                    _jumpTimer -= dt;
-                    if (_jumpTimer <= 0f)
-                    {
-                        ResetJumpTimer();
-                        JumpNow();
-                        break;
-                    }
+                    ResetJumpTimer();
+                    JumpNow();
+                    break;
                 }
                 if (_actionTimer <= 0f) ChooseAction();
                 break;
@@ -619,13 +604,13 @@ public partial class Frog : Node2D
     void ChooseAction()
     {
         float b = _boredom;
-        bool wild = _energy == Energy.Travieso && !_pinned;
+        bool wild = _energy == Energy.Travieso;
         _actionTimer = (_energy == Energy.Zen ? 9f : 6f) * _rng.RandfRange(0.7f, 1.6f);
         var options = new (float w, Func<bool> act)[]
         {
             (2.2f, () => true),
             (1f, LookAround),
-            (_pinned ? 0f : 0.8f, StartWalk),
+            (0.8f, StartWalk),
             (b > 0.4f ? 0.5f : 0.12f, StartYawn),
             (_energy switch { Energy.Zen => 0.05f, Energy.Normal => 0.15f, _ => 0.3f }, StartDance),
             (b < 0.3f ? (_energy == Energy.Zen ? 0.35f : 0.15f) : 0f, StartNap),
@@ -743,7 +728,6 @@ public partial class Frog : Node2D
     {
         if (AnimAction(name)) return;
         if (_state != State.Idle) return;
-        if (_pinned && name is "jump" or "steal_cursor") return;
         if (name == "steal_cursor" && _energy != Energy.Travieso) return;
         switch (name)
         {

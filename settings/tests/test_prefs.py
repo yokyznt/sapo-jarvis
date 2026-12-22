@@ -74,7 +74,7 @@ def test_effective_replaces_invalid_values(sapo_home):
     assert eff["pc"]["energy"] == "Normal"
     assert eff["pc"]["volume"] == 0.6
     assert eff["pc"]["monitor"] == 1
-    assert eff["pc"]["pin"] is None
+    assert "pin" not in eff["pc"]
     assert eff["brain"]["comment_minutes"] == 5
     assert eff["voice"]["wake"] == "oye sapo"
 
@@ -111,12 +111,6 @@ def test_rejects_unknown_key():
 
 def test_blacklist_normalized():
     assert store.update("brain", "blacklist", [" KeePass ", "keepass", "", "Banco"]) == ["keepass", "banco"]
-
-
-def test_remove_pin_keeps_rest(sapo_home):
-    write_config(sapo_home, {"pc": {"accessory": "moon", "pin": {"x": 1, "y": 2}}, "brain": {"vision": False}})
-    Api().unpin()
-    assert read_config(sapo_home) == {"pc": {"accessory": "moon"}, "brain": {"vision": False}}
 
 
 def test_api_set_reports_errors(sapo_home):

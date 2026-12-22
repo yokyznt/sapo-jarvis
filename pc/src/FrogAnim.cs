@@ -256,7 +256,7 @@ public partial class Frog
 
     bool StartWalk()
     {
-        if (_state != State.Idle || _pinned || _platform is not { } p) return false;
+        if (_state != State.Idle || _platform is not { } p) return false;
         float lo = p.X0 + R * 1.3f, hi = p.X1 - R * 1.3f;
         if (hi <= lo) return false;
         float dir = _rng.Randf() < 0.5f ? -1f : 1f;

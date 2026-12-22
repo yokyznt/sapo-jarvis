@@ -7,9 +7,9 @@ using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Hermes, Alert, Detail, Dock }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Hermes, Alert, Detail, Dock, Drop }
 
-public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone, Feed }
+public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone, Feed, Game }
 
 public struct NotchInput
 {
@@ -322,6 +322,7 @@ public sealed partial class Notch
             if (!_shown) return 0;
             if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging) return _hz;
             if (_open <= 0f) return 0;
+            if (GameOn || _page == "juego" && _kind == NotchKind.Detail && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
             return _kind is NotchKind.Say or NotchKind.Hermes ? 30 : _hz;
         }
@@ -371,6 +372,7 @@ public sealed partial class Notch
         _c.Draw += Paint;
         _w.AddChild(_c);
         parent.AddChild(_w);
+        _w.FilesDropped += f => Dropped?.Invoke(f);
         _w.Visible = true;
         _hwnd = (IntPtr)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle, _w.GetWindowId());
         long ex = (long)Win32.GetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE);
@@ -578,10 +580,11 @@ public sealed partial class Notch
         FitAnchor();
         Plan();
         StepPage(dt);
+        StepGame(dt);
         FindHot(local);
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(_kind, _iaStamp, NotchData.Rev, _hot, _page, _calShift, _noticeAt, _oy));
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(_kind, _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, _time - _clipDoneAt < 1.6f, _score, _playing), _oy));
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;
@@ -825,12 +828,13 @@ public sealed partial class Notch
             case NotchKind.Idle: return MiniNow ? new Vector2(Mathf.Ceil(Width(MiniText(), 13) + MiniExtraW) + MiniLead + 24f, MiniH) : new Vector2(RestWidth(), Row);
             case NotchKind.Detail:
                 {
-                    float w = Mathf.Max(RestWidth(), 560f);
+                    float w = Mathf.Max(RestWidth(), 600f);
                     return new Vector2(w, Mathf.Min(H - 4f, PageTop + PageHeight(w - 28f) + 12f));
                 }
             case NotchKind.Listening: return new Vector2(226, Row);
             case NotchKind.Thinking: return new Vector2(200, Row);
             case NotchKind.Dock: return new Vector2(210, Row);
+            case NotchKind.Drop: return new Vector2(250, Row);
             case NotchKind.Alert: return new Vector2(380, 60);
         }
         if (_text.Length == 0) return new Vector2(200, Row);
@@ -884,6 +888,7 @@ public sealed partial class Notch
         if (lmb && !_prevLmb)
         {
             if (live && _in.Docked && _slot.HasPoint(local)) { _pressFrog = true; _pressAt = cur; }
+            else if (live && GameTap(local)) { }
             else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(3f).HasPoint(local))
             {
                 _pressNotch = true;
@@ -1012,7 +1017,7 @@ public sealed partial class Notch
         if (_autoHide && !_in.Docked) bar.A *= Mathf.Lerp(0.22f, 1f, Mathf.Clamp(_pre + ec, 0f, 1f));
         if ((_in.Dragging || _moving) && _open < 0.5f) bar = bar.Lerp(Red, 0.5f + 0.5f * Mathf.Sin(_time * 6f));
         _box.BgColor = bar.Lerp(Fill(1f), Mathf.Clamp(e * 1.6f, 0f, 1f));
-        bool dock = _kind == NotchKind.Dock && e > 0.5f;
+        bool dock = _kind is NotchKind.Dock or NotchKind.Drop && e > 0.5f;
         bool edge = dock || _moving || _border && e > 0.5f;
         _box.BorderColor = edge ? new Color(Red, dock || _moving ? 0.9f : 0.55f) : new Color(0f, 0f, 0f, 0f);
         _box.SetBorderWidthAll(edge ? (dock ? 2 : 1) : 0);
@@ -1040,6 +1045,7 @@ public sealed partial class Notch
             case NotchKind.Listening: PaintListening(o, c, a); break;
             case NotchKind.Thinking: PaintThinking(o, c, a); break;
             case NotchKind.Dock: PaintDock(o, c, a); break;
+            case NotchKind.Drop: PaintDrop(c, a); break;
             default: PaintText(o, c, a); break;
         }
         _c.DrawSetTransform(Vector2.Zero);
@@ -1246,10 +1252,10 @@ public sealed partial class Notch
         return new Rect2(l, t, r - l, 10.8f - t);
     }
 
-    void FrogIn(Rect2 box, float a)
+    void FrogIn(Rect2 box, float a, float most = 1.2f)
     {
         var b = WearBox(_in.Wear);
-        float k = Mathf.Min(1.2f, Mathf.Min(box.Size.X / b.Size.X, box.Size.Y / b.Size.Y));
+        float k = Mathf.Min(most, Mathf.Min(box.Size.X / b.Size.X, box.Size.Y / b.Size.Y));
         var at = new Vector2(box.GetCenter().X - b.GetCenter().X * k, box.End.Y - (box.Size.Y - b.Size.Y * k) * 0.5f - b.End.Y * k);
         _c.DrawSetTransform(_rise + at, 0f, Vector2.One * k);
         MiniFrog(Vector2.Zero, a);
@@ -1477,7 +1483,7 @@ public partial class Frog
             if (a == "--notch-demo") _notchDemo = true;
             if (a.StartsWith("--notch-shot=")) { _notchDemo = true; _notchShot = a[13..]; }
         }
-        _notch = new Notch(this) { Out = Send };
+        _notch = new Notch(this) { Out = Send, Dropped = f => { if (f.Length > 0) Eat(f[0]); } };
         _docked = Config.GetBool("docked", false) && Config.GetString("notch", "principal") is not ("apagado" or "off" or "no");
     }
 
@@ -1566,6 +1572,7 @@ public partial class Frog
         };
         bool say = _bubble.Length > 0 && _bubbleT < _bubbleLife;
         if (dragging && _notch.DockZone(_cursor)) input.Kind = NotchKind.Dock;
+        else if (!dragging && _notch.FileOver(_cursor, dt)) input.Kind = NotchKind.Drop;
         else if (_listening) input.Kind = NotchKind.Listening;
         else if (_speaking) { input.Kind = NotchKind.Speaking; input.Text = _bubble; }
         else if (_thinking) input.Kind = NotchKind.Thinking;
@@ -1601,6 +1608,13 @@ public partial class Frog
             case NotchEvent.Calm: _calm = !_calm; break;
             case NotchEvent.Feed: AskFood(); break;
             case NotchEvent.AlertDone: _alertT = 0f; break;
+            case NotchEvent.Game:
+                if (_notch.Caught > 0) _pet?.Feed(Mathf.Min(0.35f, _notch.Caught * 0.015f));
+                _boredom = 0f;
+                _happy = 1.6f;
+                _croakCd = 0f;
+                Croak(_notch.Caught > 0 ? "feliz" : "plop");
+                break;
         }
     }
 

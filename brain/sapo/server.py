@@ -26,7 +26,7 @@ from .phone import PhoneLink, StyleStore
 from .protocol import RELAYED, ProtocolError, decode, encode, relayed
 from .spotify import Spotify
 from .tools import Toolbox
-from . import ia_usage
+from . import ia_usage, mezclador
 from .notch import NotchFeed
 from .reminders import Reminders
 from .vault import KeyStore
@@ -187,7 +187,10 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         tools.attach_clips(brain.clips)
         if config.brain.hermes:
             tools.attach_agents(brain.agents)
-    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None)
+    mixer = mezclador.build()
+    if tools and mixer:
+        tools.attach_mixer(mixer)
+    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer)
     try:
         await ollama.ensure()
         installed = await ollama.models()

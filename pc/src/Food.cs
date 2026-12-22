@@ -240,6 +240,7 @@ public partial class Frog
     void ParseFoodArg(string a)
     {
         if (a.StartsWith("--feed=") && float.TryParse(a[7..], System.Globalization.CultureInfo.InvariantCulture, out var t)) _foodArg = t;
+        if (a.StartsWith("--treat=") && Enum.TryParse<FoodKind>(a[8..], true, out var kind)) (_treatArg, _treatIn) = (kind, 5f);
     }
 
     void AskFood()
@@ -260,7 +261,6 @@ public partial class Frog
         var open = _desk.Areas.FindAll(a => _desk.Allowed(a) && !_desk.FullscreenOn(a.Monitor));
         if (open.Count == 0) return null;
         bool free = open.Contains(here);
-        if (_pinned) return free ? here : null;
         var pick = Config.GetNode("food_monitor")?.ToString() ?? "auto";
         if (int.TryParse(pick, out int at) && at >= 0 && at < _desk.Areas.Count)
         {
@@ -289,7 +289,7 @@ public partial class Frog
         float x;
         if (here)
         {
-            float side = _rng.Randf() < 0.5f ? -1f : 1f, far = _pinned ? _rng.RandfRange(R * 3f, R * 5f) : _rng.RandfRange(R * 5f, R * 14f);
+            float side = _rng.Randf() < 0.5f ? -1f : 1f, far = _rng.RandfRange(R * 5f, R * 14f);
             x = _pos.X + side * far;
             if (x < w.Position.X + unit * 4f || x > w.End.X - unit * 4f) x = _pos.X - side * far;
         }
@@ -297,7 +297,6 @@ public partial class Frog
         x = Mathf.Clamp(x, w.Position.X + unit * 4f, w.End.X - unit * 4f);
         float floor = w.End.Y;
         if (here && _platform is { } p && x > p.X0 + unit * 2f && x < p.X1 - unit * 2f) floor = p.Y;
-        if (_pinned) kind = FoodKind.Mosca;
         float y = kind == FoodKind.Mosca ? (here ? Mathf.Clamp(_pos.Y - R * 1.5f, w.Position.Y + unit * 5f, w.End.Y - unit * 5f) : w.End.Y - R * 4f) : floor;
         _food.Place(kind, new Vector2(x, y), unit, area.Monitor, _rng.Randf() * 6f);
         _huntT = 0f;
@@ -381,7 +380,7 @@ public partial class Frog
             return;
         }
         if (_huntT > 28f && !lmb) { SpawnFood(_desk.AreaAt(_pos)); return; }
-        if (_pinned || _walkT > 0f) return;
+        if (_walkT > 0f) return;
         float dx = f.X - _pos.X, stop = f.X - Mathf.Sign(dx) * R * 3.2f;
         if (_platform is { } p && Mathf.Abs(dx) < R * 11f && f.Y > p.Y - R * 5f && f.Y < p.Y + 4f && f.X > p.X0 && f.X < p.X1)
         {
@@ -398,12 +397,91 @@ public partial class Frog
     {
         _bite = kind;
         _biteValue = FoodArt.Value(kind);
+        _treat = kind;
         _eatT = 0.35f;
         _napTimer = 0f;
         _boredom = Mathf.Max(0f, _boredom - 0.2f);
         _croakCd = 0f;
         Croak("plop");
         DropFood(NextFood());
+    }
+
+    FoodKind? _treat;
+    float _hotT, _shineT, _treatIn;
+    FoodKind _treatArg;
+
+    void Digest()
+    {
+        if (_treat is not { } kind) return;
+        _treat = null;
+        switch (kind)
+        {
+            case FoodKind.Mosca:
+                _jumpTimer = 0f;
+                _pet?.Boost(0.03f, 0f);
+                break;
+            case FoodKind.Fresa:
+                _happy = 1.6f;
+                _pet?.Boost(0f, 0.12f);
+                break;
+            case FoodKind.Manzana:
+                _shineT = 1.8f;
+                _pet?.Boost(0.15f, 0.02f);
+                break;
+            case FoodKind.Galleta:
+                if (!_docked) StartDance();
+                _pet?.Boost(0.05f, 0.06f);
+                break;
+            case FoodKind.Sushi:
+                _hotT = 2.6f;
+                _happy = 0f;
+                _croakCd = 0f;
+                Croak("sorpresa");
+                break;
+        }
+    }
+
+    void StepTreat(float dt)
+    {
+        if (_treatIn > 0f && (_treatIn -= dt) <= 0f) Swallow(_treatArg);
+        bool hot = _hotT > 0f;
+        _hotT = Mathf.Max(0f, _hotT - dt);
+        _shineT = Mathf.Max(0f, _shineT - dt);
+        if (hot && _hotT <= 0f) _happy = 1f;
+    }
+
+    IEnumerable<(Vector2 P, float S, float A)> Steam()
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            float k = Mathf.PosMod(_time * 0.9f + i / 3f, 1f), side = i % 2 == 0 ? -1f : 1f;
+            yield return (_pos - Origin + new Vector2(side * R * (1f + 0.7f * k), -R * (0.75f + 0.9f * k) - _hop.V), R * (0.1f + 0.16f * k), (1f - k) * Mathf.Min(1f, _hotT * 2f));
+        }
+    }
+
+    void DrawTreat()
+    {
+        if (_hotT > 0f)
+        {
+            float glow = Mathf.Min(1f, _hotT);
+            foreach (int side in new[] { -1, 1 }) DrawCircle(_pos - Origin + new Vector2(side * R * 0.62f, R * 0.02f - _hop.V), R * 0.2f, new Color(1f, 0.25f, 0.15f, 0.55f * glow), true, -1f, true);
+            foreach (var (p, s, al) in Steam()) DrawCircle(p, s, new Color(1f, 1f, 1f, 0.75f * al), true, -1f, true);
+        }
+        if (_shineT <= 0f) return;
+        for (int i = 0; i < 5; i++)
+        {
+            float k = 1f - _shineT / 1.8f, tw = Mathf.Abs(Mathf.Sin(k * 9f + i * 1.3f)) * Mathf.Min(1f, _shineT * 2f);
+            var c = _pos - Origin + Vector2.Up.Rotated((i - 2) * 0.62f) * R * (1.55f + 0.25f * k);
+            float s = R * 0.2f * tw;
+            if (s < 1f) continue;
+            var col = new Color(1f, 0.93f, 0.55f, tw);
+            DrawColoredPolygon(new[] { c + new Vector2(0f, -s), c + new Vector2(s * 0.28f, -s * 0.28f), c + new Vector2(s, 0f), c + new Vector2(s * 0.28f, s * 0.28f), c + new Vector2(0f, s), c + new Vector2(-s * 0.28f, s * 0.28f), c + new Vector2(-s, 0f), c + new Vector2(-s * 0.28f, -s * 0.28f) }, col);
+        }
+    }
+
+    void AddTreatRegion(List<Vector2> pts)
+    {
+        if (_hotT > 0f || _shineT > 0f) AddCircle(pts, _pos - Origin + new Vector2(0f, -R * 0.4f - _hop.V), R * 2.1f);
     }
 
     void DrawCarry()

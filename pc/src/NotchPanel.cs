@@ -9,11 +9,12 @@ namespace Sapo;
 public sealed partial class Notch
 {
     const float PageTop = 80f;
-    static readonly string[] AllPages = { "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "ia" };
+    static readonly string[] AllPages = { "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia" };
     static readonly Dictionary<string, (string Icon, string Name)> PageInfo = new()
     {
         ["inicio"] = ("layout-grid", "Inicio"), ["musica"] = ("music", "Música"), ["avisos"] = ("bell", "Avisos"), ["agenda"] = ("calendar-days", "Agenda"),
         ["tiempo"] = ("timer", "Tiempo"), ["sistema"] = ("activity", "Sistema"), ["herramientas"] = ("sparkles", "Herramientas"), ["ia"] = ("gauge", "Uso de IA"),
+        ["portapapeles"] = ("clipboard", "Portapapeles"), ["volumen"] = ("volume-2", "Volumen"), ["juego"] = ("bug", "Moscas"),
     };
     static readonly (string Id, string Icon, string Name)[] Tools =
     {
@@ -33,7 +34,7 @@ public sealed partial class Notch
 
     readonly List<HitBox> _hits = new();
     Action _pending;
-    int _hot = -1, _diskFree, _calShift, _noticeAt, _pomo;
+    int _hot = -1, _diskFree, _calShift, _noticeAt, _clipAt, _pomo;
     float _oy, _pageT = 1f, _tabX = -1f, _tabV, _tabGoal, _slide;
     bool _bottom, _useClaude = true, _useCodex = true;
     string _page = "inicio", _pagesKey = "?";
@@ -81,6 +82,7 @@ public sealed partial class Notch
             _page = page;
             _pageT = 0f;
             _noticeAt = 0;
+            _clipAt = 0;
             _calShift = 0;
         }
         _detail = true;
@@ -140,12 +142,13 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "ia", "Alert", "Listening", "Thinking", "Speaking", "Say", "Hermes", "Dock" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Hermes", "Dock" };
 
     public void DemoStep(string id)
     {
         _detail = Array.IndexOf(AllPages, id) >= 0;
         if (_detail) Go(id);
+        if (id == "juego") StartGame();
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
         if (_ia.Count > 0) return;
         _ia.Add(new IaRow("Claude Code", "claude", 38f, 61f, DateTimeOffset.Now.AddMinutes(134)));
@@ -275,16 +278,17 @@ public sealed partial class Notch
     void PaintAlert(Rect2 r, float a)
     {
         bool rem = _alertKind == "reminder";
+        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", "agenda"), "ia" => ("gauge", "ia"), "battery" => ("battery", "sistema"), "clip" => ("clipboard", "portapapeles"), _ => ("bell", "avisos") };
         Hit(r.Grow(-3f), () =>
         {
-            Go(rem ? "agenda" : "avisos");
+            Go(page);
             _hover = true;
             _leaveT = 0f;
             _event = NotchEvent.AlertDone;
         }, a, 14);
         var box = new Rect2(r.Position + new Vector2(12f, 12f), new Vector2(36f, 36f));
         Round(box, 10, new Color(rem ? Amber : Red, 0.2f * a));
-        Ico(rem ? "alarm-clock" : "bell", box.GetCenter(), 19f, new Color(rem ? Amber : Red, a));
+        Ico(icon, box.GetCenter(), 19f, new Color(rem ? Amber : Red, a));
         float x = box.End.X + 12f, w = r.End.X - 16f - x;
         var title = _alertTitle.Length > 0 ? _alertTitle : _alertApp;
         var sub = _alertText.Length > 0 ? _alertApp + " · " + _alertText : _alertTitle.Length > 0 ? _alertApp : "Notificación nueva";
@@ -327,6 +331,9 @@ public sealed partial class Notch
             case "sistema": PageSystem(x0, w, b); break;
             case "herramientas": PageTools(x0, w, b); break;
             case "ia": PageIa(x0, w, b); break;
+            case "portapapeles": PageClips(x0, w, b); break;
+            case "volumen": PageVolume(x0, w, b); break;
+            case "juego": PageGame(x0, w, b); break;
             default: PageHome(x0, w, b, false); break;
         }
         _rise = keep;
@@ -339,7 +346,10 @@ public sealed partial class Notch
         "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
         "agenda" => 210f,
         "tiempo" => 142f,
-        "sistema" => 196f,
+        "sistema" => NotchData.Batteries.Count > 0 ? 242f : 196f,
+        "portapapeles" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
+        "volumen" => !NotchData.HasAudio || NotchData.Outs.Count == 0 ? 84f : 34f + Mathf.Max(1, Mathf.Min(AppRows, NotchData.Apps.Count)) * 44f - Pad,
+        "juego" => GameH,
         "herramientas" => 138f,
         "ia" => _ia.Count == 0 ? 84f : Mathf.Min(6, _ia.Count) * IaRowH - Pad,
         _ => PageHome(0f, w, 0f, true),
@@ -658,6 +668,7 @@ public sealed partial class Notch
             Graph(new Rect2(r.Position.X + 12f, r.Position.Y + 32f, tw - 24f, 31f), it.Data, it.Max, it.Col, a);
         }
         y += 2f * (72f + Pad);
+        PaintBatteries(x0, y + 46f, w, a);
         bool bat = SysStats.Battery >= 0;
         float dw = bat ? tw : w;
         Card(new Rect2(x0, y, dw, 40f), a);
@@ -687,6 +698,7 @@ public sealed partial class Notch
                 if (off) return;
                 if (t.Id == "chat") _event = NotchEvent.Chat;
                 else if (t.Id == "calma") _event = NotchEvent.Calm;
+                else if (t.Id == "portapapeles" && _pages.Contains("portapapeles") && !NotchData.ClipsOff) { Go("portapapeles"); return; }
                 else NotchTools.Run(t.Id, _hwnd);
                 if (t.Id is "captura" or "portapapeles" or "chat") { _hover = _detail = false; }
             }, a, 12);

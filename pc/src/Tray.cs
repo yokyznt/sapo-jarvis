@@ -57,7 +57,6 @@ public partial class Frog
     {
         yield return ("prefs", "Preferencias…");
         yield return ("energy", _energy == Energy.Zen ? "Energía normal" : "Calmar");
-        yield return ("pin", _pinned ? "Soltar del nenúfar" : "Fijar en nenúfar");
         yield return ("clip", "Clipear");
         yield return ("hide", _userHidden ? "Mostrar" : "Ocultar");
         yield return ("quit", "Salir");
@@ -114,11 +113,6 @@ public partial class Frog
                 _energy = _energy == Energy.Zen ? Energy.Normal : Energy.Zen;
                 Config.Set("energy", JsonValue.Create(_energy.ToString()));
                 ResetJumpTimer();
-                break;
-            case "pin":
-                if (_state == State.Held) break;
-                if (_pinned) Unpin();
-                else if (Grounded) Pin(new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 8f));
                 break;
             case "clip":
                 if (!_wsOpen) { Say("No tengo cerebro conectado para clipear."); break; }
