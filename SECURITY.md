@@ -67,7 +67,14 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`), notas (`tool
 - Si le pides detalles de lo que Hermes acaba de terminar, ese texto sí va a tu modelo para resumirlo.
 - Escribir en un chat usa la app de Hermes o el programa oficial de Claude, con tu propia sesión. El mensaje llega al proveedor que tengas configurado ahí.
 - Si la orden la interpreta el modelo, te enseña el chat y el texto, y espera tu confirmación. Si las reglas locales la entienden y nombras el chat, se manda directo.
-- Se apaga con la opción de Hermes en Preferencias.
+- Se apaga en Preferencias → Cerebro → Privacidad.
+
+## Portapapeles
+
+- El historial guarda hasta 20 textos por una hora, solo en memoria (`portapapeles.py`). Nunca se escribe en disco y se puede apagar.
+- No entra lo que un gestor de contraseñas marca como privado, lo copiado en una ventana de la lista negra ni lo que parece una llave o token. Una contraseña copiada de otro lado sin esa marca sí entra.
+- «Qué copié» se contesta en el globo, sin modelo. Si pides algo como «traduce lo que copié», ese texto sí va a tu modelo, salvo que esté marcado como privado.
+- Copiar y pegar solo ocurre cuando lo pides, nunca en pantalla completa, y no pega varias líneas en una terminal.
 
 ## Controles
 

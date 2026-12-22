@@ -19,6 +19,7 @@ from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm
 from .agentes import AgentError
+from .portapapeles import ClipError
 from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
@@ -259,6 +260,7 @@ class Toolbox:
         self.spotify = spotify
         self.in_game = False
         self.pc = pc
+        self.clips: Any = None
         self.fetch = fetch
         self.agent = agent
         self.clipper = clipper
@@ -275,6 +277,20 @@ class Toolbox:
         self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
         self.whatsapp: Any = None
         self.tools = {t.name: t for t in self.build()}
+
+    def attach_clips(self, clips: Any) -> None:
+        self.clips = clips
+        for tool in (
+            Tool("copy_selection", "Copia lo que el usuario tiene seleccionado en su ventana actual.", {}, (), self.copy_selection, desktop=True),
+            Tool("paste", "Pega en la ventana actual. text: texto a pegar; vacío pega lo que ya está copiado.", {"text": text("texto a pegar")}, (), self.paste, desktop=True),
+        ):
+            self.tools[tool.name] = tool
+
+    async def copy_selection(self, a, ask) -> str:
+        return await self.call(self.clips.copy)
+
+    async def paste(self, a, ask) -> str:
+        return await self.call(self.clips.paste, str(a.get("text") or "") or None)
 
     def attach_agents(self, agents: Any) -> None:
         self.agents = agents
@@ -507,7 +523,7 @@ class Toolbox:
         self.in_game = game
         try:
             return Result(await tool.handler(args, ask))
-        except (ToolError, WhatsAppError, AgentError) as e:
+        except (ToolError, WhatsAppError, AgentError, ClipError) as e:
             return Result(f"error: {e}", ok=False)
         except Exception as e:
             log.warning("la herramienta %s falló: %r", name, e)
@@ -750,7 +766,7 @@ class Toolbox:
         return f"ok: nota guardada en {path}"
 
     async def clipboard_read(self, a, ask) -> str:
-        content = await self.call(self.pc.clipboard)
+        content = await self.call(self.clips.current if self.clips else self.pc.clipboard)
         if not content:
             return "el portapapeles está vacío o no tiene texto"
         return "portapapeles: " + content[:1000]

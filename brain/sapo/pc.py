@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+PRIVATE_FORMATS = ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "Clipboard Viewer Ignore")
 
 
 @dataclass(frozen=True)
@@ -289,6 +290,46 @@ class WindowsPC:
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
         user32.SendInput(len(events), array, ctypes.sizeof(INPUT))
+
+    def combo(self, *vks: int) -> None:
+        import ctypes
+
+        user32 = ctypes.WinDLL("user32")
+        extra = {0x2D: 1}
+        for vk in vks:
+            user32.keybd_event(vk, 0, extra.get(vk, 0), 0)
+        for vk in reversed(vks):
+            user32.keybd_event(vk, 0, extra.get(vk, 0) | 2, 0)
+
+    def held(self) -> bool:
+        import ctypes
+
+        user32 = ctypes.WinDLL("user32")
+        user32.GetAsyncKeyState.restype = ctypes.c_short
+        return any(user32.GetAsyncKeyState(vk) < 0 for vk in (0x01, 0x02, 0x10, 0x11, 0x12, 0x5B, 0x5C))
+
+    def clipboard_seq(self) -> int:
+        import ctypes
+
+        return int(ctypes.WinDLL("user32").GetClipboardSequenceNumber())
+
+    def clipboard_any(self) -> bool:
+        import ctypes
+
+        return bool(ctypes.WinDLL("user32").CountClipboardFormats())
+
+    def clipboard_private(self) -> bool:
+        import ctypes
+
+        user32 = ctypes.WinDLL("user32")
+        return any(user32.IsClipboardFormatAvailable(user32.RegisterClipboardFormatW(name)) for name in PRIVATE_FORMATS)
+
+    def clear_clipboard(self) -> None:
+        _, user32, _ = self.clipboard_api()
+        try:
+            user32.EmptyClipboard()
+        finally:
+            user32.CloseClipboard()
 
     def media_key(self, action: str) -> None:
         self.send_keys([MEDIA_KEYS[action]])

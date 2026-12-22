@@ -25,6 +25,7 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
+from . import portapapeles
 from .agentes import AgentError, Agents, Order, understand
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
@@ -94,6 +95,7 @@ class Brain:
         self.agents = Agents()
         self.agents.hermes_order = self.order_hermes
         self.agents.announce = self.agent_done
+        self.clips: portapapeles.Clips | None = None
         self.hermes_pending: list[str] = []
         self.projects = projects or []
         self.hermes_batch: list[tuple[str, bool]] = []
@@ -319,6 +321,18 @@ class Brain:
 
     async def agent_done(self, line: str, ok: bool) -> None:
         await self.send(say(line, "happy" if ok else "annoyed", private=True))
+
+    async def on_clips(self, order: portapapeles.Order) -> Reply:
+        assert self.clips is not None
+        if self.game and order.op not in ("show", "list", "clear", "copy_text"):
+            return self.canned("game_block")
+        try:
+            line, mood = await asyncio.to_thread(self.clips.run, order), "happy"
+        except portapapeles.ClipError as e:
+            line, mood = f"{e}"[:1].upper() + f"{e}"[1:] + ".", "annoyed"
+        except OSError:
+            line, mood = "El portapapeles está ocupado. Inténtalo otra vez.", "annoyed"
+        return Reply(clip(line, MAX_SAY), mood, private=True)
 
     async def on_agents(self, order: Order) -> Reply:
         agents = self.agents
@@ -956,6 +970,10 @@ class Brain:
         macro = self.macro_for(text) if macros else None
         if macro is not None:
             await self.run_macro(macro)
+            return
+        clip_order = portapapeles.understand(text) if self.clips is not None else None
+        if clip_order is not None:
+            await self.deliver(await self.on_clips(clip_order))
             return
         order = understand(text) if self.config.brain.hermes else None
         if order is not None:

@@ -31,6 +31,7 @@ from .notch import NotchFeed
 from .reminders import Reminders
 from .vault import KeyStore
 from .limpieza import clean_old
+from .portapapeles import Clips
 from .whatsapp import WhatsApp
 
 log = logging.getLogger("sapo.server")
@@ -182,6 +183,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     if tools:
         tools.reminders = reminders
         tools.attach_whatsapp(whatsapp)
+        brain.clips = Clips(tools.pc, read_foreground, lambda: config.brain.blacklist, lambda: config.brain.clip_history)
+        tools.attach_clips(brain.clips)
         if config.brain.hermes:
             tools.attach_agents(brain.agents)
     feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None)
@@ -203,6 +206,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         hub.spawn(ia_usage.watch())
         hub.spawn(feed.run())
         hub.spawn(whatsapp.run())
+        if brain.clips:
+            hub.spawn(brain.clips.watch())
         if spotify.pages():
             hub.spawn(spotify.library())
         if autonomous:

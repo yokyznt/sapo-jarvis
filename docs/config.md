@@ -26,6 +26,8 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "ambient": true,
     "attention": true,
     "vision": true,
+    "hermes": true,
+    "clip_history": true,
     "blacklist": ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
   },
   "voice": {

@@ -25,6 +25,7 @@ class FakePC:
         self.level = 50
         self.muted = False
         self.clip = "hola portapapeles"
+        self.seq = 1
         self.apps = {"Spotify", "Google Chrome", "Visual Studio Code"}
         self.wins = [
             Window(1, "YouTube - Google Chrome", "chrome.exe"),
