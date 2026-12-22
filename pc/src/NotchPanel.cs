@@ -301,6 +301,7 @@ public sealed partial class Notch
         {
             if (Array.IndexOf(_abajo, Pets[i]) < 0) continue;
             Icon(Pets[i], new Vector2(px, ty + 14f), 7.5f, a);
+            if (Pets[i] == "hambre") Hit(new Rect2(px - 12f, ty + 2f, 24f, 24f), () => _event = NotchEvent.Feed, a, 8);
             px -= 25f;
         }
         float left = x0 + _pages.Count * 34f + 8f;

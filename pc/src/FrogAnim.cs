@@ -129,7 +129,10 @@ public partial class Frog
     float _animT, _workT, _sadT, _laughT, _hideT, _petT, _hoverT, _petCd, _walkT, _walkDir, _walkSpeed, _yawnT = -1f, _wiggleT, _thinkA, _workA;
     int _wiggleSide = 1;
     readonly Spring _eyeJoy = new(), _eyeSad = new(), _eyeWide = new(), _frown = new();
+    readonly Spring _lid = new(), _lidTilt = new(), _plead = new(), _spark = new();
     StyleBoxFlat _lidStyle;
+
+    float Tired => _pet == null ? 0f : 1f - Mathf.SmoothStep(0.1f, 0.42f, _pet.Energy);
 
     bool Talking => _speaking || _animForced == FrogState.Speaking;
     bool ShowListen => _listening || _animForced == FrogState.Listening;
@@ -197,6 +200,15 @@ public partial class Frog
         _eyeSad.To(_pose.Sad, 120f, 20f, dt);
         _eyeWide.To(_pose.Wide, 200f, 22f, dt);
         _frown.To(_pose.Frown, 120f, 20f, dt);
+        bool awake = _state != State.Sleep && _eatT < 0f && _scare <= 0f;
+        bool craving = awake && (FoodNear || _foodCarry);
+        bool mad = awake && _madT > 0f;
+        float need = awake && !craving && !mad && _happy <= 0f ? Starving : 0f;
+        float tired = awake && !craving && !mad && _happy <= 0f && !_listening && !_speaking ? Tired : 0f;
+        _plead.To(need, 90f, 18f, dt);
+        _spark.To(craving ? 1f : 0f, 200f, 22f, dt);
+        _lid.To(mad ? 0.3f : Mathf.Max(0.36f * tired, 0.16f * need), 160f, 22f, dt);
+        _lidTilt.To(mad ? 1f : -0.75f * need * (1f - tired), 160f, 22f, dt);
         _thinkA = Mathf.MoveToward(_thinkA, ShowThink ? 1f : 0f, dt * 3f);
         _workA = Mathf.MoveToward(_workA, _anim == FrogState.Working ? 1f : 0f, dt * 3f);
     }

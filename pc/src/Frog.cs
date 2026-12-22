@@ -7,7 +7,7 @@ namespace Sapo;
 public partial class Frog : Node2D
 {
     enum State { Idle, Crouch, Air, Held, Tongue, Sleep, Dance }
-    enum Grab { Cursor, Window }
+    enum Grab { Cursor, Window, Food }
 
     sealed class Spring
     {
@@ -125,6 +125,7 @@ public partial class Frog : Node2D
             if (a.StartsWith("--accessory=")) _argAcc = a[12..];
             if (a.StartsWith("--mood=") && Enum.TryParse<Palette.Mood>(a[7..], true, out var md)) _argMood = md;
             ParseAnimArg(a);
+            ParseFoodArg(a);
             if (a == "--menu") _argMenu = 2.5f;
             if (a.StartsWith("--fake-game="))
             {
@@ -278,6 +279,7 @@ public partial class Frog : Node2D
         Animate(dt);
         PollBrain(dt);
         UpdatePet();
+        UpdateFood(dt);
         UpdateNotch(dt);
         TickTray(dt);
         TickUpdate(dt);
@@ -293,6 +295,7 @@ public partial class Frog : Node2D
         _fpsCur = _cursor;
         _nearT -= dt;
         if (_nearT > 0f) fps = Math.Max(fps, 30);
+        if (_food is { Moving: true }) fps = Math.Max(fps, 60);
         if (_docked || _userHidden) fps = 8;
         if (_notch != null) fps = Math.Max(fps, _notch.Fps);
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
@@ -793,6 +796,11 @@ public partial class Frog : Node2D
             case 0:
                 _tongueT = Mathf.Min(1f, _tongueT + dt / 0.16f);
                 var goal = _grab == Grab.Cursor ? _cursor : _tongueTo;
+                if (_grab == Grab.Food)
+                {
+                    if (!FoodSeen) { Retract(); return; }
+                    goal = _food.Pos;
+                }
                 if (_grab == Grab.Window && Desktop.BoundsOf(_tongueHwnd) is { } r) goal = (Vector2)r.Position + _winGrabOffset;
                 _tip = mouth.Lerp(goal, EaseOut(_tongueT));
                 if (_tongueT >= 1f)
@@ -800,6 +808,13 @@ public partial class Frog : Node2D
                     _tonguePhase = 1;
                     _tongueT = 0f;
                     _tongueFrom = goal;
+                    if (_grab == Grab.Food)
+                    {
+                        _bite = _food.Kind;
+                        _foodCarry = true;
+                        _food.Hide();
+                        break;
+                    }
                     if (_grab == Grab.Window)
                     {
                         if (Desktop.OuterPosition(_tongueHwnd) is not { } o) { Retract(); return; }
@@ -807,6 +822,11 @@ public partial class Frog : Node2D
                     }
                     SendEvent(_grab == Grab.Cursor ? "stole_cursor" : "moved_window");
                 }
+                break;
+            case 1 when _grab == Grab.Food:
+                _tongueT = Mathf.Min(1f, _tongueT + dt / 0.24f);
+                _tip = _tongueFrom.Lerp(mouth, EaseInOut(_tongueT));
+                if (_tongueT >= 1f) EndTongue();
                 break;
             case 1:
                 if (!CanTouch || Win32.KeyDown(0x01)) { Retract(); return; }
@@ -840,6 +860,7 @@ public partial class Frog : Node2D
     {
         _tonguePhase = -1;
         if (_state == State.Tongue) _state = State.Idle;
+        if (_foodCarry) Swallow(_bite);
     }
 
     void StartStomp(IntPtr h)

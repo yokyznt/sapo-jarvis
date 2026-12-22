@@ -140,10 +140,42 @@ public partial class Frog
         DrawColoredPolygon(pts, col);
     }
 
+    void DrawLidded(float w, float h, float cut, float skew)
+    {
+        float r = w * 0.5f, half = h * 0.5f - r;
+        const int n = 16;
+        var eye = new Vector2[2 * n + 2];
+        for (int i = 0; i <= n; i++)
+        {
+            float a = Mathf.Pi + Mathf.Pi * i / n, b = Mathf.Pi * i / n;
+            eye[i] = new Vector2(Mathf.Cos(a) * r, -half + Mathf.Sin(a) * r);
+            eye[n + 1 + i] = new Vector2(Mathf.Cos(b) * r, half + Mathf.Sin(b) * r);
+        }
+        var keep = new[] { new Vector2(-w, cut - skew * 2f), new Vector2(w, cut + skew * 2f), new Vector2(w, h), new Vector2(-w, h) };
+        var shape = Largest(Geometry2D.IntersectPolygons(eye, keep));
+        if (shape == null || Geometry2D.TriangulatePolygon(shape).Length == 0) { DrawCapsule(w, h, Ink); return; }
+        DrawColoredPolygon(shape, Ink);
+        var loop = new Vector2[shape.Length + 1];
+        shape.CopyTo(loop, 0);
+        loop[^1] = shape[0];
+        DrawPolyline(loop, Ink, 1.5f, true);
+    }
+
+    void DrawSpark(Vector2 c, float r)
+    {
+        var p = new Vector2[32];
+        for (int i = 0; i < p.Length; i++)
+        {
+            float a = Mathf.Tau * i / p.Length, k = Mathf.Pow(Mathf.Abs(Mathf.Cos(2f * a)), 1.6f);
+            p[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * (0.36f + 0.64f * k);
+        }
+        DrawColoredPolygon(p, Colors.White);
+    }
+
     void DrawEye(Transform2D xf, int side)
     {
         var (p, f) = EyeOnSphere(side);
-        float big = EyeScale * (1f + 0.1f * _eyeWide.V);
+        float big = EyeScale * (1f + 0.1f * _eyeWide.V + 0.07f * _plead.V + 0.1f * _spark.V);
         float w = R * 39f * Jelly.Unit * big, h = R * 57f * Jelly.Unit * big * (1f - 0.1f * _eyeSad.V);
         bool closed = _scare <= 0f && (_state == State.Sleep || _eyeOpen.V < 0.3f);
         bool happy = !closed && _scare <= 0f && _eatT < 0f && (_happy > 0f || _eyeJoy.V > 0.5f || (_state == State.Dance && DanceBounce > 0.5f));
@@ -160,11 +192,16 @@ public partial class Frog
         }
         float k = Mathf.Clamp(_eyeOpen.V, 0.25f, 1.05f) * (1f - 0.3f * Mathf.Clamp(_eyeJoy.V * 2f, 0f, 1f)) * (Talking ? 1f - 0.14f * Mathf.Clamp(_mouthOpen.V, 0f, 1f) : 1f);
         DrawSetTransformMatrix(xf * new Transform2D(side * 0.14f * _eyeSad.V, new Vector2(f.X, f.Y * k), 0f, p));
-        DrawCapsule(w, h, Ink);
-        float u = w / 30f;
-        DrawCircle(new Vector2(4.5f * u, -10.5f * u), 6.8f * u * (_scare > 0f ? 1.4f : 1f) * (1f + 0.3f * _eyeSad.V), Colors.White, true, -1f, true);
-        DrawCircle(new Vector2(-2f * u, -2.5f * u), 2.2f * u, new Color(1f, 1f, 1f, 0.8f), true, -1f, true);
-        DrawCircle(new Vector2(-4.5f * u, h * 0.22f), 2.6f * u * (1f + 0.5f * _eyeSad.V), new Color(1f, 1f, 1f, 0.45f + 0.35f * _eyeSad.V), true, -1f, true);
+        float lid = Mathf.Clamp(_lid.V, 0f, 0.6f), slant = _lidTilt.V;
+        float cut = -h * 0.5f + h * lid;
+        if (lid > 0.02f) DrawLidded(w, h, cut, -side * slant * w * 0.3f);
+        else DrawCapsule(w, h, Ink);
+        float u = w / 30f, soft = Mathf.Max(_eyeSad.V, _plead.V);
+        float top = Mathf.Max(-10.5f * u, cut + 9.5f * u + Mathf.Abs(slant) * w * 0.12f);
+        if (_spark.V > 0.3f) DrawSpark(new Vector2(3.5f * u, top + 1.5f * u), 10.5f * u * _spark.V);
+        else DrawCircle(new Vector2(4.5f * u, top), 6.8f * u * (_scare > 0f ? 1.4f : 1f) * (1f + 0.3f * soft), Colors.White, true, -1f, true);
+        if (_spark.V <= 0.3f && lid < 0.2f) DrawCircle(new Vector2(-2f * u, -2.5f * u + 5f * u * _plead.V), 2.2f * u, new Color(1f, 1f, 1f, 0.8f), true, -1f, true);
+        DrawCircle(new Vector2(-4.5f * u, h * 0.22f), 2.6f * u * (1f + 0.5f * soft), new Color(1f, 1f, 1f, 0.45f + 0.35f * soft), true, -1f, true);
         if (_flash > 0f) DrawCircle(new Vector2(-w * 0.1f, -h * 0.12f), h * 0.32f * (_flash / 0.55f), new Color(1f, 1f, 1f, _flash / 0.55f), true, -1f, true);
         DrawSetTransformMatrix(xf);
     }

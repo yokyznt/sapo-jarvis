@@ -139,14 +139,14 @@ public partial class Frog
         return false;
     }
 
-    bool HopMonitor()
+    bool HopMonitor(Rect2I? only = null)
     {
         if (_pinned || _state != State.Idle) return false;
         var cur = _desk.AreaAt(_pos).Work;
         var opts = new List<(Rect2I w, int dir)>();
         foreach (var a in _desk.Areas)
         {
-            if (!_desk.Allowed(a) || a.Work == cur) continue;
+            if (!_desk.Allowed(a) || a.Work == cur || only is { } o && a.Work != o) continue;
             var w = a.Work;
             bool xo = w.Position.X < cur.End.X - R * 3 && w.End.X > cur.Position.X + R * 3;
             bool yo = w.Position.Y < cur.End.Y - R * 3 && w.End.Y > cur.Position.Y + R * 3;
@@ -194,6 +194,7 @@ public partial class Frog
         _menuT = 0f;
         _menuIdle = 0f;
         Add("talk", "Hablarle");
+        Add("feed", "Darle de comer");
         Add("pin", _pinned ? "Soltar" : "Fijar aquí");
         Add("sleep", _calm ? "Despertar" : "Dormir");
         Add("accessory", "Accesorio: " + _acc.Name);
@@ -286,6 +287,10 @@ public partial class Frog
             case "talk":
                 CloseMenu();
                 OpenChat();
+                return;
+            case "feed":
+                CloseMenu();
+                AskFood();
                 return;
             case "pin":
                 CloseMenu();

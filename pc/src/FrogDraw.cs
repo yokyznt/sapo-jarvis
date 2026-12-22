@@ -147,7 +147,7 @@ public partial class Frog
         var (l, r, er) = Eyes();
         AddCircle(pts, xf * l, er + 7f);
         AddCircle(pts, xf * r, er + 7f);
-        if (_tonguePhase >= 0) AddCircle(pts, _tip - Origin, R * 0.25f);
+        if (_tonguePhase >= 0) AddCircle(pts, _tip - Origin, _grab == Grab.Food ? Mathf.Max(20f, R * 0.64f) : R * 0.25f);
         var o = _pos - Origin;
         if (ShowListen) { AddCircle(pts, o + new Vector2(R * 1.25f, -R * 0.2f), R * 0.8f); AddCircle(pts, o + new Vector2(-R * 1.25f, -R * 0.2f), R * 0.8f); }
         if (_state is State.Sleep or State.Dance || _happy > 0f)
@@ -226,6 +226,8 @@ public partial class Frog
             DrawLine(m, tip, TongueColor, R * 0.16f, true);
             DrawCircle(tip, R * 0.14f, TongueColor, true, -1f, true);
         }
+        DrawSetTransformMatrix(Transform2D.Identity);
+        DrawCarry();
 
         DrawSetTransformMatrix(Transform2D.Identity);
         var o = _pos - Origin;

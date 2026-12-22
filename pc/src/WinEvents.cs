@@ -480,6 +480,7 @@ public partial class Frog
     bool ReactGaze(float dt)
     {
         if (_eatT >= 0f) { _gazeTarget = Vector2.Zero; return true; }
+        if (FoodNear) { _gazeTarget = Toward(_food.Pos); return true; }
         if (_peekT <= 0f) return false;
         _peekT -= dt;
         _gazeTarget = _peekGaze;

@@ -9,7 +9,7 @@ namespace Sapo;
 
 public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Hermes, Alert, Detail, Dock }
 
-public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone }
+public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone, Feed }
 
 public struct NotchInput
 {
@@ -1480,6 +1480,7 @@ public partial class Frog
                 break;
             case NotchEvent.Chat: RunMenu("talk"); break;
             case NotchEvent.Calm: _calm = !_calm; break;
+            case NotchEvent.Feed: AskFood(); break;
             case NotchEvent.AlertDone: _alertT = 0f; break;
         }
     }
