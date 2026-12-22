@@ -48,12 +48,79 @@ public partial class Frog
     Color _tint = Palette.Body;
     Palette.Mood? _argMood;
 
+    enum Felt { None, Happy, Laugh, Annoyed, Angry, Sad, Scared, Sleepy }
+    Felt _felt, _feltForced;
+    float _feltT;
+
+    static Felt FeltOf(string mood) => mood switch
+    {
+        "happy" => Felt.Happy,
+        "laugh" => Felt.Laugh,
+        "annoyed" => Felt.Annoyed,
+        "angry" => Felt.Angry,
+        "sad" => Felt.Sad,
+        "scared" => Felt.Scared,
+        "sleepy" => Felt.Sleepy,
+        _ => Felt.None,
+    };
+
+    void Feel(string mood)
+    {
+        _felt = FeltOf(mood);
+        _feltT = _felt == Felt.Angry ? 9f : 5f;
+        if (_felt == Felt.None) return;
+        _madT = _sadT = _laughT = 0f;
+        if (_felt == Felt.Happy) _happy = Mathf.Max(_happy, 1.2f);
+        if (_felt == Felt.Angry && Grounded && _state != State.Sleep) _hop.Vel += R * 6f;
+    }
+
+    void HoldFelt(float dt)
+    {
+        if (_feltForced != Felt.None) { _felt = _feltForced; _feltT = 5f; }
+        if (_felt == Felt.None) return;
+        if (_speaking || _streaming) _feltT = Mathf.Max(_feltT, _felt == Felt.Angry ? 5f : 1.5f);
+        else _feltT -= dt;
+        if (_feltT <= 0f || _state == State.Sleep) { _felt = Felt.None; return; }
+        switch (_felt)
+        {
+            case Felt.Annoyed or Felt.Angry: _madT = Mathf.Max(_madT, 0.2f); break;
+            case Felt.Sad: _sadT = Mathf.Max(_sadT, 0.2f); break;
+            case Felt.Laugh: _laughT = Mathf.Max(_laughT, 0.2f); break;
+        }
+    }
+
+    AnimPose FeltPose(AnimPose p)
+    {
+        if (_listening || _eatT >= 0f || _state is State.Held or State.Air) return p;
+        float shake = Mathf.Sin(_time * Mathf.Tau * 9f);
+        switch (_felt)
+        {
+            case Felt.Happy: return p with { Joy = Mathf.Max(p.Joy, _speaking ? 0.8f : p.Joy) };
+            case Felt.Laugh:
+                var laugh = FrogAnim.Pose(FrogState.Laugh, _animT, _time, R);
+                return p with { Joy = 1f, Tilt = laugh.Tilt, Hop = laugh.Hop, Stretch = laugh.Stretch };
+            case Felt.Angry: return p with { Joy = 0f, Frown = 1f, Tilt = p.Tilt + shake * 0.022f, Stretch = p.Stretch + 0.04f + 0.02f * Mathf.Sin(_time * 7f) };
+            case Felt.Annoyed: return p with { Joy = 0f, Frown = 1f };
+            case Felt.Sad: return p with { Joy = 0f, Sad = 1f, Frown = 1f, Stretch = -0.06f };
+            case Felt.Scared: return p with { Joy = 0f, Wide = 1f, Tilt = p.Tilt + shake * 0.03f, Stretch = -0.07f };
+        }
+        return p;
+    }
+
     Palette.Mood CurrentMood()
     {
         if (_argMood is { } forced) return forced;
         if (!_wsOpen) return Palette.Mood.NoBrain;
         if (_state == State.Sleep) return Palette.Mood.Sleep;
         if (_listening) return Palette.Mood.Listening;
+        switch (_felt)
+        {
+            case Felt.Angry: return Palette.Mood.Furious;
+            case Felt.Annoyed: return Palette.Mood.Angry;
+            case Felt.Sad: return Palette.Mood.Sad;
+            case Felt.Scared: return Palette.Mood.Scared;
+            case Felt.Happy or Felt.Laugh: return Palette.Mood.Happy;
+        }
         if (_speaking) return Palette.Mood.Speaking;
         if (_thinking) return Palette.Mood.Thinking;
         if (_madT > 0f) return Palette.Mood.Angry;

@@ -44,7 +44,7 @@ def notch_widgets() -> list[dict]:
     out = []
     for w in items if isinstance(items, list) else []:
         if isinstance(w, dict) and isinstance(w.get("id"), str):
-            out.append({"id": w["id"], "name": str(w.get("name", w["id"])), "desc": str(w.get("desc", ""))})
+            out.append({"id": w["id"], "name": str(w.get("name", w["id"])), "desc": str(w.get("desc", "")), **{k: w[k] for k in ("page", "icon") if isinstance(w.get(k), str)}})
     return out
 
 

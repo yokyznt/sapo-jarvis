@@ -71,22 +71,18 @@
 </div>
 </div>
 <h2 class="nh">Contenido</h2>
-<p class="hint nh-sub">Es tu notch tal cual. Arrastra para mover y usa la × para quitar.</p>
+<p class="hint nh-sub">Es tu notch tal cual. Toca una página para abrirla y cambiar lo que lleva. Arrastra para mover, doble clic para quitar y + para agregar.</p>
 <div class="nstage" id="notch-editor">
 <div class="nn" id="nn">
-<div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div><span class="nn-ico" data-glyph="settings"></span><span class="nn-ico" data-glyph="chevron-up"></span></div>
-<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir">
-<div class="nn-tabs"><div class="nn-pages" id="nn-pages"></div><span id="nn-name"></span><div class="zpets"></div></div>
-<div class="nn-cards"><div class="nn-card"><span><b data-now></b><small data-day></small></span></div><div class="nn-card"><i data-glyph="cloud-sun" class="sun"></i><span><b>21°</b><small>Algo nublado</small></span></div><div class="nn-card"><i data-glyph="alarm-clock" class="sun"></i><span><b>Tomar agua</b><small>12 min</small></span></div></div>
-<div class="nn-song"><i data-glyph="music"></i><span><b>Canción</b><small>Artista</small></span><i data-glyph="skip-back"></i><i data-glyph="pause" class="lit"></i><i data-glyph="skip-forward"></i></div>
-<div class="ztiles"></div><div class="zchips"></div>
+<div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div><button class="nplus" data-add="top" aria-label="Agregar a la barra" title="Agregar a la barra"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+<div class="nn-tabs"><div class="zone zone-pag" data-zone="pag" role="list" aria-label="Páginas"><div class="nn-pages" id="nn-pages"></div></div><button class="nplus" data-add="pag" aria-label="Agregar página" title="Agregar página"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div class="zone zone-tab" data-zone="abajo" role="list" aria-label="Junto a las páginas"><div class="ztitle"></div><div class="zpets"></div></div></div>
+<div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zrows"></div></div>
+<button class="nplus nplus-w" data-add="abajo" aria-label="Agregar al abrir"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Agregar</button>
 </div>
-</div>
-<div class="tray"><div class="tray-h"><strong>Disponibles</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
+<div class="tray"><div class="tray-h"><span id="tray-hint"></span><button class="btn small" id="npage-reset">Restablecer Inicio</button><button class="btn small" id="nlayout-reset">Restablecer todo</button></div></div>
 </div>
 <div class="group">
-<h2>Páginas e IA</h2>
-<div class="row col"><div class="lbl"><h3>Páginas</h3><p class="hint">Toca para quitar o poner. Arrastra para cambiar el orden.</p></div><div class="npages" id="npages" role="list" aria-label="Páginas del panel"></div></div>
+<h2>IA en el notch</h2>
 <div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="claude"></svg><h3>Claude</h3></div><button class="btn small" id="go-accounts">Cuentas</button><label class="switch"><input type="checkbox" data-bind="pc.notch_claude" aria-label="Mostrar Claude"><span></span></label></div>
 <div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="codex"></svg><h3>Codex</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_codex" aria-label="Mostrar Codex"><span></span></label></div>
 </div>
@@ -115,7 +111,26 @@
 </section>
 
 <section id="tab-voz" class="tab" role="tabpanel" hidden>
-<header class="head"><h1>Voz y oído</h1><p>Micrófono, activación y respuesta hablada.</p></header>
+<header class="head"><h1>Voz y oído</h1><p>Cómo suena y cuándo te escucha.</p></header>
+<div class="group" id="his-voice">
+<div class="row top"><div class="lbl"><h2>Su voz</h2><p class="hint" id="voice-hint" aria-live="polite"></p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
+<div id="talk-more">
+<div class="try">
+<div class="keyline"><input type="text" id="try-text" class="field" maxlength="160" spellcheck="false" aria-label="Frase de prueba"><button class="btn primary" id="voice-test">Probar</button></div>
+<div class="moods" id="try-mood" role="group" aria-label="Ánimo de la prueba"></div>
+</div>
+<div class="vhead"><div class="seg" id="voice-filter"><button data-v="">Todas</button><button data-v="f">Agudas</button><button data-v="m">Graves</button></div><button class="btn small" id="voice-lucky">Sorpréndeme</button></div>
+<div class="vgrid" id="voices" role="radiogroup" aria-label="Voz"></div>
+<div class="row"><div class="lbl"><h3>Estilo</h3></div><div class="seg" id="voice-style"></div></div>
+<div class="duo">
+<div class="row"><h3>Tono</h3><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.gemini_pitch" data-type="float" data-fmt="st" id="v-pitch" aria-label="Tono"><output></output></div></div>
+<div class="row"><h3>Velocidad</h3><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.gemini_speed" data-type="float" data-fmt="x" id="v-speed" aria-label="Velocidad"><output></output></div></div>
+<div class="row" id="accent-row"><h3>Acento</h3><select data-bind="brain.accent" data-static aria-label="Acento"><option value="mexicano">Mexicano</option><option value="argentino">Argentino</option><option value="espanol">Español</option><option value="colombiano">Colombiano</option><option value="chileno">Chileno</option><option value="neutro">Neutro</option></select></div>
+<div class="row"><h3>Altavoz</h3><div class="pick"><select id="speaker" data-bind="voice.speaker" aria-label="Altavoz"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
+</div>
+<div class="row"><div class="lbl"><h3>Motor</h3><p class="hint" id="motor-hint"></p></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
+</div>
+</div>
 <div class="group">
 <h2>Escucha</h2>
 <div class="row models" hidden><div class="lbl"><h3>Modelos de voz</h3><p class="hint models-hint" aria-live="polite"></p></div><button class="btn models-go">Descargar</button></div>
@@ -134,17 +149,6 @@
 </details>
 </div>
 </div>
-<div class="group">
-<h2>Respuesta</h2>
-<div class="row"><div class="lbl"><h3>Hablar en voz alta</h3><p class="hint">Apagado contesta solo con globos.</p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
-<div id="talk-more">
-<div class="row"><div class="lbl"><h3>Motor</h3></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
-<div class="row"><div class="lbl"><h3>Voz</h3><p class="hint" id="voice-hint"></p></div><div class="pick"><select id="voice" data-bind="voice.voice" aria-label="Voz"></select><button class="btn" id="voice-test">Probar</button></div></div>
-<div class="row"><div class="lbl"><h3>Tono</h3></div><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.pitch" data-type="float" data-fmt="st" aria-label="Tono"><output></output></div></div>
-<div class="row"><div class="lbl"><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.speed" data-type="float" data-fmt="x" aria-label="Velocidad"><output></output></div></div>
-<div class="row"><div class="lbl"><h3>Altavoz</h3></div><div class="pick"><select id="speaker" data-bind="voice.speaker" aria-label="Altavoz"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
-</div>
-</div>
 </section>
 
 <section id="tab-cerebro" class="tab" role="tabpanel" hidden>
@@ -152,7 +156,6 @@
 <div class="group">
 <h2>Personalidad</h2>
 <div class="row"><div class="lbl"><h3>Carácter</h3><p class="hint">«Como yo» lo aprende la app del celular.</p></div><select data-bind="brain.personality" data-static aria-label="Carácter"><option value="sarcastico">Sarcástico</option><option value="tierno">Amable</option><option value="tranquilo">Tranquilo</option><option value="chistoso">Chistoso</option><option value="grosero">Grosero</option><option value="como_yo">Como yo</option></select></div>
-<div class="row"><div class="lbl"><h3>Acento</h3></div><select data-bind="brain.accent" data-static aria-label="Acento"><option value="mexicano">Mexicano</option><option value="argentino">Argentino</option><option value="espanol">Español</option><option value="colombiano">Colombiano</option><option value="chileno">Chileno</option><option value="neutro">Neutro</option></select></div>
 <div class="row"><div class="lbl"><h3>Hablar por su cuenta</h3><p class="hint">Comenta lo que pasa sin que le hables.</p></div><label class="switch"><input type="checkbox" data-bind="brain.chatty" aria-label="Hablar por su cuenta"><span></span></label></div>
 <div class="row" id="comment-row"><div class="lbl"><h3>Cada cuánto</h3></div><div class="range"><input type="range" min="1" max="60" step="1" data-bind="brain.comment_minutes" data-type="int" data-fmt="min" aria-label="Cada cuánto comenta"><output></output></div></div>
 <details class="more"><summary>Más opciones</summary>
@@ -195,7 +198,7 @@
 <div class="ia-wait" id="ia-wait" hidden><p>Se abrió tu navegador. Entra con la cuenta que quieres agregar; si aparece la de siempre, cambia de cuenta ahí mismo.</p><div class="keyline"><button class="btn" id="ia-link">Copiar enlace</button><input type="password" id="ia-paste" class="field" placeholder="Código, si te lo pide" autocomplete="off" spellcheck="false" aria-label="Código de inicio de sesión"><button class="btn" id="ia-send">Enviar</button><button class="btn danger" id="ia-cancel">Cancelar</button></div></div>
 <p class="result" id="ia-login-result" aria-live="polite"></p>
 <details class="more"><summary>Agregar cuenta de otra compu</summary>
-<p class="hint">1. Copia el comando y pégalo en PowerShell de la otra compu. 2. Pega aquí el código que imprime. Solo con permiso del dueño; se guarda cifrado.</p>
+<p class="hint">1. Copia el comando y pégalo en la otra compu, en PowerShell o CMD. 2. Ahí queda copiado un código: pásalo y pégalo aquí. Solo con permiso del dueño; se guarda cifrado. La sesión copiada caduca (la de Claude, en horas); para una cuenta fija usa «Agregar cuenta de Claude».</p>
 <div class="keyline"><button class="btn" id="ia-cmd-claude">Comando de Claude</button><button class="btn" id="ia-cmd-codex">Comando de Codex</button></div>
 <div class="keyline"><input type="password" id="ia-code" class="field" placeholder="sapo-ia:…" autocomplete="off" spellcheck="false" aria-label="Código de cuenta"><button class="btn primary" id="ia-add">Agregar</button></div>
 <p class="result" id="ia-result" aria-live="polite"></p>
@@ -355,6 +358,7 @@
 <div class="tour-foot"><button class="btn" id="tour-back">Atrás</button><button class="btn primary" id="tour-next">Continuar</button></div>
 </div>
 </div>
+<div class="npop" id="npop" role="dialog" aria-labelledby="npop-t" hidden><div class="npop-h"><strong id="npop-t"></strong><span>Toca o arrastra</span><button id="npop-x" aria-label="Cerrar"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div><div class="npop-b" id="npalette"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script>{{JS}}</script>
 </body>

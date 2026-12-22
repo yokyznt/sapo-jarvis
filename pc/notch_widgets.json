@@ -108,5 +108,244 @@
     "id": "cronometro",
     "name": "Cronómetro",
     "desc": "Cuenta hacia arriba; se pausa con un clic."
+  },
+  {
+    "id": "ajustes",
+    "name": "Ajustes",
+    "desc": "Engrane que abre Preferencias."
+  },
+  {
+    "id": "flecha",
+    "name": "Flecha",
+    "desc": "Abre y cierra el panel."
+  },
+  {
+    "id": "titulo",
+    "name": "Nombre de la página",
+    "desc": "El texto junto a las páginas."
+  },
+  {
+    "id": "reproductor",
+    "name": "Reproductor",
+    "desc": "Portada, avance y controles.",
+    "page": "musica",
+    "icon": "music"
+  },
+  {
+    "id": "lista_avisos",
+    "name": "Lista de avisos",
+    "desc": "Tus últimas notificaciones.",
+    "page": "avisos",
+    "icon": "bell"
+  },
+  {
+    "id": "calendario",
+    "name": "Calendario",
+    "desc": "El mes completo.",
+    "page": "agenda",
+    "icon": "calendar-days"
+  },
+  {
+    "id": "clima_horas",
+    "name": "Clima por horas",
+    "desc": "Ahora y las próximas horas.",
+    "page": "agenda",
+    "icon": "cloud-sun"
+  },
+  {
+    "id": "lista_recordatorios",
+    "name": "Pendientes",
+    "desc": "Tus próximos recordatorios.",
+    "page": "agenda",
+    "icon": "alarm-clock"
+  },
+  {
+    "id": "panel_temporizador",
+    "name": "Temporizador grande",
+    "desc": "Cuenta regresiva con botones.",
+    "page": "tiempo",
+    "icon": "hourglass"
+  },
+  {
+    "id": "panel_cronometro",
+    "name": "Cronómetro grande",
+    "desc": "Iniciar, pausar y reiniciar.",
+    "page": "tiempo",
+    "icon": "timer"
+  },
+  {
+    "id": "panel_foco",
+    "name": "Foco",
+    "desc": "Trabajo y descanso por turnos.",
+    "page": "tiempo",
+    "icon": "clock"
+  },
+  {
+    "id": "g_cpu",
+    "name": "Gráfica de CPU",
+    "desc": "Uso del último minuto.",
+    "page": "sistema",
+    "icon": "cpu"
+  },
+  {
+    "id": "g_gpu",
+    "name": "Gráfica de GPU",
+    "desc": "Uso del último minuto.",
+    "page": "sistema",
+    "icon": "gpu"
+  },
+  {
+    "id": "g_ram",
+    "name": "Gráfica de RAM",
+    "desc": "Uso del último minuto.",
+    "page": "sistema",
+    "icon": "memory-stick"
+  },
+  {
+    "id": "g_red",
+    "name": "Gráfica de red",
+    "desc": "Bajada y subida.",
+    "page": "sistema",
+    "icon": "network"
+  },
+  {
+    "id": "b_disco",
+    "name": "Espacio en disco",
+    "desc": "Cuánto queda libre.",
+    "page": "sistema",
+    "icon": "hard-drive"
+  },
+  {
+    "id": "b_bateria",
+    "name": "Barra de batería",
+    "desc": "Solo en laptop.",
+    "page": "sistema",
+    "icon": "battery"
+  },
+  {
+    "id": "baterias",
+    "name": "Baterías Bluetooth",
+    "desc": "Audífonos, control y mouse.",
+    "page": "sistema",
+    "icon": "battery"
+  },
+  {
+    "id": "t_captura",
+    "name": "Captura",
+    "desc": "Recorta la pantalla.",
+    "page": "herramientas",
+    "icon": "camera"
+  },
+  {
+    "id": "t_portapapeles",
+    "name": "Portapapeles",
+    "desc": "Abre lo que copiaste.",
+    "page": "herramientas",
+    "icon": "clipboard"
+  },
+  {
+    "id": "t_silenciar",
+    "name": "Silenciar",
+    "desc": "Quita o pone el sonido.",
+    "page": "herramientas",
+    "icon": "volume-x"
+  },
+  {
+    "id": "t_bajar",
+    "name": "Bajar volumen",
+    "desc": "Baja el volumen.",
+    "page": "herramientas",
+    "icon": "chevron-down"
+  },
+  {
+    "id": "t_subir",
+    "name": "Subir volumen",
+    "desc": "Sube el volumen.",
+    "page": "herramientas",
+    "icon": "chevron-up"
+  },
+  {
+    "id": "t_escritorio",
+    "name": "Escritorio",
+    "desc": "Muestra el escritorio.",
+    "page": "herramientas",
+    "icon": "square"
+  },
+  {
+    "id": "t_bloquear",
+    "name": "Bloquear",
+    "desc": "Bloquea la PC.",
+    "page": "herramientas",
+    "icon": "lock"
+  },
+  {
+    "id": "t_pantalla",
+    "name": "Pantalla",
+    "desc": "Apaga la pantalla.",
+    "page": "herramientas",
+    "icon": "monitor-off"
+  },
+  {
+    "id": "t_archivos",
+    "name": "Archivos",
+    "desc": "Abre el explorador.",
+    "page": "herramientas",
+    "icon": "folder"
+  },
+  {
+    "id": "t_tareas",
+    "name": "Tareas",
+    "desc": "Abre el administrador.",
+    "page": "herramientas",
+    "icon": "activity"
+  },
+  {
+    "id": "t_chat",
+    "name": "Chat",
+    "desc": "Escríbele al sapo.",
+    "page": "herramientas",
+    "icon": "message-square"
+  },
+  {
+    "id": "t_calma",
+    "name": "Calma",
+    "desc": "El sapo se queda quieto.",
+    "page": "herramientas",
+    "icon": "moon"
+  },
+  {
+    "id": "lista_copiados",
+    "name": "Lo que copiaste",
+    "desc": "Toca uno para usarlo.",
+    "page": "portapapeles",
+    "icon": "clipboard"
+  },
+  {
+    "id": "salidas",
+    "name": "Salida de audio",
+    "desc": "Bocinas o audífonos.",
+    "page": "volumen",
+    "icon": "volume-2"
+  },
+  {
+    "id": "apps_audio",
+    "name": "Volumen por app",
+    "desc": "Una barra por programa.",
+    "page": "volumen",
+    "icon": "volume-2"
+  },
+  {
+    "id": "moscas",
+    "name": "Atrapa moscas",
+    "desc": "El juego del sapo.",
+    "page": "juego",
+    "icon": "bug"
+  },
+  {
+    "id": "cuentas_ia",
+    "name": "Cuentas de IA",
+    "desc": "Uso de cada cuenta.",
+    "page": "ia",
+    "icon": "gauge"
   }
 ]

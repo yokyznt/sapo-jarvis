@@ -1,0 +1,193 @@
+import numpy as np
+import pytest
+
+from sapo.animo import Temper, hears
+from sapo.personality import Sentences, settle
+from sapo.protocol import say
+from sapo.voice import acting
+from sapo.voice.client import Speaker
+
+RATE = 24000
+
+
+@pytest.mark.parametrize("text", ["eres un inútil", "pinche sapo", "Cállate la boca", "pendejo", "sapo feo", "no sirves para nada", "chinga tu madre", "eres una basura", "estás bien tonto"])
+def test_insults_are_heard(text):
+    assert hears(text) == "insult"
+
+
+@pytest.mark.parametrize("text", ["¿qué significa pendejo?", "abre spotify", "soy un tonto", "mi jefe es un idiota", "¿estás en la barra fea?", "no eres tonto", "vacía la basura", "qué es una burra", "estoy solo en casa, pon música"])
+def test_not_every_bad_word_is_for_him(text):
+    assert hears(text) == ""
+
+
+@pytest.mark.parametrize("text,key", [("me siento muy triste", "blue"), ("se murió mi perro", "blue"), ("perdón, me pasé", "sorry"), ("te quiero sapito", "love"), ("te voy a desinstalar", "threat"), ("jajajaja", "funny")])
+def test_other_feelings(text, key):
+    assert hears(text) == key
+
+
+def test_temper_escalates_holds_grudge_and_forgives():
+    now = [0.0]
+    t = Temper(clock=lambda: now[0], lasts=60, turns=2)
+    assert t.feel("eres un inútil").key == "insult"
+    again = t.feel("pinche sapo")
+    assert (again.key, again.mood, again.times) == ("insult_again", "angry", 2)
+    assert t.feel("qué hora es").mood == "annoyed"
+    assert t.feel("perdón").key == "sorry"
+    assert t.feel("qué hora es").key == ""
+    t.feel("eres un inútil")
+    now[0] = 61
+    assert t.feel("qué hora es").key == ""
+
+
+def test_tender_frog_gets_hurt():
+    assert Temper().feel("eres un inútil", tender=True).mood == "sad"
+
+
+def test_settle_keeps_the_feeling():
+    assert settle("sarcastic", "angry") == "angry"
+    assert settle("happy", "angry") == "happy"
+    assert settle("sad", "sarcastic") == "sad"
+    assert say("x", "angry")["mood"] == "angry"
+
+
+async def test_insult_reaches_prompt_and_mood(make_brain):
+    from tests.test_stream import StreamLLM
+
+    llm = StreamLLM(["[sarcastic] Inútil tu contraseña."])
+    brain = make_brain(llm)
+    sent = brain.sent if hasattr(brain, "sent") else []
+    await brain.handle({"type": "chat", "text": "eres un inútil"})
+    assert "Te acaba de insultar" in llm.streams[0][-1]["content"]
+    assert brain.feeling.mood == "angry"
+    assert all(m.get("mood") == "angry" for m in sent if m.get("type") in ("say", "say_start"))
+
+
+def test_pieces_and_directions():
+    assert acting.pieces("Se te borró, jajaja, y ni guardaste.") == [(False, "Se te borró,"), (True, "jajaja,"), (False, "y ni guardaste.")]
+    assert acting.pieces("Jajajaja") == [(True, "Jajajaja")]
+    assert acting.pieces("Trabaja en Jalisco con jamón.") == [(False, "Trabaja en Jalisco con jamón.")]
+    assert acting.directed("Hola.", "sarcastic") == "Hola."
+    assert acting.directed("Ya, jajaja", "angry").startswith("[furioso")
+    assert "carcajada real de dos segundos al terminar" in acting.directed("Ya, jajaja")
+    assert acting.tagged("Ya, jajaja, no.", "laugh") == "[laughing] Ya, [laughs] no."
+
+
+def tone(seconds, level=0.3):
+    return (np.sin(np.arange(int(RATE * seconds)) * 0.05) * level).astype(np.float32)
+
+
+def test_trim_is_safe_and_short():
+    assert acting.trim(np.zeros(0, dtype=np.float32), 2.0).size == 0
+    assert acting.trim(np.zeros(RATE, dtype=np.float32), 2.0).size == 0
+    out = acting.trim(np.concatenate([np.zeros(RATE), tone(6)]), 2.0)
+    assert 1.4 * RATE < out.size < 2.7 * RATE and abs(out[-1]) < 1e-3
+
+
+def bank(tmp_path, said="Ja, ja, ja.", want=2):
+    return acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (tone(4), said), want=want)
+
+
+def test_laughs_record_reload_and_vary(tmp_path):
+    b = bank(tmp_path)
+    assert b.get(2.0) is None
+    assert b.add() and b.add() and b.full()
+    again = bank(tmp_path)
+    assert again.full() and again.get(2.0, 0.1) is not None
+    first = again.last["Zephyr"]
+    again.get(2.0)
+    assert again.last["Zephyr"] != first
+
+
+def test_laughs_reject_words(tmp_path):
+    b = bank(tmp_path, said="Claro que sí, me río mucho")
+    assert not b.add() and not b.takes("Zephyr")
+
+
+class Live:
+    voice = "Zephyr"
+    last_score = 1.0
+
+    def __init__(self, seconds=0.3):
+        self.said = []
+        self.seconds = seconds
+
+    def speak(self, text):
+        self.said.append(text)
+        for _ in range(int(self.seconds * 10)):
+            yield np.full(2400, 0.2, dtype=np.float32)
+
+
+class Out:
+    active = True
+
+    def __init__(self):
+        self.size = 0
+
+    def write(self, data):
+        self.size += len(data)
+
+    def close(self):
+        pass
+
+    abort = close
+
+
+class Mute:
+    cache = None
+
+    def human(self):
+        return True
+
+
+def test_speaker_swaps_written_laugh_for_real_one(tmp_path):
+    b = bank(tmp_path)
+    b.add()
+    live, out = Live(), Out()
+    Speaker(Mute(), live=live, output=lambda rate: out, laughs=b).say_parts(["Se te borró, jajaja, y ni guardaste."])
+    assert live.said == ["Se te borró,", "y ni guardaste."]
+    assert out.size > RATE * 1.5
+
+
+def test_speaker_without_takes_asks_live_to_laugh(tmp_path):
+    live = Live()
+    Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=bank(tmp_path)).say_parts(["Se te borró, jajaja."])
+    assert len(live.said) == 1 and "carcajada real" in live.said[0]
+
+
+def test_speaker_cuts_endless_audio():
+    out = Out()
+    Speaker(Mute(), live=Live(seconds=40), output=lambda rate: out).say_parts(["Hola."])
+    assert out.size < RATE * 5
+
+
+def test_prompt_strings_have_every_feeling(make_brain):
+    from tests.test_stream import StreamLLM
+
+    feelings = make_brain(StreamLLM([])).persona.strings["feelings"]
+    assert {"insult", "insult_again", "hurt", "grudge", "sorry", "threat", "blue", "love", "funny"} <= set(feelings)
+
+
+def test_new_moods_are_read_from_tags():
+    cut = Sentences()
+    list(cut.feed("[angry] Ya estuvo. "))
+    assert cut.mood == "angry"
+
+
+@pytest.mark.parametrize("first,said", [(["[angry] No mames wey, ", "te"], "No mames wey, ya bájale."), (["[angry] No"], "ya bájale.")])
+async def test_broken_reply_is_picked_up_again(make_brain, first, said):
+    from sapo.gemini import GeminiError
+    from tests.test_stream import StreamLLM
+
+    class Broken(StreamLLM):
+        async def stream(self, messages, factual=False):
+            self.streams.append(messages)
+            for part in first if len(self.streams) == 1 else ["ya bájale."]:
+                yield part
+            if len(self.streams) == 1:
+                raise GeminiError("gemini caído (503)")
+
+    llm = Broken([])
+    brain = make_brain(llm)
+    await brain.handle({"type": "chat", "text": "eres un inútil"})
+    assert len(llm.streams) == 2
+    assert brain.memory.recent_said(1)[-1] == said

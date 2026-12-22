@@ -7,18 +7,19 @@ public sealed partial class Notch
 {
     const int ClipRows = 5, AppRows = 5;
 
-    void PageClips(float x0, float w, float a)
+    void PageClips(float x0, float top, float w, float h, float a)
     {
         var all = NotchData.Clips;
         if (all.Count == 0)
         {
-            if (NotchData.ClipsOff) Empty(x0, w, a, "clipboard", "Historial apagado", "Enciéndelo en Preferencias para ver lo que copias.");
-            else Empty(x0, w, a, "clipboard", "Nada copiado", "Lo que copies en la última hora sale aquí.");
+            if (NotchData.ClipsOff) Empty(x0, top, w, a, "clipboard", "Historial apagado", "Enciéndelo en Preferencias para ver lo que copias.");
+            else Empty(x0, top, w, a, "clipboard", "Nada copiado", "Lo que copies en la última hora sale aquí.");
             return;
         }
-        _clipAt = Mathf.Clamp(_clipAt, 0, (all.Count - 1) / ClipRows * ClipRows);
-        float y = PageTop;
-        for (int i = _clipAt; i < Mathf.Min(all.Count, _clipAt + ClipRows); i++)
+        int rows = Mathf.Clamp((int)((h - 27f) / 38f), 1, Mathf.Min(ClipRows, all.Count));
+        _clipAt = Mathf.Clamp(_clipAt, 0, (all.Count - 1) / rows * rows);
+        float y = top;
+        for (int i = _clipAt; i < Mathf.Min(all.Count, _clipAt + rows); i++)
         {
             var c = all[i];
             var r = new Rect2(x0, y, w, 33f);
@@ -32,40 +33,32 @@ public sealed partial class Notch
             IconButton(new Rect2(r.End.X - 32f, y + 4f, 25f, 25f), "x", 14f, Soft, a, () => Tell("clip_drop", c.Id));
             y += 38f;
         }
-        y = PageTop + Mathf.Min(ClipRows, all.Count) * 38f + 2f;
+        y = top + rows * 38f + 2f;
         Mid(x0 + 2f, y + 13f, "Clic para volver a copiar", new Color(Soft, a), 12, true);
         Chip(new Rect2(x0 + w - 96f, y, 96f, 26f), "Borrar todo", false, a, () => Tell("clip_clear"));
-        if (all.Count <= ClipRows) return;
-        IconButton(new Rect2(x0 + w - 162f, y, 26f, 26f), "chevron-left", 16f, _clipAt > 0 ? Colors.White : Dim, a, () => _clipAt = Math.Max(0, _clipAt - ClipRows));
-        IconButton(new Rect2(x0 + w - 132f, y, 26f, 26f), "chevron-right", 16f, _clipAt + ClipRows < all.Count ? Colors.White : Dim, a, () => { if (_clipAt + ClipRows < NotchData.Clips.Count) _clipAt += ClipRows; });
+        if (all.Count <= rows) return;
+        IconButton(new Rect2(x0 + w - 162f, y, 26f, 26f), "chevron-left", 16f, _clipAt > 0 ? Colors.White : Dim, a, () => _clipAt = Math.Max(0, _clipAt - rows));
+        IconButton(new Rect2(x0 + w - 132f, y, 26f, 26f), "chevron-right", 16f, _clipAt + rows < all.Count ? Colors.White : Dim, a, () => { if (_clipAt + rows < NotchData.Clips.Count) _clipAt += rows; });
     }
 
     string _clipDone = "";
     float _clipDoneAt = -9f;
 
-    void PageVolume(float x0, float w, float a)
+    void PageVolume(float x0, float y, float w, float h, float a)
     {
         var outs = NotchData.Outs;
         if (!NotchData.HasAudio || outs.Count == 0)
         {
-            Empty(x0, w, a, "volume-x", "Sin audio", _in.Connected ? "No encuentro ninguna salida de sonido." : "El cerebro del sapo no está conectado.");
+            Empty(x0, y, w, a, "volume-x", "Sin audio", _in.Connected ? "No encuentro ninguna salida de sonido." : "El cerebro del sapo no está conectado.");
             return;
         }
-        int n = Mathf.Min(4, outs.Count);
-        float cw = (w - Pad * (n - 1)) / n;
-        for (int i = 0; i < n; i++)
-        {
-            var o = outs[i];
-            Chip(new Rect2(x0 + i * (cw + Pad), PageTop, cw, 28f), Fit(o.Name, cw - 16f, 12), o.Default, a, () => { if (!o.Default) Tell("output", o.Id); });
-        }
-        float y = PageTop + 34f;
         if (NotchData.Apps.Count == 0)
         {
             Card(new Rect2(x0, y, w, 38f), a);
             Mid(x0 + 14f, y + 19f, "Ninguna app está sonando", new Color(Soft, a), 12, true);
             return;
         }
-        for (int i = 0; i < Mathf.Min(AppRows, NotchData.Apps.Count); i++)
+        for (int i = 0; i < Mathf.Min((int)((h + Pad + 0.5f) / 44f), Mathf.Min(AppRows, NotchData.Apps.Count)); i++)
         {
             var p = NotchData.Apps[i];
             float cy = y + 19f;
@@ -91,9 +84,21 @@ public sealed partial class Notch
         }
     }
 
+    void PaintOuts(float x0, float y, float w, float a)
+    {
+        var outs = NotchData.Outs;
+        int n = Mathf.Min(4, outs.Count);
+        float cw = (w - Pad * (n - 1)) / n;
+        for (int i = 0; i < n; i++)
+        {
+            var o = outs[i];
+            Chip(new Rect2(x0 + i * (cw + Pad), y, cw, 28f), Fit(o.Name, cw - 16f, 12), o.Default, a, () => { if (!o.Default) Tell("output", o.Id); });
+        }
+    }
+
     void PaintBatteries(float x0, float y, float w, float a)
     {
-        int n = Mathf.Min(4, NotchData.Batteries.Count);
+        int n = Mathf.Min(w < 400f ? 2 : 4, NotchData.Batteries.Count);
         if (n == 0) return;
         float cw = (w - Pad * (n - 1)) / n;
         for (int i = 0; i < n; i++)

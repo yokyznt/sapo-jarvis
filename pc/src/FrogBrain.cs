@@ -184,13 +184,7 @@ public partial class Frog
     void ApplyMood(JsonElement root)
     {
         if (!root.TryGetProperty("mood", out var mood) || mood.ValueKind != JsonValueKind.String) return;
-        switch (mood.GetString())
-        {
-            case "happy": _happy = 1.2f; break;
-            case "sad": _sadT = 3f; break;
-            case "annoyed": _madT = 3f; break;
-            case "laugh": _laughT = 1.8f; break;
-        }
+        Feel(mood.GetString());
     }
 
     void StartSay(string id, JsonElement root)

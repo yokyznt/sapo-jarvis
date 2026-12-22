@@ -27,6 +27,9 @@ def pc_config(home: Path | None = None) -> dict:
     return pc if isinstance(pc, dict) else {}
 
 
+BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("salidas", "apps_audio"), "clima": ("clima_horas",)}
+
+
 def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
     if str(pc.get("notch", "principal")).lower() in ("apagado", "off", "no"):
         return False
@@ -34,9 +37,16 @@ def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
     if not isinstance(layout, dict) or pc.get("notch_mini") == widget:
         return True
     shown = pc.get("notch_paginas")
-    if not isinstance(shown, list) or any(p in shown for p in pages):
+    if not isinstance(shown, list):
         return True
-    return any(widget in z for z in layout.values() if isinstance(z, list))
+    names = {widget, *BLOCKS.get(widget, ())}
+    inside = pc.get("notch_contenido")
+    inside = inside if isinstance(inside, dict) else {}
+    for page in shown:
+        items = inside.get(page) if isinstance(page, str) else None
+        if names.intersection(map(str, items)) if isinstance(items, list) else page in pages:
+            return True
+    return any(names.intersection(map(str, z)) for z in layout.values() if isinstance(z, list))
 
 
 def sky_icon(code: Any, day: bool = True) -> str:

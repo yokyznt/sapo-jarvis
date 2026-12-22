@@ -1,10 +1,10 @@
 import ctypes
+import time
 from pathlib import Path
 from ctypes import wintypes
 
 WM_GETMINMAXINFO = 0x0024
 WM_NCDESTROY = 0x0082
-WM_NCLBUTTONDOWN = 0x00A1
 GWL_STYLE = -16
 GWL_EXSTYLE = -20
 WS_CAPTION = 0x00C00000
@@ -13,17 +13,9 @@ WS_MINIMIZEBOX = 0x00020000
 WS_MAXIMIZEBOX = 0x00010000
 WS_EX_APPWINDOW = 0x00040000
 SWP_FLAGS = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020
-EDGES = {
-    "caption": 2,
-    "left": 10,
-    "right": 11,
-    "top": 12,
-    "topleft": 13,
-    "topright": 14,
-    "bottom": 15,
-    "bottomleft": 16,
-    "bottomright": 17,
-}
+MOVE_FLAGS = 0x0004 | 0x0010 | 0x0200 | 0x4000
+EDGES = ("caption", "left", "right", "top", "topleft", "topright", "bottom", "bottomleft", "bottomright")
+MIN_SIZE = (820, 560)
 
 LRESULT = ctypes.c_ssize_t
 SUBCLASSPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, ctypes.c_size_t, ctypes.c_size_t)
@@ -49,7 +41,9 @@ def _libs():
     user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
     user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
-    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.GetDpiForWindow.argtypes = [wintypes.HWND]
     user32.MonitorFromWindow.restype = wintypes.HMONITOR
     user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
     user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
@@ -77,10 +71,36 @@ def fit_to_work_area(info: MINMAXINFO, monitor: wintypes.RECT, work: wintypes.RE
     info.ptMaxSize.y = work.bottom - work.top
 
 
+def cursor() -> tuple[int, int]:
+    pt = wintypes.POINT()
+    USER32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
+def pressed() -> bool:
+    return bool(USER32.GetAsyncKeyState(2 if USER32.GetSystemMetrics(23) else 1) & 0x8000)
+
+
+def moved(edge: str, rect: tuple[int, int, int, int], dx: int, dy: int, least: tuple[int, int]) -> tuple[int, int, int, int]:
+    left, top, right, bottom = rect
+    if edge == "caption":
+        return left + dx, top + dy, right + dx, bottom + dy
+    if "left" in edge:
+        left = min(left + dx, right - least[0])
+    if "right" in edge:
+        right = max(right + dx, left + least[0])
+    if "top" in edge:
+        top = min(top + dy, bottom - least[1])
+    if "bottom" in edge:
+        bottom = max(bottom + dy, top + least[1])
+    return left, top, right, bottom
+
+
 class Frame:
     def __init__(self, window):
         self.window = window
         self.hwnd = None
+        self.moving = False
         self._proc = None
 
     def attach(self) -> None:
@@ -127,14 +147,42 @@ class Frame:
     def maximized(self) -> bool:
         return bool(self.hwnd and USER32.IsZoomed(self.hwnd))
 
+    def rect(self) -> tuple[int, int, int, int]:
+        r = wintypes.RECT()
+        USER32.GetWindowRect(self.hwnd, ctypes.byref(r))
+        return r.left, r.top, r.right, r.bottom
+
+    def loosen(self, x: int, y: int) -> None:
+        wide = self.rect()
+        self.window.restore()
+        for _ in range(50):
+            if not self.maximized():
+                break
+            time.sleep(0.01)
+        left, top, right, bottom = self.rect()
+        share = (x - wide[0]) / max(1, wide[2] - wide[0])
+        USER32.SetWindowPos(self.hwnd, None, round(x - (right - left) * share), wide[1], 0, 0, 0x0001 | 0x0004 | 0x0010)
+
     def drag(self, edge: str = "caption") -> bool:
-        code = EDGES.get(edge)
-        if not self.hwnd or code is None or (code != 2 and self.maximized()):
+        if not self.hwnd or self.moving or edge not in EDGES or (edge != "caption" and self.maximized()):
             return False
-        pt = wintypes.POINT()
-        USER32.GetCursorPos(ctypes.byref(pt))
-        USER32.ReleaseCapture()
-        USER32.PostMessageW(self.hwnd, WM_NCLBUTTONDOWN, code, ((pt.y & 0xFFFF) << 16) | (pt.x & 0xFFFF))
+        self.moving = True
+        try:
+            x, y = cursor()
+            if self.maximized():
+                self.loosen(x, y)
+            start = last = self.rect()
+            scale = (USER32.GetDpiForWindow(self.hwnd) or 96) / 96
+            least = round(MIN_SIZE[0] * scale), round(MIN_SIZE[1] * scale)
+            while pressed():
+                cx, cy = cursor()
+                now = moved(edge, start, cx - x, cy - y, least)
+                if now != last:
+                    last = now
+                    USER32.SetWindowPos(self.hwnd, None, now[0], now[1], now[2] - now[0], now[3] - now[1], MOVE_FLAGS | (0x0001 if edge == "caption" else 0))
+                time.sleep(0.006)
+        finally:
+            self.moving = False
         return True
 
     def act(self, action: str) -> bool:

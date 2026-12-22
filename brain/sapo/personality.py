@@ -13,8 +13,17 @@ MOOD_WORDS = {
     "feliz": "happy",
     "contento": "happy",
     "alegre": "happy",
+    "risa": "laugh",
+    "riendo": "laugh",
+    "divertido": "laugh",
     "molesto": "annoyed",
-    "enojado": "annoyed",
+    "fastidiado": "annoyed",
+    "enojado": "angry",
+    "furioso": "angry",
+    "triste": "sad",
+    "dolido": "sad",
+    "asustado": "scared",
+    "miedo": "scared",
     "curioso": "curious",
     "sarcastico": "sarcastic",
     "dormido": "sleepy",
@@ -152,6 +161,14 @@ class Sentences:
     def take(self, end: int) -> str:
         piece, self.buf = self.buf[:end], self.buf[end:]
         return piece
+
+
+def settle(mood: str, base: str) -> str:
+    if base in ("angry", "sad", "scared", "annoyed") and mood in ("sarcastic", "annoyed", "curious", "sleepy"):
+        return base
+    if base != "sarcastic" and mood == "sarcastic":
+        return base
+    return mood
 
 
 @dataclass
