@@ -43,7 +43,7 @@ public sealed class Desktop
     {
         Self = self;
         Areas = areas;
-        Bounds = Union(areas, null);
+        Bounds = Union(areas, new List<Rect2I>());
         Win32.GetWindowThreadProcessId(self, out _selfPid);
     }
 
@@ -126,12 +126,20 @@ public sealed class Desktop
         DetectGame();
     }
 
-    public static Rect2I Union(List<MonitorArea> areas, Rect2I? skip)
+    public List<Rect2I> Busy()
+    {
+        var list = new List<Rect2I>();
+        foreach (var a in Areas)
+            if (GameRunning && GameMonitor == a.Monitor || FullscreenOn(a.Monitor)) list.Add(a.Monitor);
+        return list;
+    }
+
+    public static Rect2I Union(List<MonitorArea> areas, List<Rect2I> skip)
     {
         Rect2I? r = null;
         foreach (var a in areas)
         {
-            if (skip is { } k && a.Monitor == k) continue;
+            if (skip.Contains(a.Monitor)) continue;
             r = r is { } u ? u.Merge(a.Work) : a.Work;
         }
         return r ?? new Rect2I();

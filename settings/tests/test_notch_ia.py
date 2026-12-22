@@ -1,10 +1,13 @@
 import base64
 import json
+from pathlib import Path
 
 import pytest
 
 from sapo_prefs import ia, secrets, store, system
 from sapo_prefs.api import Api
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(autouse=True)
@@ -52,6 +55,25 @@ def test_layout_accepts():
 def test_layout_drops_retired():
     v = {"izq": ["reloj"], "der": ["semana"], "abajo": ["cerebro", "energia", "encendida"]}
     assert store.validate("pc", "notch_layout", v) == {"izq": ["reloj"], "der": [], "abajo": ["energia"]}
+
+
+def test_pages_and_food():
+    pc = store.effective()["pc"]
+    assert pc["notch_paginas"] == list(store.PAGES)
+    assert pc["notch_claude"] is True and pc["notch_codex"] is True
+    assert pc["food"] == "normal" and pc["food_monitor"] == "auto"
+    assert store.validate("pc", "notch_paginas", ["ia", "inicio"]) == ["ia", "inicio"]
+    for bad in ([], ["ia", "ia"], ["otra"], "ia", [1]):
+        with pytest.raises(ValueError):
+            store.validate("pc", "notch_paginas", bad)
+    for key, bad in (("food", "siempre"), ("food_monitor", "abajo"), ("notch_claude", "si")):
+        with pytest.raises(ValueError):
+            store.validate("pc", key, bad)
+
+
+def test_default_widgets_exist():
+    known = {w["id"] for w in json.loads((ROOT / "pc" / "notch_widgets.json").read_text("utf-8"))}
+    assert set(sum(store.DEFAULTS["pc"]["notch_layout"].values(), [])) <= known
 
 
 def test_pos_and_ranges():

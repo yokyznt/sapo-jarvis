@@ -32,7 +32,7 @@ def fonts() -> str:
 def page() -> str:
     html = (UI / "index.html").read_text("utf-8")
     css = fonts() + "\n" + (UI / "style.css").read_text("utf-8")
-    js = (UI / "app.js").read_text("utf-8")
+    js = (UI / "icons.js").read_text("utf-8") + "\n" + (UI / "app.js").read_text("utf-8")
     tab = json.dumps(os.environ.get("SAPO_PREFS_TAB", ""))
     return html.replace("{{CSS}}", css).replace("{{JS}}", f"const START_TAB = {tab};\n" + js)
 

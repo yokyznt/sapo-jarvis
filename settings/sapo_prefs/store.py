@@ -10,8 +10,10 @@ from . import system
 
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
+PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "ia")
+
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["ia", "cpu", "gpu", "ram", "bateria"], "abajo": ["animo", "energia", "hambre", "temporizador", "sonido"]}, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "pin": None, "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia"], "abajo": ["animo", "energia", "hambre", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "pin": None, "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "preciso", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": ""},
@@ -204,6 +206,12 @@ def _notch_layout(v):
     return out
 
 
+def _notch_pages(v):
+    if not isinstance(v, list) or not v or any(p not in PAGES for p in v) or len(set(v)) != len(v):
+        raise ValueError("deja al menos una página")
+    return list(v)
+
+
 LEGACY_POS = {"centro": "auto", "izquierda": {"x": 0.08, "y": 0.0}, "derecha": {"x": 0.92, "y": 0.0}}
 
 
@@ -318,6 +326,11 @@ SCHEMA = {
         "notch_segundos": _bool,
         "notch_pos": _notch_pos,
         "notch_layout": _notch_layout,
+        "notch_paginas": _notch_pages,
+        "notch_claude": _bool,
+        "notch_codex": _bool,
+        "food": _choice("apagada", "poca", "normal", "mucha"),
+        "food_monitor": _choice("auto", "sapo", "principal", "arriba"),
         "notch_pegar": _bool,
         "notch_opacidad": _number(0.3, 1),
         "notch_escala": _number(0.8, 1.5),

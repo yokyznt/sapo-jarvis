@@ -48,6 +48,8 @@
 <h2>Apariencia</h2>
 <div class="row"><div class="lbl"><h3>Tamaño</h3></div><div class="seg pics" data-bind="pc.size" data-type="int"><button data-v="0"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="18.8" y="9.0" width="26.4" height="22.0"/></svg>Chico</button><button data-v="1"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="14.0" y="1.0" width="36.0" height="30.0"/></svg>Mediano</button><button data-v="2"><svg viewBox="0 0 64 32" aria-hidden="true"><use href="#frog" x="13.0" y="-0.6666666666666679" width="38" height="31.7"/></svg>Grande</button></div></div>
 <div class="row"><div class="lbl"><h3>Energía</h3><p class="hint" id="energy-hint"></p></div><div class="seg" data-bind="pc.energy"><button data-v="Zen">Zen</button><button data-v="Normal">Normal</button><button data-v="Travieso">Travieso</button></div></div>
+<div class="row"><div class="lbl"><h3>Comida</h3><p class="hint" id="food-hint"></p></div><div class="seg" data-bind="pc.food"><button data-v="apagada">Apagada</button><button data-v="poca">Poca</button><button data-v="normal">Normal</button><button data-v="mucha">Mucha</button></div></div>
+<div class="row" id="food-row"><div class="lbl"><h3>Dónde aparece</h3></div><div class="seg" data-bind="pc.food_monitor"><button data-v="auto">Cualquiera</button><button data-v="sapo">Con el sapo</button><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button></div></div>
 <div class="row"><div class="lbl"><h3>Pantalla</h3></div><select id="monitor" data-bind="pc.monitor" data-type="monitor" aria-label="Pantalla"></select></div>
 <div class="row"><div class="lbl"><h3>Nenúfar</h3><p class="hint" id="pin-text"></p></div><button class="btn" id="unpin">Soltar</button></div>
 </div>
@@ -59,11 +61,26 @@
 </section>
 
 <section id="tab-notch" class="tab" role="tabpanel" hidden>
-<header class="head"><h1>Notch</h1><p>Arrastra los elementos para reordenarlos.</p></header>
+<header class="head"><h1>Notch</h1><p>Elige dónde va y qué enseña. Los cambios se ven al momento.</p></header>
+<div class="group place">
+<div class="nmap" id="nmap"><div class="nmap-bar"></div><div class="anchors" id="anchors" role="radiogroup" aria-label="Posición del notch"></div><div class="npill" id="npill"><span class="np-rest" data-clock></span><div class="np-open"><i></i><i></i><i></i><b></b><b></b><b></b><b></b></div></div></div>
+<div class="nmap-side">
+<div class="fieldset"><h3>Monitor</h3><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div><p class="hint" id="notch-hint"></p></div>
+<div class="fieldset"><h3>Posición</h3><p class="hint" id="npos-hint"></p><button class="btn small" id="npos-center">Centrar arriba</button></div>
+<div class="fieldset"><h3>Movimiento</h3><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
+</div>
+</div>
+<h2 class="nh">Elementos</h2>
 <div class="nstage" id="notch-editor">
 <div class="nn" id="nn"><div class="nn-top"><div class="zone" data-zone="izq" role="list" aria-label="Izquierda"><div class="zitems"></div></div><div class="zone zone-r" data-zone="der" role="list" aria-label="Derecha"><div class="zitems"></div></div></div>
 <div class="zone zone-low" data-zone="abajo" role="list" aria-label="Al abrir"><div class="zitems"></div></div></div>
 <div class="tray"><div class="tray-h"><strong>Disponibles</strong><span id="tray-hint"></span><button class="btn small" id="nlayout-reset">Restablecer</button></div><div class="palette" id="npalette" role="list" aria-label="Widgets disponibles"></div></div>
+</div>
+<div class="group">
+<h2>Panel abierto</h2>
+<div class="row col"><div class="lbl"><h3>Páginas</h3><p class="hint">Toca para quitar o poner. Arrastra para cambiar el orden.</p></div><div class="npages" id="npages" role="list" aria-label="Páginas del panel"></div></div>
+<div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="claude"></svg><h3>Claude</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_claude" aria-label="Mostrar Claude"><span></span></label></div>
+<div class="row"><div class="lbl brand-l"><svg class="wi" viewBox="0 0 24 24" aria-hidden="true" data-brand="codex"></svg><h3>Codex</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_codex" aria-label="Mostrar Codex"><span></span></label></div>
 </div>
 <div class="group">
 <h2>Aspecto</h2>
@@ -80,15 +97,10 @@
 <div class="row"><div class="lbl"><h3>Reloj</h3></div><div class="seg" data-bind="pc.notch_reloj"><button data-v="12">12 h</button><button data-v="24">24 h</button></div></div>
 </div>
 <div class="group">
-<h2>Ubicación</h2>
-<div class="row"><div class="lbl"><h3>Monitor</h3><p class="hint" id="notch-hint"></p></div><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
-<div class="row"><div class="lbl"><h3>Posición</h3><p class="hint" id="npos-hint"></p></div><button class="btn" id="npos-center">Centrar</button></div>
-<details class="more"><summary>Más opciones</summary>
+<h2>Comportamiento</h2>
 <div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Segundos en el reloj</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
-<div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
-</details>
 </div>
 </section>
 

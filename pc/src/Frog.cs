@@ -313,7 +313,7 @@ public partial class Frog : Node2D
 
     void UpdateVisibility(bool monitors)
     {
-        var bounds = Desktop.Union(_desk.Areas, _desk.GameRunning ? _desk.GameMonitor : null);
+        var bounds = Desktop.Union(_desk.Areas, _desk.Busy());
         bool hide = bounds.Size.X <= 0 || _userHidden || _docked;
         if (!hide && (bounds != _desk.Bounds || monitors))
         {
@@ -452,6 +452,8 @@ public partial class Frog : Node2D
         SendEvent("petted");
     }
 
+    static readonly Vector2[] TopProbes = { new(0f, -0.15f), new(-0.5f, -0.6f), new(0.5f, -0.6f), new(0f, 0.5f) };
+
     void KeepOnTop()
     {
         if (_hidden || _lowered || _hwnd == IntPtr.Zero) return;
@@ -460,10 +462,14 @@ public partial class Frog : Node2D
             Win32.Raise(_hwnd);
             return;
         }
-        var c = _pos + new Vector2(0, -R * 0.15f);
-        var hit = Win32.WindowFromPoint(new Win32.POINT { X = (int)c.X, Y = (int)c.Y });
-        if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
-        Win32.Raise(_hwnd);
+        foreach (var d in TopProbes)
+        {
+            var c = _pos + d * R;
+            var hit = Win32.WindowFromPoint(new Win32.POINT { X = (int)c.X, Y = (int)c.Y });
+            if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) continue;
+            Win32.Raise(_hwnd);
+            return;
+        }
     }
 
     bool OnFrog(Vector2 c)
