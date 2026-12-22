@@ -16,10 +16,10 @@ import numpy as np
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from ..config import LiveConfig, Settings
+from ..config import LiveConfig, Settings, home_dir
 from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
-from . import models
+from . import acting, models
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, WAKE, Stt, Tts, Vad, WakeMatcher, WhisperStt, normalize
@@ -400,8 +400,9 @@ class Mic:
 
 
 class Utterance:
-    def __init__(self, id: str, wait: float = 20.0) -> None:
+    def __init__(self, id: str, wait: float = 20.0, mood: str = "") -> None:
         self.id = id
+        self.mood = mood
         self.wait = wait
         self.parts: queue.Queue[str | None] = queue.Queue()
         self.closed = False
@@ -446,8 +447,11 @@ class Speaker:
         live: LiveSession | None = None,
         output: Callable[[int], Any] | None = None,
         poll: float = 0.02,
+        laughs: acting.Laughs | None = None,
     ) -> None:
         self.voice = voice
+        self.laughs = laughs
+        self.loud = 0.1
         self.device = device
         self.on_mouth = on_mouth or (lambda msg: None)
         self.live = live
@@ -500,15 +504,15 @@ class Speaker:
             self.on_mouth(mouth(level))
         out.write(np.zeros((int(rate * 0.25), 1), dtype=np.float32))
 
-    def say(self, text: str, gen: int | None = None) -> None:
+    def say(self, text: str, gen: int | None = None, mood: str = "") -> None:
         if gen is not None and gen != self.gen:
             return
         if self.live is not None:
-            self.say_parts([text], gen)
+            self.say_parts([text], gen, mood)
             return
         start = time.perf_counter()
         try:
-            samples, rate = self.voice.synth(text)
+            samples, rate = self.voice.synth(self.line(text, mood))
         except TtsError as e:
             log.info("no hablo esta vez: %s", e)
             return
@@ -561,7 +565,11 @@ class Speaker:
             self.cut()
         return played
 
-    def say_parts(self, parts: Iterable[str], gen: int | None = None) -> None:
+    def line(self, text: str, mood: str) -> str:
+        human = getattr(self.voice, "human", None)
+        return acting.tagged(text, mood) if human is not None and human() else text
+
+    def say_parts(self, parts: Iterable[str], gen: int | None = None, mood: str = "") -> None:
         gen = self.gen if gen is None else gen
         if self.gen != gen:
             return
@@ -569,7 +577,7 @@ class Speaker:
         if human is not None:
             human()
         ready: queue.Queue = queue.Queue(maxsize=1)
-        threading.Thread(target=self.produce, args=(parts, ready, gen), daemon=True).start()
+        threading.Thread(target=self.produce, args=(parts, ready, gen, mood or getattr(parts, "mood", "")), daemon=True).start()
         self.talking = False
         self.began = time.perf_counter()
         try:
@@ -607,19 +615,36 @@ class Speaker:
                 continue
         return False
 
-    def produce(self, parts: Iterable[str], ready: queue.Queue, gen: int) -> None:
+    def split(self, parts: Iterable[str], mood: str) -> Iterator[tuple[np.ndarray | None, str]]:
+        first = True
+        for text in parts:
+            text = text.strip()
+            if not text:
+                continue
+            found = acting.pieces(text) if self.laughs is not None else [(False, text)]
+            if first and mood == "laugh" and self.laughs is not None and not any(laugh for laugh, _ in found):
+                found = [(True, "jajaja"), *found]
+            first = False
+            takes = [self.laughs.get(acting.seconds(piece), self.loud) if laugh else None for laugh, piece in found]
+            if any(laugh and take is None for (laugh, _), take in zip(found, takes)):
+                yield None, text
+                continue
+            for (_, piece), take in zip(found, takes):
+                yield take, piece
+
+    def produce(self, parts: Iterable[str], ready: queue.Queue, gen: int, mood: str = "") -> None:
         try:
-            for text in parts:
-                text = text.strip()
+            for take, text in self.split(parts, mood):
                 if self.gen != gen:
                     return
-                if not text:
-                    continue
                 blocks: queue.Queue = queue.Queue()
                 if not self.offer(ready, blocks, gen):
                     return
                 try:
-                    self.fetch(text, blocks, gen)
+                    if take is not None:
+                        blocks.put(take)
+                    else:
+                        self.fetch(text, blocks, gen, mood)
                 except Exception as e:
                     log.info("no pude preparar la frase: %r", e)
                 finally:
@@ -635,8 +660,10 @@ class Speaker:
         name = gemini.cache_voice() if hasattr(gemini, "cache_voice") else None
         return name or (self.live.voice if self.live is not None else "")
 
-    def fetch(self, text: str, blocks: queue.Queue, gen: int) -> None:
+    def fetch(self, text: str, blocks: queue.Queue, gen: int, mood: str = "") -> None:
         start = time.perf_counter()
+        plain, text = text, acting.directed(text, mood)
+        limit = int(acting.longest(plain) * GEMINI_RATE)
         cache = getattr(self.voice, "cache", None)
         hit = cache.get("gemini", self.voice_name(), text) if cache else None
         if hit is not None:
@@ -645,6 +672,7 @@ class Speaker:
             return
         if self.live is not None:
             got: list[np.ndarray] = []
+            size = 0
             try:
                 stream = self.live.speak(text)
                 try:
@@ -655,6 +683,10 @@ class Speaker:
                             log.info("live primer audio %.0f ms", (time.perf_counter() - start) * 1000)
                         got.append(block)
                         blocks.put(block)
+                        size += block.size
+                        if size > limit:
+                            log.info("live se alargó, corto en %.1f s", size / GEMINI_RATE)
+                            break
                 finally:
                     stream.close()
             except TtsError as e:
@@ -664,8 +696,10 @@ class Speaker:
             else:
                 if got:
                     self.last_engine = "live"
-                    if cache and self.live.last_score >= 0.6:
-                        cache.put("gemini", self.voice_name(), text, np.concatenate(got), GEMINI_RATE)
+                    whole = np.concatenate(got)
+                    self.loud = acting.loudness(whole) or self.loud
+                    if cache and size <= limit and self.live.last_score >= 0.6:
+                        cache.put("gemini", self.voice_name(), text, whole, GEMINI_RATE)
                     return
         if self.gen != gen:
             return
@@ -675,7 +709,7 @@ class Speaker:
             log.info("sin voz humana, me callo")
             return
         try:
-            samples, rate = self.voice.synth(text)
+            samples, rate = self.voice.synth(acting.tagged(plain, mood))
         except TtsError as e:
             self.last_engine = "silencio"
             log.info("no hablo esta vez: %s", e)
@@ -727,6 +761,24 @@ def build_live(conf: LiveConfig) -> LiveSession:
     )
 
 
+def build_laughs(conf: LiveConfig) -> acting.Laughs:
+    def record(ask: str) -> tuple[np.ndarray, str]:
+        v = conf.voice
+        one = LiveSession(KeyStore().get, v.live_model, v.gemini_voice, timeout=v.live_timeout, reader=lambda: reader(conf.brain.accent))
+        got: list[np.ndarray] = []
+        try:
+            stream = one.turn(ask) if one.warm() else iter(())
+            for block in stream:
+                got.append(block)
+                if sum(b.size for b in got) > GEMINI_RATE * 6:
+                    break
+        finally:
+            one.stop()
+        return (np.concatenate(got) if got else np.zeros(0, dtype=np.float32)), one.last_said
+
+    return acting.Laughs(home_dir() / "risas", lambda: conf.voice.gemini_voice, record)
+
+
 def build_kws(conf: LiveConfig) -> Any:
     v = conf.voice
     if v.wake_engine != "oww":
@@ -767,7 +819,9 @@ async def run(args: argparse.Namespace) -> None:
     barge = Barge(lambda: listener.wake, barge_text)
     live = build_live(conf)
     live.start()
-    speaker = Speaker(build_voice(args, conf), args.salida, live=live)
+    laughs = build_laughs(conf)
+    laughs.start(lambda: conf.voice.enabled and conf.voice.live and conf.voice.engine == "gemini" and bool(KeyStore().get()))
+    speaker = Speaker(build_voice(args, conf), args.salida, live=live, laughs=laughs)
     print(f"Modelos listos en {time.perf_counter() - start:.1f} s. Di '{phrase()}'.", flush=True)
     mic_choice = args.mic if args.mic is not None else pick_mic(conf.voice.mic)
     ptt = Ptt(lambda: conf.voice.ptt_key)
@@ -786,7 +840,7 @@ async def run(args: argparse.Namespace) -> None:
 
 
 async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, ptt: Ptt | None = None, barge: Barge | None = None) -> None:
-    sayings: asyncio.Queue[tuple[int, str | Utterance]] = asyncio.Queue()
+    sayings: asyncio.Queue[tuple[int, str | Utterance, str]] = asyncio.Queue()
     talks: dict[str, Utterance] = {}
     state = {"quiet": False, "asked": 0.0, "barged": False}
     spoken = getattr(mic, "barge", None) if barge is not None else None
@@ -836,7 +890,7 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             talk.end()
         talks.clear()
         while not sayings.empty():
-            _, item = sayings.get_nowait()
+            _, item, _ = sayings.get_nowait()
             if isinstance(item, Utterance):
                 item.end()
         speaker.hush()
@@ -857,9 +911,9 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             elif kind == "say_start":
                 hush()
                 if should_speak(state, conf):
-                    talk = Utterance(str(msg.get("id")))
+                    talk = Utterance(str(msg.get("id")), mood=str(msg.get("mood") or ""))
                     talks[talk.id] = talk
-                    await sayings.put((speaker.gen, talk))
+                    await sayings.put((speaker.gen, talk, talk.mood))
             elif kind == "say_part" and isinstance(msg.get("text"), str) and msg["text"].strip():
                 if barge is not None:
                     barge.said.append(msg["text"])
@@ -876,18 +930,18 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 if msg.get("private") and speaker_in_cloud(conf):
                     continue
                 if should_speak(state, conf, urgent=bool(msg.get("urgent"))):
-                    await sayings.put((speaker.gen, msg["text"]))
+                    await sayings.put((speaker.gen, msg["text"], str(msg.get("mood") or "")))
 
     async def speak() -> None:
         while True:
-            gen, item = await sayings.get()
+            gen, item, mood = await sayings.get()
             mic.muted.set()
             was_armed = listener.armed
             try:
                 if isinstance(item, Utterance):
-                    await loop.run_in_executor(None, speaker.say_parts, item, gen)
+                    await loop.run_in_executor(None, speaker.say_parts, item, gen, mood)
                 else:
-                    await loop.run_in_executor(None, speaker.say, item, gen)
+                    await loop.run_in_executor(None, speaker.say, item, gen, mood)
             finally:
                 if not state["barged"]:
                     await asyncio.sleep(0.35)

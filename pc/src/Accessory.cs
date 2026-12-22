@@ -34,7 +34,7 @@ public static class Palette
     public static readonly Color Mouth = new("6a1f33");
     public static readonly Color Tongue = new("ff6f91");
 
-    public enum Mood { Base, NoBrain, Sleep, Listening, Speaking, Thinking, Angry, Sad, Happy, Game, Bored }
+    public enum Mood { Base, NoBrain, Sleep, Listening, Speaking, Thinking, Angry, Sad, Happy, Game, Bored, Furious, Scared }
 
     static readonly Color Starved = new("e2a23f"), Drowsy = new("7d8fb8"), Full = new("6fe06a");
 
@@ -52,6 +52,8 @@ public static class Palette
         Mood.Sad => Body.Lerp(new Color("4f7fcf"), 0.35f),
         Mood.Happy => Body.Lerp(new Color("e8f040"), 0.25f),
         Mood.Game => Body.Lerp(new Color("a066f0"), 0.3f),
+        Mood.Furious => Body.Lerp(new Color("e8261c"), 0.86f),
+        Mood.Scared => Body.Lerp(new Color("dfe9d8"), 0.55f),
         Mood.Bored => Body.Lerp(new Color("a3a394"), 0.45f),
         _ => Body,
     };

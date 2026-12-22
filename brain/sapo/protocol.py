@@ -3,7 +3,7 @@ import json
 from typing import Any
 
 VERSION = 1
-MOODS = ("sarcastic", "happy", "annoyed", "sleepy", "curious")
+MOODS = ("sarcastic", "happy", "annoyed", "sleepy", "curious", "angry", "sad", "laugh", "scared")
 ACTIONS = ("dance", "jump", "sleep", "look_around", "steal_cursor", "none")
 EVENTS = frozenset(
     {"petted", "thrown", "ignored", "woke", "game_on", "game_off", "dancing", "stole_cursor", "moved_window", "file_drop", "win"}

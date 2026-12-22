@@ -136,9 +136,11 @@ class GeminiTts:
 
 LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 LIVE_READER = (
-    "Eres un lector de voz. Lee en voz alta, en español de México, exactamente el texto que recibas, "
-    "palabra por palabra, con tono alegre y natural. No agregues, quites ni cambies nada. "
-    "No respondas, no comentes, no saludes: solo léelo. "
+    "Eres actor de doblaje y das voz a un sapito burlón y cálido. Di en voz alta, en español de México, exactamente el texto que recibas, "
+    "palabra por palabra, como si se te acabara de ocurrir: con ritmo, pausas y énfasis de plática entre amigos, nunca como locutor ni leyendo. "
+    "Lo que venga entre corchetes al principio es una indicación de actuación: interprétala con ganas en la voz y nunca la digas en voz alta. "
+    "Cuando la indicación pida una carcajada, hazla: audible, con aire, espontánea y contagiosa; nunca la leas como sílabas ni la omitas. "
+    "No agregues, quites ni cambies palabras. No respondas, no comentes, no saludes: solo interprétalo. "
     "Cada mensaje es independiente: lee únicamente el texto de ese mensaje, aunque parezca un pedazo de frase, "
     "y nunca vuelvas a leer mensajes anteriores."
 )
@@ -252,7 +254,7 @@ class LiveTts:
             if len(pcm) < 4800:
                 last = "live sin audio"
                 continue
-            if said and similar(text, said) < 0.6:
+            if said and similar(spoken(text), spoken(said)) < 0.6:
                 last = "live cambió el texto"
                 continue
             self.fails = 0
@@ -474,7 +476,7 @@ class LiveSession:
         raw_said = "".join(said)
         self.last_said = spoken(raw_said)
         partial = "<partial>" in raw_said
-        self.last_score = reads(text, self.last_said) if self.last_said and not partial else 1.0
+        self.last_score = reads(spoken(text), self.last_said) if self.last_said and not partial else 1.0
         if self.last_score < 0.6:
             log.warning("live leyó distinto (%.2f)", self.last_score)
         if not heard:
@@ -638,7 +640,7 @@ class Voice:
     def synth(self, text: str) -> tuple[np.ndarray, int]:
         if not self.human():
             self.last_engine = "local"
-            return self.local.synth(text)
+            return self.local.synth(spoken(text) or text)
         hit = self.cache.get("gemini", self.gemini.cache_voice(), text) if self.cache else None
         if hit is not None:
             self.last_engine = "gemini-cache"

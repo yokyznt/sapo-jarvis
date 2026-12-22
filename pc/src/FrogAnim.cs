@@ -141,10 +141,12 @@ public partial class Frog
     void ParseAnimArg(string a)
     {
         if (a.StartsWith("--anim=") && Enum.TryParse<FrogState>(a[7..], true, out var st)) _animForced = st;
+        if (a.StartsWith("--feel=")) _feltForced = FeltOf(a[7..]);
     }
 
     void UpdateAnim(float dt)
     {
+        HoldFelt(dt);
         _workT = Mathf.Max(0f, _workT - dt);
         _sadT = Mathf.Max(0f, _sadT - dt);
         _laughT = Mathf.Max(0f, _laughT - dt);
@@ -195,6 +197,7 @@ public partial class Frog
             _wiggleSide = -_wiggleSide;
             _jelly.Poke(new Vector2(_wiggleSide * R * 0.8f, R * 0.5f), R * 0.07f);
         }
+        _pose = FeltPose(_pose);
         float joy = _scare > 0f || _eatT >= 0f ? 0f : _pose.Joy;
         _eyeJoy.To(joy, 260f, 26f, dt);
         _eyeSad.To(_pose.Sad, 120f, 20f, dt);
@@ -207,7 +210,7 @@ public partial class Frog
         float tired = awake && !craving && !mad && _happy <= 0f && !_listening && !_speaking ? Tired : 0f;
         _plead.To(need, 90f, 18f, dt);
         _spark.To(craving ? 1f : 0f, 200f, 22f, dt);
-        _lid.To(mad ? 0.3f : Mathf.Max(0.36f * tired, 0.16f * need), 160f, 22f, dt);
+        _lid.To(mad ? 0.3f : _felt == Felt.Sleepy && awake ? 0.45f : Mathf.Max(0.36f * tired, 0.16f * need), 160f, 22f, dt);
         _lidTilt.To(mad ? 1f : -0.75f * need * (1f - tired), 160f, 22f, dt);
         _thinkA = Mathf.MoveToward(_thinkA, ShowThink ? 1f : 0f, dt * 3f);
         _workA = Mathf.MoveToward(_workA, _anim == FrogState.Working ? 1f : 0f, dt * 3f);

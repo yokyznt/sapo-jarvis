@@ -4,6 +4,7 @@ import json
 import logging
 import queue
 import threading
+import re
 import time
 
 import httpx
@@ -253,7 +254,7 @@ class FakeLive:
         for _ in range(self.chunks):
             if self.delay:
                 time.sleep(self.delay)
-            yield np.full(n, self.level.get(text, 0.5), dtype=np.float32)
+            yield np.full(n, self.level.get(re.sub(r"^\[.*?\] ", "", text), 0.5), dtype=np.float32)
 
 
 class FakeVoice:
@@ -475,6 +476,7 @@ async def test_session_streams_say_parts():
     ]
     out, got, muted = await run_session(script, live, settle=lambda o, g: any(m == {"type": "speaking", "on": False} for m in g))
     assert phrases_of(out) == [0.2, 0.3]
+    assert all(said.startswith("[contento") for _, said in live.calls)
     assert muted and all(muted[:3])
     assert {"type": "speaking", "on": True} in got and got[-1] == {"type": "speaking", "on": False}
 

@@ -3,6 +3,7 @@ import json
 import types
 
 import httpx
+import pytest
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
@@ -10,6 +11,7 @@ import sapo.llm as llm_mod
 from sapo.config import Settings
 from sapo.gemini import Gemini
 from sapo.hardware import pick_profile
+from sapo.gemini import GeminiError
 from sapo.llm import CLOUD_STREAM, OLLAMA_ENV, Ollama, Router, launch_ollama
 from sapo.personality import Sentences
 from sapo.protocol import MAX_SAY, decode, relayed, say_end, say_part, say_start
@@ -329,6 +331,18 @@ async def test_router_cloud_rotates_models_on_429():
     router = make_router(down, gemini)
     assert await collect(router) == ["desde lite"]
     assert [p.rsplit("/", 1)[-1] for p in paths] == [f"{m}:streamGenerateContent" for m in CLOUD_STREAM[:2]]
+    assert CLOUD_STREAM[0] in router.model_retry
+
+
+async def test_router_raises_when_cloud_breaks_mid_sentence():
+    broken = b'data: {"error": {"code": 503, "message": "high demand"}}\n\n'
+    router = make_router(lambda r: httpx.Response(200, content=ndjson("local")), lambda r: httpx.Response(200, content=sse("[sad] Lo ") + broken))
+    await router.set_game(True)
+    got = []
+    with pytest.raises(GeminiError):
+        async for chunk in router.stream([{"role": "user", "content": "hola"}]):
+            got.append(chunk)
+    assert got == ["[sad] Lo "]
     assert CLOUD_STREAM[0] in router.model_retry
 
 

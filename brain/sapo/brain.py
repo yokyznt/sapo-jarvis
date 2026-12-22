@@ -8,13 +8,15 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
+from .animo import Feeling, Temper
 from .attention import Attention, Foreground, stem
 from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
 from .facts import arithmetic, asks_fact, verified
+from .gemini import GeminiError
 from .llm import LLM
 from .memory import Memory
-from .personality import Persona, Reply, Sentences, clip, parse_reply, personal
+from .personality import Persona, Reply, Sentences, clip, parse_reply, personal, settle
 from .phrases import RecentPhrases
 from .agent import Agent, es_alto
 from .contexto import Ctx
@@ -130,6 +132,8 @@ class Brain:
         self.attention = attention
         self.capture = capture
         self.clock = clock
+        self.temper = Temper(clock=lambda: self.clock())
+        self.feeling = Feeling()
         self.recent = RecentPhrases(seed=memory.recent_said(50))
         self.last_spontaneous = float("-inf")
         self.gap = 0.0
@@ -801,19 +805,37 @@ class Brain:
         if reply.action != "none":
             await self.send(action(reply.action))
 
+    def feel(self, text: str) -> str:
+        personality = self.config.brain.personality
+        self.feeling = self.temper.feel(text, tender=personality == "tierno")
+        hint = self.persona.strings["feelings"].get(self.feeling.key, "")
+        if not hint:
+            return ""
+        accents = self.persona.strings["accents"]
+        rude = "" if personality in ("tierno", "tranquilo") else accents.get(self.config.brain.accent, accents["mexicano"])["groserias"]
+        return "\n\n[" + hint.replace("{veces}", str(self.feeling.times)).replace("{groserias}", rude).strip() + "]"
+
+    def felt(self, reply: Reply) -> Reply:
+        reply.mood = settle(reply.mood, self.feeling.mood)
+        return reply
+
+    def speechless(self) -> Reply:
+        key = self.feeling.key
+        return self.felt(self.canned(key if key in self.persona.strings["canned"] else "error"))
+
     async def respond(self, text: str) -> Reply:
         kind = self.route(text)
         if kind == "clip":
             return await self.quick_clip(text)
         async with self.lock:
             note = self.learn(text)
-            messages = self.build(self.noted(text) + (f"\n\n[{note}]" if note else ""))
+            messages = self.build(self.noted(text) + (f"\n\n[{note}]" if note else "") + self.feel(text))
             reply = await (self.think_tools(text, messages) if kind == "tools" else self.think(messages))
             if reply is None or not reply.private:
                 self.memory.add_message("user", text)
         if reply is None or (not reply.say and reply.action == "none"):
-            reply = self.canned("error")
-        return reply
+            return self.speechless()
+        return self.felt(reply)
 
     def ticket(self, text: str) -> int | None:
         if self.route(text) != "tools":
@@ -829,13 +851,14 @@ class Brain:
     async def compose(self, text: str) -> tuple[list[dict[str, Any]], bool, Reply | None]:
         kind = self.route(text)
         note = self.learn(text)
-        instruction = self.noted(text) + (f"\n\n[{note}]" if note else "")
+        feeling = self.feel(text)
+        instruction = self.noted(text) + (f"\n\n[{note}]" if note else "") + feeling
         factual = asks_fact(text) and kind == "chat" and not note
         if kind == "tools":
             done = await self.attempt(text)
             verdict = self.verdict(done) or self.confirm(done)
             if verdict is not None:
-                return [], False, verdict
+                return [], False, self.felt(verdict)
             instruction = f"{instruction}\n\n[{self.tool_note(done)}]"
             factual = asks_fact(text) and not done
         return self.chat_messages(instruction), factual, None
@@ -855,21 +878,37 @@ class Brain:
             await self.send(say_part(spoken.sid, part))
         spoken.parts.append(part)
 
-    async def pump(self, messages: list[dict[str, Any]], live: bool = True, factual: bool = False) -> Reply | None:
+    async def pump(self, messages: list[dict[str, Any]], live: bool = True, factual: bool = False, base: str = "sarcastic") -> Reply | None:
         cut = Sentences()
         spoken = Spoken()
         stream = getattr(self.llm, "stream")
         gen = stream(messages, factual=True) if factual else stream(messages)
+        again = True
         try:
             async with asyncio.timeout(self.llm_timeout):
-                async for chunk in gen:
-                    for part in cut.feed(chunk):
-                        await self.put(spoken, part, cut.mood, live)
-                    if spoken.full:
+                while True:
+                    try:
+                        async for chunk in gen:
+                            for part in cut.feed(chunk):
+                                await self.put(spoken, part, settle(cut.mood, base), live)
+                            if spoken.full:
+                                break
                         break
+                    except GeminiError as e:
+                        if not again:
+                            raise
+                        again = False
+                        log.warning("se cortó a media frase (%s), la retomo", e.reason)
+                        await gen.aclose()
+                        if spoken.parts:
+                            cut.buf = ""
+                            messages = [*messages, {"role": "assistant", "content": spoken.text}, {"role": "user", "content": self.persona.strings["go_on"]}]
+                        else:
+                            cut = Sentences()
+                        gen = stream(messages, factual=True) if factual else stream(messages)
                 if not spoken.full:
                     for part in cut.flush():
-                        await self.put(spoken, part, cut.mood, live)
+                        await self.put(spoken, part, settle(cut.mood, base), live)
         except asyncio.CancelledError:
             task = asyncio.current_task()
             if task is None or self.silenced is not task:
@@ -887,7 +926,7 @@ class Brain:
             await self.send(thinking(False))
         if not spoken.parts:
             return None
-        return Reply(spoken.text, cut.mood, "none" if hushed else cut.action, cut.fact)
+        return Reply(spoken.text, settle(cut.mood, base), "none" if hushed else cut.action, cut.fact)
 
     async def respond_stream(self, text: str) -> None:
         hushed = False
@@ -903,7 +942,7 @@ class Brain:
             if verdict is None or not verdict.private:
                 self.memory.add_message("user", text)
             if verdict is None:
-                task = asyncio.create_task(self.pump(messages, factual=factual))
+                task = asyncio.create_task(self.pump(messages, factual=factual, base=self.feeling.mood))
                 self.streaming = task
                 try:
                     reply = await task
@@ -919,7 +958,7 @@ class Brain:
             await self.send(thinking(False))
             await self.deliver(verdict)
         elif reply is None and not hushed:
-            await self.deliver(self.canned("error"))
+            await self.deliver(self.speechless())
 
     async def respond_full(self, text: str) -> Reply:
         if not self.streams(text):
@@ -932,10 +971,10 @@ class Brain:
             if verdict is not None:
                 await self.send(thinking(False))
                 return verdict
-            reply = await self.pump(messages, live=False, factual=factual)
+            reply = await self.pump(messages, live=False, factual=factual, base=self.feeling.mood)
         if reply is not None and not personal(text):
             reply.fact = ""
-        return reply or self.canned("error")
+        return reply or self.speechless()
 
     def macro_for(self, text: str) -> Macro | None:
         macros = getattr(self.config, "macros", ())

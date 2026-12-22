@@ -72,6 +72,18 @@ def cloud_error(status: int, text: str, model: str) -> GeminiError:
     return GeminiError(f"gemini respondió {status}: {text[:200]}", backoff=False)
 
 
+def sse_error(raw: str) -> tuple[int, str] | None:
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    err = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(err, dict):
+        return None
+    code = err.get("code")
+    return (code if isinstance(code, int) else 503), str(err.get("message") or "")
+
+
 def sse_texts(raw: str) -> list[str]:
     try:
         data = json.loads(raw)
@@ -506,6 +518,8 @@ class Router:
                     yield chunk
             except GeminiError as e:
                 if started:
+                    if e.backoff:
+                        self.model_retry[model] = self.clock() + self.model_cooldown
                     raise
                 last = e
                 log.warning("%s (%s)", e.reason, model)
@@ -545,6 +559,9 @@ class Router:
                     async for line in r.aiter_lines():
                         if not line.startswith("data:"):
                             continue
+                        broken = sse_error(line[5:])
+                        if broken:
+                            raise cloud_error(broken[0], g.safe(broken[1], key), model)
                         for chunk in sse_texts(line[5:]):
                             yield chunk
                     return
