@@ -277,6 +277,7 @@ class Toolbox:
         self.pila = Pila()
         self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
         self.whatsapp: Any = None
+        self.player: Any = None
         self.tools = {t.name: t for t in self.build()}
 
     def attach_clips(self, clips: Any) -> None:
@@ -286,6 +287,35 @@ class Toolbox:
             Tool("paste", "Pega en la ventana actual. text: texto a pegar; vacío pega lo que ya está copiado.", {"text": text("texto a pegar")}, (), self.paste, desktop=True),
         ):
             self.tools[tool.name] = tool
+
+    def attach_roblox(self, player: Any, home: Path) -> None:
+        self.player, self.player_file = player, home / "roblox.json"
+        tool = Tool(
+            "play_roblox",
+            "El sapo juega Roblox solo, viendo la pantalla y usando teclado y mouse. Solo si pide que el sapo juegue.",
+            {"goal": text("qué quiere que haga en el juego"), "minutes": {"type": "integer", "description": "cuántos minutos; por defecto 15"}},
+            (),
+            self.play_roblox,
+            confirms=True,
+        )
+        self.tools[tool.name] = tool
+
+    async def play_roblox(self, a, ask) -> str:
+        from .roblox import is_roblox
+
+        if self.player.playing:
+            return "ok: ya estoy jugando Roblox"
+        win = next((w for w in await self.call(self.pc.windows) if is_roblox(w.process, w.title)), None)
+        if win is None:
+            raise ToolError("abre Roblox y entra a un juego; de ahí sigo yo")
+        if not self.player_file.exists():
+            if not await self.confirmed(ask, "Voy a usar tu teclado y mouse en Roblox. Usa una cuenta secundaria: Roblox podría sancionarla. ¿Le entro?"):
+                raise ToolError("no me diste permiso")
+            self.player_file.write_text("{}", encoding="utf-8")
+        minutes = a.get("minutes")
+        minutes = max(1, min(60, int(minutes))) if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) else 15
+        self.player.start(win.hwnd, str(a.get("goal") or "juega").strip()[:200], minutes)
+        return f"ok: juego {minutes} minutos; toca algo y suelto el control"
 
     def attach_mixer(self, mixer: Any) -> None:
         self.mixer = mixer
