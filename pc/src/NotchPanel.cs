@@ -51,7 +51,7 @@ public sealed partial class Notch
 
     readonly List<HitBox> _hits = new();
     Action _pending;
-    int _hot = -1, _diskFree, _calShift, _noticeAt, _clipAt, _pomo;
+    int _hot = -1, _diskFree, _calShift, _noticeAt, _clipAt, _appAt, _pomo;
     float _oy, _pageT = 1f, _tabX = -1f, _tabV, _tabGoal, _slide;
     bool _bottom, _useClaude = true, _useCodex = true;
     string _page = "inicio", _pagesKey = "?";
@@ -110,6 +110,8 @@ public sealed partial class Notch
             _pageT = 0f;
             _noticeAt = 0;
             _clipAt = 0;
+            _appAt = 0;
+            _outFor = "";
             _calShift = 0;
         }
         _detail = true;
@@ -117,6 +119,7 @@ public sealed partial class Notch
 
     void StepPage(float dt)
     {
+        if (_kind != NotchKind.Detail) _outFor = "";
         _pageT = Mathf.Min(1f, _pageT + dt / 0.18f);
         _tabGoal = Mathf.Max(0, _pages.IndexOf(_page)) * 34f;
         if (_tabX < 0f || _kind != NotchKind.Detail) { _tabX = _tabGoal; _tabV = 0f; }
@@ -169,12 +172,17 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock" };
 
     public void DemoStep(string id)
     {
         _detail = Array.IndexOf(AllPages, id) >= 0;
         if (_detail) Go(id);
+        if (id == "elegir")
+        {
+            Go("volumen");
+            _outFor = "juego";
+        }
         if (id == "juego") StartGame();
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
         if (_ia.Count > 0) return;
@@ -307,7 +315,7 @@ public sealed partial class Notch
     void PaintAlert(Rect2 r, float a)
     {
         bool rem = _alertKind == "reminder";
-        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
+        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "audio" => ("volume-2", Where("volumen", "apps_audio")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
         Hit(r.Grow(-3f), () =>
         {
             if (_alertKind is "hermes" or "ask")
@@ -800,7 +808,7 @@ public sealed partial class Notch
         "reproductor" => NotchData.HasMusic ? 124f : 84f,
         "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
         "copiados" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
-        "apps" => !NotchData.HasAudio || NotchData.Outs.Count == 0 ? 84f : Mathf.Max(1, Mathf.Min(AppRows, NotchData.Apps.Count)) * 44f - Pad,
+        "apps" => AppsTall(),
         "cuentas" => _ia.Count == 0 ? 84f : Mathf.Min(6, _ia.Count) * IaRowH - Pad,
         "calendario" => CalH,
         "horas" => 96f,
@@ -809,7 +817,7 @@ public sealed partial class Notch
         "grafica" => 72f,
         "barra" or "baterias" => 40f,
         "herramienta" => 66f,
-        "salidas" => 28f,
+        "salidas" => OutRows * 34f - Pad,
         "juego" => GameH,
         _ => TileH,
     };

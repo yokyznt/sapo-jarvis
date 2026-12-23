@@ -15,9 +15,12 @@ public sealed record NotchSky(string Place, int Temp, int Feels, int Humidity, i
 
 public sealed record NotchClip(string Id, string Text, int Size, DateTime At);
 
-public sealed record NotchApp(string Id, string Name, bool Active, int Volume, bool Muted, string Output);
+public sealed record NotchApp(string Id, string Name, bool Active, int Volume, bool Muted, string Output, bool Pinned = false, bool Own = false);
 
-public sealed record NotchOut(string Id, string Name, bool Default);
+public sealed record NotchOut(string Id, string Name, bool Default, string Label = "")
+{
+    public string Short => Label.Length > 0 ? Label : Name;
+}
 
 public sealed record NotchBattery(string Name, int Level, string Kind);
 
@@ -101,9 +104,9 @@ public static class NotchData
             var outs = new List<NotchOut>();
             HasAudio = au.ValueKind == JsonValueKind.Object;
             if (HasAudio && au.TryGetProperty("apps", out var aps) && aps.ValueKind == JsonValueKind.Array)
-                foreach (var p in aps.EnumerateArray()) apps.Add(new NotchApp(S(p, "id"), S(p, "name"), B(p, "active"), I(p, "volume"), B(p, "muted"), S(p, "output")));
+                foreach (var p in aps.EnumerateArray()) apps.Add(new NotchApp(S(p, "id"), S(p, "name"), B(p, "active"), I(p, "volume"), B(p, "muted"), S(p, "output"), B(p, "pinned"), B(p, "own")));
             if (HasAudio && au.TryGetProperty("outputs", out var ous) && ous.ValueKind == JsonValueKind.Array)
-                foreach (var o in ous.EnumerateArray()) outs.Add(new NotchOut(S(o, "id"), S(o, "name"), B(o, "default")));
+                foreach (var o in ous.EnumerateArray()) outs.Add(new NotchOut(S(o, "id"), S(o, "name"), B(o, "default"), S(o, "label")));
             (Apps, Outs) = (apps, outs);
         }
         if (root.TryGetProperty("batteries", out var bs) && bs.ValueKind == JsonValueKind.Array)
@@ -134,8 +137,8 @@ public static class NotchData
             new("3", "npm run build", 13, now.AddMinutes(-21)),
         };
         HasAudio = true;
-        Outs = new() { new("a", "Bocinas (Realtek)", true), new("b", "Audífonos (USB)", false) };
-        Apps = new() { new("spotify", "Spotify", true, 70, false, "a"), new("discord", "Discord", true, 45, false, "b"), new("chrome", "Chrome", false, 100, true, "a") };
+        Outs = new() { new("a", "Bocinas (Realtek)", true, "Bocinas"), new("b", "Audífonos (USB)", false, "Audífonos"), new("c", "Tele de la sala (HDMI)", false, "Tele de la sala"), new("d", "Cable virtual (VB-Audio)", false, "Cable virtual"), new("e", "Monitor (DisplayPort)", false, "Monitor") };
+        Apps = new() { new("spotify", "Spotify", true, 70, false, "a"), new("discord", "Discord", true, 45, false, "b"), new("chrome", "Chrome", false, 100, true, "a"), new("juego", "Juego", true, 55, false, "c", true), new("obs", "OBS", false, 100, false, "d", true), new("steam", "Steam", false, 80, false, "a"), new("vlc", "VLC", false, 65, false, "e", true) };
         Batteries = new() { new("Audífonos", 64, "bluetooth"), new("Control 1", 20, "control") };
         var hours = new List<NotchHour>();
         var icons = new[] { "sun", "cloud-sun", "cloud", "cloud-rain", "moon" };

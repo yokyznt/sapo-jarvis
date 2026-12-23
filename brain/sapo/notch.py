@@ -8,10 +8,11 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
-from .baterias import low, read_batteries
 from .avisos import ia_line, is_chat, message_line, other_line
+from .baterias import low, read_batteries
 from .config import DEFAULT_BLACKLIST, AvisosConfig, home_dir
 from .ia_usage import crossings, enabled
+from .mezclador import MixerError
 from .portapapeles import ClipError, Order
 from .reminders import Reminders
 from .vault import load_json, save_json
@@ -144,7 +145,9 @@ class Media:
 
     async def session(self):
         if self.manager is None:
-            from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+            from winrt.windows.media.control import (
+                GlobalSystemMediaTransportControlsSessionManager as Manager,
+            )
 
             self.manager = await Manager.request_async()
         return self.manager.get_current_session()
@@ -227,7 +230,9 @@ class Notices:
         if self.blocked:
             return False
         if self.listener is None:
-            from winrt.windows.ui.notifications.management import UserNotificationListener
+            from winrt.windows.ui.notifications.management import (
+                UserNotificationListener,
+            )
 
             listener = UserNotificationListener.current
             if int(await asyncio.wait_for(listener.request_access_async(), 30)) != 1:
@@ -493,5 +498,8 @@ class NotchFeed:
                 extra = {"app_volume": (int(msg.get("value", 0)),), "app_mute": (msg.get("value", 0) > 0,), "app_output": (msg.get("text", ""),), "output": ()}[do]
                 await asyncio.to_thread(act, str(msg.get("id")), *extra)
                 await self.step_audio()
+        except MixerError as e:
+            await self.send({"type": "notch_alert", "kind": "audio", "id": 0, "app": "Volumen", "title": str(e)[:1].upper() + str(e)[1:], "text": ""})
+            await self.step_audio()
         except Exception as e:
             log.info("acción %s del notch: %r", do, e)

@@ -44,6 +44,21 @@ public sealed partial class Notch
     string _clipDone = "";
     float _clipDoneAt = -9f;
 
+    const float AppH = 44f, OutH = 38f;
+    string _outFor = "";
+
+    static int OutRows => Mathf.Max(1, (NotchData.Outs.Count + 3) / 4);
+
+    NotchApp Choosing => _outFor.Length == 0 ? null : NotchData.Apps.Find(p => p.Id == _outFor);
+
+    float AppsTall()
+    {
+        if (!NotchData.HasAudio || NotchData.Outs.Count == 0) return 84f;
+        if (Choosing != null) return AppH + (NotchData.Outs.Count + 2) / 2 * OutH - Pad;
+        int n = NotchData.Apps.Count;
+        return Mathf.Max(1, Mathf.Min(AppRows, n)) * AppH - Pad + (n > AppRows ? 32f : 0f);
+    }
+
     void PageVolume(float x0, float y, float w, float h, float a)
     {
         var outs = NotchData.Outs;
@@ -52,47 +67,89 @@ public sealed partial class Notch
             Empty(x0, y, w, a, "volume-x", "Sin audio", _in.Connected ? "No encuentro ninguna salida de sonido." : "El cerebro del sapo no está conectado.");
             return;
         }
-        if (NotchData.Apps.Count == 0)
+        var all = NotchData.Apps;
+        if (all.Count == 0)
         {
             Card(new Rect2(x0, y, w, 38f), a);
             Mid(x0 + 14f, y + 19f, "Ninguna app está sonando", new Color(Soft, a), 12, true);
             return;
         }
-        for (int i = 0; i < Mathf.Min((int)((h + Pad + 0.5f) / 44f), Mathf.Min(AppRows, NotchData.Apps.Count)); i++)
+        if (Choosing is { } one)
         {
-            var p = NotchData.Apps[i];
-            float cy = y + 19f;
-            Card(new Rect2(x0, y, w, 38f), a);
-            IconButton(new Rect2(x0 + 6f, y + 5f, 28f, 28f), p.Muted ? "volume-x" : "volume-2", 16f, p.Muted ? Warn : Colors.White, a, () => Tell("app_mute", p.Id, p.Muted ? 0 : 1));
-            Mid(x0 + 42f, cy, Fit(p.Name, 104f, 13), new Color(p.Active ? Colors.White : Soft, a), 13);
-            float ow = outs.Count > 1 ? 128f : 0f, bx = x0 + 154f, bw = w - 154f - 48f - ow - (ow > 0f ? 10f : 0f);
-            Rail(new Rect2(bx, cy - 2f, bw, 4f), p.Volume / 100f, p.Muted ? Dim : Red, a);
-            const int steps = 20;
-            for (int s = 0; s <= steps; s++)
-            {
-                int to = s * 100 / steps;
-                _hits.Add(new HitBox(new Rect2(bx + bw * (s - 0.5f) / steps, y + 6f, bw / steps, 26f), () => Tell("app_volume", p.Id, to)));
-            }
-            Right(bx + bw + 40f, cy, p.Volume + "%", new Color(p.Muted ? Soft : Colors.White, a), 12);
-            if (ow > 0f)
-            {
-                int at = Mathf.Max(0, outs.FindIndex(o => o.Id == p.Output));
-                var next = outs[(at + 1) % outs.Count];
-                Chip(new Rect2(x0 + w - ow - 6f, y + 6f, ow, 26f), Fit(outs[at].Name, ow - 14f, 12), false, a, () => Tell("app_output", p.Id, 0, next.Id));
-            }
-            y += 44f;
+            AppRow(one, x0, y, w, a);
+            PaintChoices(one, x0, y + AppH, w, h - AppH, a);
+            return;
         }
+        int fit = Mathf.Max(1, (int)((h + Pad + 0.5f) / AppH)), rows = Mathf.Min(AppRows, all.Count);
+        bool more = all.Count > Mathf.Min(fit, AppRows);
+        if (more) rows = Mathf.Clamp((int)((h - 26f + 0.5f) / AppH), 1, rows);
+        _appAt = Mathf.Clamp(_appAt, 0, (all.Count - 1) / rows * rows);
+        for (int i = _appAt; i < Mathf.Min(all.Count, _appAt + rows); i++) AppRow(all[i], x0, y + (i - _appAt) * AppH, w, a);
+        if (!more) return;
+        y += rows * AppH;
+        Mid(x0 + 2f, y + 13f, $"{_appAt + 1} a {Mathf.Min(all.Count, _appAt + rows)} de {all.Count} programas", new Color(Soft, a), 12, true);
+        IconButton(new Rect2(x0 + w - 62f, y, 26f, 26f), "chevron-left", 16f, _appAt > 0 ? Colors.White : Dim, a, () => _appAt = Math.Max(0, _appAt - rows));
+        IconButton(new Rect2(x0 + w - 32f, y, 26f, 26f), "chevron-right", 16f, _appAt + rows < all.Count ? Colors.White : Dim, a, () => { if (_appAt + rows < NotchData.Apps.Count) _appAt += rows; });
+    }
+
+    void AppRow(NotchApp p, float x0, float y, float w, float a)
+    {
+        float cy = y + 19f;
+        Card(new Rect2(x0, y, w, 38f), a);
+        IconButton(new Rect2(x0 + 6f, y + 5f, 28f, 28f), p.Muted ? "volume-x" : "volume-2", 16f, p.Muted ? Warn : Colors.White, a, () => Tell("app_mute", p.Id, p.Muted ? 0 : 1));
+        Mid(x0 + 42f, cy, Fit(p.Name, 104f, 13), new Color(p.Active ? Colors.White : Soft, a), 13);
+        const float ow = 152f;
+        float bx = x0 + 154f, bw = w - 154f - 48f - ow - 10f;
+        Rail(new Rect2(bx, cy - 2f, bw, 4f), p.Volume / 100f, p.Muted ? Dim : Red, a);
+        const int steps = 20;
+        for (int s = 0; s <= steps; s++)
+        {
+            int to = s * 100 / steps;
+            _hits.Add(new HitBox(new Rect2(bx + bw * (s - 0.5f) / steps, y + 6f, bw / steps, 26f), () => Tell("app_volume", p.Id, to)));
+        }
+        Right(bx + bw + 40f, cy, p.Volume + "%", new Color(p.Muted ? Soft : Colors.White, a), 12);
+        bool open = _outFor == p.Id;
+        var r = new Rect2(x0 + w - ow - 6f, y + 6f, ow, 26f);
+        Chip(r, "", open, a, () => _outFor = open ? "" : p.Id);
+        var col = open ? OnAccent : Colors.White;
+        Mid(r.Position.X + 10f, cy, Fit(NotchData.Outs.Find(o => o.Id == p.Output)?.Short ?? "Elegir salida", ow - 36f, 12), new Color(col, a), 12);
+        Ico(open ? "x" : "chevron-right", new Vector2(r.End.X - 13f, cy), 13f, new Color(col, a));
+    }
+
+    void PaintChoices(NotchApp p, float x0, float y, float w, float h, float a)
+    {
+        var outs = NotchData.Outs;
+        float cw = (w - Pad) / 2f, step = Mathf.Min(OutH, (h + Pad) / ((outs.Count + 2) / 2));
+        for (int i = 0; i <= outs.Count; i++)
+        {
+            var o = i == 0 ? outs.Find(q => q.Default) ?? outs[0] : outs[i - 1];
+            bool auto = i == 0, on = auto ? !p.Pinned && !p.Own : p.Output == o.Id && (p.Pinned || p.Own);
+            var r = new Rect2(x0 + i % 2 * (cw + Pad), y + i / 2 * step, cw, step - Pad);
+            Card(r, a);
+            Hit(r, () => Route(p, auto ? "" : o.Id, o.Id), a, 12);
+            float cy = r.GetCenter().Y;
+            Ico(on ? "check" : auto ? "rotate-ccw" : "volume-2", new Vector2(r.Position.X + 19f, cy), 14f, new Color(on ? Tummy : Soft, a));
+            Mid(r.Position.X + 36f, cy, Fit(auto ? "La de Windows: " + o.Short : o.Name, cw - 48f, 12), new Color(on ? Colors.White : Soft, a), 12);
+        }
+    }
+
+    void Route(NotchApp p, string to, string shown)
+    {
+        Tell("app_output", p.Id, 0, to);
+        int at = NotchData.Apps.FindIndex(q => q.Id == p.Id);
+        if (at >= 0) NotchData.Apps[at] = NotchData.Apps[at] with { Output = shown, Pinned = to.Length > 0, Own = false };
+        _outFor = "";
     }
 
     void PaintOuts(float x0, float y, float w, float a)
     {
         var outs = NotchData.Outs;
-        int n = Mathf.Min(4, outs.Count);
-        float cw = (w - Pad * (n - 1)) / n;
-        for (int i = 0; i < n; i++)
+        int per = Mathf.CeilToInt(outs.Count / (float)OutRows);
+        float cw = (w - Pad * (per - 1)) / per;
+        for (int i = 0; i < outs.Count; i++)
         {
             var o = outs[i];
-            Chip(new Rect2(x0 + i * (cw + Pad), y, cw, 28f), Fit(o.Name, cw - 16f, 12), o.Default, a, () => { if (!o.Default) Tell("output", o.Id); });
+            Chip(new Rect2(x0 + i % per * (cw + Pad), y + i / per * 34f, cw, 28f), Fit(o.Short, cw - 16f, 12), o.Default, a, () => { if (!o.Default) Tell("output", o.Id); });
         }
     }
 

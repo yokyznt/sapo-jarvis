@@ -11,16 +11,16 @@ from urllib.parse import quote, quote_plus
 
 import httpx
 
-from .clips import ClipResult, Clipper
+from .agentes import AgentError
+from .archivos import ArchivoError, Archivos
+from .brillo import Brillo, BrilloError
+from .clips import Clipper, ClipResult
 from .deshacer import Pila
 from .facts import calculate
 from .linea import Online
+from .mezclador import MixerError, pick, usual
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
-from .archivos import ArchivoError, Archivos
-from .brillo import Brillo, BrilloError
 from .pc import PC, Window, best_match, norm, sounds_like
-from .agentes import AgentError
-from .mezclador import MixerError, pick
 from .portapapeles import ClipError
 from .whatsapp import WhatsAppError
 
@@ -411,6 +411,10 @@ class Toolbox:
     async def audio_output(self, a, ask) -> str:
         try:
             now = await self.call(self.mixer.read)
+            if usual(str(a.get("output") or "")) and str(a.get("app") or "").strip():
+                app = pick(str(a["app"]), now["apps"])
+                await self.call(self.mixer.route, app["id"], "")
+                return f"{app['name']} sale por donde diga Windows"
             out = pick(str(a.get("output") or ""), now["outputs"])
             if str(a.get("app") or "").strip():
                 app = pick(str(a["app"]), now["apps"])

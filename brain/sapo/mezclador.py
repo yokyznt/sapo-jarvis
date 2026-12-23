@@ -4,6 +4,7 @@ import logging
 import re
 import sys
 import threading
+import time
 import uuid
 from ctypes import wintypes
 from typing import Any
@@ -12,8 +13,10 @@ from .ambient import fold
 
 log = logging.getLogger("sapo.mezclador")
 
-MAX_APPS = 8
-SILENT = {"godot", "sapo", "audiodg", "svchost"}
+MAX_APPS = 24
+SETTLE_S = 1.6
+USUAL = {"normal", "la normal", "predeterminada", "la predeterminada", "por defecto", "de windows", "la de windows", "la de siempre", "default", "automatica"}
+SILENT = {"audiodg", "svchost"}
 NICE = {"msedge": "Edge", "msedgewebview2": "WebView", "chrome": "Chrome", "firefox": "Firefox", "vlc": "VLC", "obs64": "OBS", "steamwebhelper": "Steam"}
 KINDS = {
     "audifonos": ("audifono", "headphone", "headset", "auricular", "earbud", "buds", "cascos"),
@@ -36,12 +39,24 @@ def short(device: str) -> str:
 
 
 def stem(process: str) -> str:
-    return re.sub(r"\.exe$", "", process.strip().lower())[:32]
+    base = re.sub(r"\.exe$", "", process.strip().lower())[:32]
+    return "sapo" if base.startswith("godot") else base
 
 
 def nice(process: str) -> str:
     base = re.sub(r"\.exe$", "", process.strip(), flags=re.I)
+    if stem(process) == "sapo":
+        return "Sapo"
     return NICE.get(base.lower()) or base[:1].upper() + base[1:]
+
+
+def labels(names: list[str]) -> list[str]:
+    brief = [re.sub(r"\s*\(.*\)\s*$", "", n).strip() or n for n in names]
+    return [n if brief.count(b) > 1 else b for n, b in zip(names, brief, strict=True)]
+
+
+def usual(words: str) -> bool:
+    return re.sub(r"^(la )?salida ", "", fold(words).strip()) in USUAL
 
 
 def pick(words: str, items: list[dict]) -> dict:
@@ -148,7 +163,11 @@ class WinAudio:
     def sessions(self, dev: Any) -> list[tuple[int, str, bool, Any]]:
         import comtypes
         import psutil
-        from pycaw.pycaw import IAudioSessionControl2, IAudioSessionManager2, ISimpleAudioVolume
+        from pycaw.pycaw import (
+            IAudioSessionControl2,
+            IAudioSessionManager2,
+            ISimpleAudioVolume,
+        )
 
         found = dev.Activate(IAudioSessionManager2._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(IAudioSessionManager2).GetSessionEnumerator()
         out = []
@@ -187,24 +206,45 @@ class Mixer:
         for key, _, dev in devices:
             for pid, process, active, vol in self.audio.sessions(dev):
                 sid = stem(process)
-                if sid in SILENT or sid.startswith("godot"):
+                if sid in SILENT:
                     continue
-                app = apps.setdefault(sid, {"id": sid, "name": nice(process), "active": False, "vols": [], "pids": set(), "on": []})
+                app = apps.setdefault(sid, {"id": sid, "name": nice(process), "active": False, "vols": [], "pids": set()})
                 app["active"] = app["active"] or active
-                app["vols"].append((active, vol))
+                app["vols"].append((active, key, vol))
                 app["pids"].add(pid)
-                app["on"].append((active, key))
+        self.locate(default, {k for k, _, _ in devices}, apps)
         return default, devices, apps
+
+    def locate(self, default: str, live: set[str], apps: dict[str, dict]) -> None:
+        policy = None
+        try:
+            policy = self.audio.policy()
+        except (MixerError, OSError) as e:
+            log.debug("sin rutas por app: %r", e)
+        try:
+            for a in apps.values():
+                pins = [policy.get(pid) for pid in sorted(a["pids"])] if policy else []
+                a["pin"] = next((p for p in pins if p in live), "")
+                playing = {key for on, key, _ in a["vols"] if on}
+                home = a["pin"] or default
+                a["own"] = bool(playing) and home not in playing
+                a["at"] = (default if default in playing else min(playing)) if a["own"] else home
+        finally:
+            if policy:
+                policy.close()
+
+    def heard(self, a: dict) -> list[Any]:
+        return [v for _, key, v in sorted(a["vols"], key=lambda v: not v[0]) if key == a["at"]] or [v for _, _, v in a["vols"]]
 
     def read(self) -> dict | None:
         with self.lock:
             default, devices, apps = self.scan()
             out = []
             for a in sorted(apps.values(), key=lambda a: (not a["active"], a["name"].lower()))[:MAX_APPS]:
-                vol = max(a["vols"], key=lambda v: v[0])[1]
-                on = max(a["on"], key=lambda v: (v[0], v[1] == default))[1]
-                out.append({"id": a["id"], "name": a["name"], "active": a["active"], "volume": round(vol.GetMasterVolume() * 100), "muted": bool(vol.GetMute()), "output": short(on)})
-            return {"apps": out, "outputs": [{"id": short(k), "name": n, "default": k == default} for k, n, _ in devices]}
+                vol = self.heard(a)[0]
+                out.append({"id": a["id"], "name": a["name"], "active": a["active"], "volume": round(vol.GetMasterVolume() * 100), "muted": bool(vol.GetMute()), "output": short(a["at"]), "pinned": bool(a["pin"]), "own": a["own"]})
+            brief = labels([n for _, n, _ in devices])
+            return {"apps": out, "outputs": [{"id": short(k), "name": n, "label": b, "default": k == default} for (k, n, _), b in zip(devices, brief, strict=True)]}
 
     def app(self, apps: dict[str, dict], sid: str) -> dict:
         if sid not in apps:
@@ -214,14 +254,14 @@ class Mixer:
     def set_volume(self, sid: str, percent: int) -> None:
         with self.lock:
             level = max(0, min(100, int(percent)))
-            for _, vol in self.app(self.scan()[2], sid)["vols"]:
+            for vol in self.heard(self.app(self.scan()[2], sid)):
                 vol.SetMasterVolume(level / 100, None)
                 if level and vol.GetMute():
                     vol.SetMute(0, None)
 
     def set_mute(self, sid: str, on: bool) -> None:
         with self.lock:
-            for _, vol in self.app(self.scan()[2], sid)["vols"]:
+            for _, _, vol in self.app(self.scan()[2], sid)["vols"]:
                 vol.SetMute(1 if on else 0, None)
 
     def device(self, devices: list, key: str) -> str:
@@ -234,13 +274,19 @@ class Mixer:
         with self.lock:
             _, devices, apps = self.scan()
             device = self.device(devices, output) if output else ""
+            app = self.app(apps, sid)
             policy = self.audio.policy()
             try:
-                done = [policy.set(pid, device) for pid in self.app(apps, sid)["pids"]]
+                done = [policy.set(pid, device) for pid in app["pids"]]
             finally:
                 policy.close()
             if not any(done):
-                raise MixerError("Windows no me dejó cambiar la salida de esa app")
+                raise MixerError(f"Windows no me dejó cambiar la salida de {app['name']}")
+            until = time.monotonic() + SETTLE_S
+            while (now := self.scan()[2].get(sid)) and now["own"]:
+                if time.monotonic() > until:
+                    raise MixerError(f"{app['name']} no se dejó mover: ciérrala y ábrela, o cámbiala dentro de la app")
+                time.sleep(0.15)
 
     def use(self, output: str) -> None:
         with self.lock:
