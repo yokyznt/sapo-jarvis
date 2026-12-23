@@ -22,6 +22,7 @@ VERBOS = {
     "close_window": "Cerrando {title}",
     "minimize_all": "Minimizando todo",
     "web_search": "Buscando {query}",
+    "look_up": "Checando en internet",
     "create_note": "Anotando eso",
     "set_timer": "Poniendo el recordatorio",
     "weather": "Viendo el clima",

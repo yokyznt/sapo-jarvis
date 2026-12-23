@@ -27,12 +27,12 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import portapapeles, roblox
+from . import linea, portapapeles, roblox
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
-from .tools import Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
+from .tools import EXACT, FOUND, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
 
 log = logging.getLogger("sapo.brain")
 
@@ -59,6 +59,7 @@ class Spoken:
 
 
 SILENT_TOOLS = {"play_music", "media"}
+BRACKETS = str.maketrans("[]", "()")
 ACTION_TOOLS = {
     "play_music", "media", "open_app", "open_url", "web_search", "open_folder", "create_note", "clipboard_write",
     "window", "move_window", "undo", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "app_volume", "audio_output", "control_pc", "play_roblox",
@@ -602,6 +603,18 @@ class Brain:
     async def game_notice(self, title: str, text: str, aloud: bool) -> None:
         await self.give_notice({"kind": "notice", "app": "Roblox", "title": title, "text": text}, "voz" if aloud and not self.hushed() else "notch", text, force=True)
 
+    def looks(self, text: str) -> str:
+        if "look_up" not in (getattr(self.tools, "tools", None) or {}):
+            return ""
+        query = linea.wants(text)
+        if query:
+            return query
+        last = [(who, said) for who, said in self.memory.recent_messages(5) if said != text]
+        asked = next((said for who, said in reversed(last) if who == "user"), "")
+        if asked and linea.repeats(text, last[-1][1] if last[-1][0] == "sapo" else ""):
+            return linea.wants(asked) or linea.flat(asked)
+        return ""
+
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
             return "chat"
@@ -609,6 +622,8 @@ class Brain:
             return "clip"
         if arithmetic(text) is not None:
             return "calc"
+        if self.looks(text):
+            return "tools"
         if self.tools is not None and (self.plays(text) or self.fast(text) is not None):
             return "tools"
         if self.tools is not None and wants_tools(text, self.persona.strings["tool_words"]) and not small_talk(text):
@@ -633,6 +648,9 @@ class Brain:
         play = self.plays(text)
         if play is not None:
             return await self.agent.correr([{"function": {"name": "play_roblox", "arguments": play}}])
+        query = self.looks(text)
+        if query:
+            return await self.agent.correr([{"function": {"name": "look_up", "arguments": {"query": query}}}])
         song = music(text)
         knob = control(text)
         fast = None if song is not None or knob is not None else self.fast(text)
@@ -695,6 +713,8 @@ class Brain:
             return Reply(stop, "happy" if self.agent.motivo == "cancelado" else "annoyed")
         if any(r.blocked for _, r in done):
             return self.canned("game_block")
+        if done and all(r.ok and r.text.startswith(EXACT) for _, r in done):
+            return Reply(clip(" ".join(r.text.removeprefix(EXACT) for _, r in done)), "happy")
         if done and not any(r.ok for _, r in done):
             reason = done[0][1].text.removeprefix("error: ").strip()
             return self.canned("tool_failed", motivo=reason or "algo falló")
@@ -716,6 +736,9 @@ class Brain:
     def tool_note(self, done: Done) -> str:
         if not done:
             return self.persona.strings["tool_none"]
+        if all(r.ok and r.text.startswith(FOUND) for _, r in done):
+            found = " | ".join(r.text.removeprefix(FOUND) for _, r in done)
+            return self.persona.strings["tool_web"].replace("{hoy}", datetime.now().date().isoformat()).replace("{resultados}", found.translate(BRACKETS))
         lines = [f"{c['function']['name']}: {r.text}" if r.ok else f"{c['function']['name']}: NO SE PUDO ({r.text})" for c, r in done]
         return self.persona.strings["tool_said"].replace("{resultados}", "; ".join(lines))
 
@@ -918,13 +941,14 @@ class Brain:
         factual = asks_fact(text) and kind == "chat" and not note
         if kind == "tools":
             done = await self.attempt(text)
+            web = any(r.ok and r.text.startswith(FOUND) for _, r in done)
             verdict = self.verdict(done) or self.confirm(done)
             if verdict is not None:
                 return [], False, self.felt(verdict)
             instruction = f"{instruction}\n\n[{self.tool_note(done)}]"
             facts = "; ".join(r.text.removeprefix("ok:").strip() for _, r in done if r.ok)
-            self.known = facts[:1].upper() + facts[1:]
-            factual = asks_fact(text) and not done
+            self.known = linea.gist(facts.removeprefix(FOUND)) if web else facts[:1].upper() + facts[1:]
+            factual = web or asks_fact(text) and not done
         return self.chat_messages(instruction), factual, None
 
     async def put(self, spoken: Spoken, part: str, mood: str, live: bool) -> None:

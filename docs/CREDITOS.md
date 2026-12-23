@@ -23,4 +23,6 @@ Sapo es MIT. Usa o distribuye estos componentes:
 | [PyInstaller](https://pyinstaller.org) | Empaquetado | GPL-2.0 con excepción de bootloader (permite distribuir) |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | Instalador | Licencia Inno Setup (gratis) |
 
+Las consultas usan datos de [Frankfurter](https://frankfurter.dev), [ExchangeRate-API](https://www.exchangerate-api.com), [CoinGecko](https://www.coingecko.com), Bing, Google Noticias y [Wikipedia](https://es.wikipedia.org) (CC BY-SA 4.0).
+
 Gemini es un servicio de Google con sus propios [términos](https://ai.google.dev/gemini-api/terms). Los croacs son sintetizados por el propio sapo; no hay audios de terceros.

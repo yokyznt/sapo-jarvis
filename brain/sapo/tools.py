@@ -14,6 +14,7 @@ import httpx
 from .clips import ClipResult, Clipper
 from .deshacer import Pila
 from .facts import calculate
+from .linea import Online
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
 from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
@@ -24,6 +25,7 @@ from .portapapeles import ClipError
 from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 Ask = Callable[[str], Awaitable[bool]]
 Notify = Callable[[str], Awaitable[None]]
@@ -247,6 +249,9 @@ def sky(code: Any) -> str:
 
 
 Fetch = Callable[[str, dict[str, Any]], Awaitable[Any]]
+AGENT = "SapoJarvis/2.1 (https://github.com/yokyznt/sapo-jarvis)"
+EXACT = "exacto: "
+FOUND = "internet: "
 
 
 def enum(*values: str, desc: str = "") -> dict[str, Any]:
@@ -307,6 +312,8 @@ class Toolbox:
         self.pc = pc
         self.clips: Any = None
         self.fetch = fetch
+        self.net: httpx.AsyncClient | None = None
+        self.online = Online(self.get, now)
         self.agent = agent
         self.clipper = clipper
         self.emit: Emit | None = None
@@ -538,7 +545,8 @@ class Toolbox:
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
             Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web"), "browser": text("chrome, brave, edge, firefox u opera, solo si lo pide")}, ("url",), self.open_url, desktop=True),
-            Tool("web_search", "Busca algo en internet en el navegador.", {"query": text("qué buscar")}, ("query",), self.web_search, desktop=True),
+            Tool("look_up", "Consulta un dato en internet y lo contesta hablando, sin abrir nada: precios, dólar, noticias, resultados, quién es, cuándo sale.", {"query": text("la pregunta completa")}, ("query",), self.look_up),
+            Tool("web_search", "Abre el navegador con una búsqueda, si quiere verla en pantalla.", {"query": text("qué buscar")}, ("query",), self.web_search, desktop=True),
             Tool("open_folder", "Abre una carpeta (documentos, descargas, escritorio, imágenes, música, videos o una ruta).", {"name": text("carpeta o ruta")}, ("name",), self.open_folder, desktop=True),
             Tool("create_note", "Crea una nota de texto en Documentos/Sapo.", {"text": text("contenido"), "title": text("título corto")}, ("text",), self.create_note),
             Tool("clipboard_read", "Lee el texto del portapapeles.", {}, (), self.clipboard_read),
@@ -862,6 +870,19 @@ class Toolbox:
             return f" en tu navegador de siempre, no encontré {browser}"
         return f" en {browser}"
 
+    async def look_up(self, a, ask) -> str:
+        q = str(a.get("query") or "").strip()
+        if not q:
+            raise ToolError("falta query")
+        try:
+            found, exact = await self.online.ask(q)
+        except Exception as e:
+            log.warning("la consulta en internet falló: %s", type(e).__name__)
+            raise ToolError("no me pude conectar a internet para checarlo") from e
+        if not found:
+            raise ToolError("busqué en internet y no salió nada claro de eso")
+        return f"{EXACT if exact else FOUND}{found}"
+
     async def web_search(self, a, ask) -> str:
         q = str(a.get("query") or "").strip()
         if not q:
@@ -997,10 +1018,11 @@ class Toolbox:
     async def get(self, url: str, params: dict[str, Any], kind: str = "json") -> Any:
         if self.fetch is not None:
             return await self.fetch(url, params)
-        async with httpx.AsyncClient(timeout=8, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 Sapo"}) as c:
-            r = await c.get(url, params=params)
-            r.raise_for_status()
-            return r.json() if kind == "json" else r.text
+        if self.net is None:
+            self.net = httpx.AsyncClient(timeout=8, follow_redirects=True, headers={"User-Agent": AGENT, "Accept-Language": "es-MX,es;q=0.9"})
+        r = await self.net.get(url, params=params or None)
+        r.raise_for_status()
+        return r.json() if kind == "json" else r.text
 
     async def weather(self, a, ask) -> str:
         city = str(a.get("city") or "").strip()
