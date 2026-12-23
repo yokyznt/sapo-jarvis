@@ -521,3 +521,19 @@ def test_obs_waits_until_ready_and_reports_missing_replay_buffer(tmp_path):
         assert not obs.buffer
     finally:
         obs.shutdown()
+
+
+def test_a_busy_file_is_tried_again(tmp_path, monkeypatch):
+    from sapo import obs
+    real, left = obs.os.replace, [2]
+
+    def busy(a, b):
+        if left[0]:
+            left[0] -= 1
+            raise PermissionError(13, "ocupado")
+        real(a, b)
+
+    monkeypatch.setattr(obs.os, "replace", busy)
+    path = tmp_path / "basic.ini"
+    obs.write_ini(path, ["[A]", "x=1"], False)
+    assert path.read_text(encoding="utf-8").splitlines() == ["[A]", "x=1"] and left == [0]

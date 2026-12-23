@@ -97,8 +97,13 @@ def calm(text: str, keep: bool = False) -> tuple[str, bool]:
     return " ".join(b for b in bits if b), True
 
 
+TIC = re.compile(r",\s*(?:w[eé]y|g[üu]ey|carnal|compa|bro)\b(?=\s*(?:[,.;:!?…]|$))", re.IGNORECASE)
+
+
 class Giggle:
-    def __init__(self, gap: int = 6, close: int = 2) -> None:
+    def __init__(self, gap: int = 6, close: int = 2, tics: int = 4) -> None:
+        self.tics = tics
+        self.quiet = tics
         self.gap = gap
         self.close = close
         self.since = gap
@@ -107,6 +112,7 @@ class Giggle:
 
     def start(self, heard: str = "") -> None:
         self.since += 1
+        self.quiet += 1
         self.done = False
         self.open = heard not in SERIOUS and self.since > (self.close if heard == "funny" else self.gap)
 
@@ -126,7 +132,13 @@ class Giggle:
         if laughed:
             self.done = True
             self.since = 0
-        return out
+        return TIC.sub(self.tic, out)
+
+    def tic(self, m: re.Match[str]) -> str:
+        if self.quiet <= self.tics:
+            return ""
+        self.quiet = 0
+        return m.group(0)
 
 
 @dataclass(frozen=True)

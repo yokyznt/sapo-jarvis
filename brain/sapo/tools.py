@@ -17,7 +17,7 @@ from .facts import calculate
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
 from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
-from .pc import PC, Window, best_match, norm
+from .pc import PC, Window, best_match, norm, sounds_like
 from .agentes import AgentError
 from .mezclador import MixerError, pick
 from .portapapeles import ClipError
@@ -274,6 +274,9 @@ def find_window(windows: list[Window], query: str) -> Window | None:
         if q in norm(w.title) or q in norm(Path(w.process).stem):
             return w
     hit = best_match(query, [w.title for w in windows])
+    if hit is None:
+        hit = sounds_like(query, [Path(w.process).stem for w in windows])
+        return next((w for w in windows if hit and Path(w.process).stem == hit), None)
     return next((w for w in windows if w.title == hit), None)
 
 
@@ -534,7 +537,7 @@ class Toolbox:
             Tool("obs_scene", "Cambia la escena activa de OBS por nombre.", {"name": text("nombre de la escena")}, ("name",), self.obs_scene),
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
-            Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web")}, ("url",), self.open_url, desktop=True),
+            Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web"), "browser": text("chrome, brave, edge, firefox u opera, solo si lo pide")}, ("url",), self.open_url, desktop=True),
             Tool("web_search", "Busca algo en internet en el navegador.", {"query": text("qué buscar")}, ("query",), self.web_search, desktop=True),
             Tool("open_folder", "Abre una carpeta (documentos, descargas, escritorio, imágenes, música, videos o una ruta).", {"name": text("carpeta o ruta")}, ("name",), self.open_folder, desktop=True),
             Tool("create_note", "Crea una nota de texto en Documentos/Sapo.", {"text": text("contenido"), "title": text("título corto")}, ("text",), self.create_note),
@@ -845,15 +848,25 @@ class Toolbox:
             raise ToolError("url inválida")
         if not re.match(r"https?://", url, re.I):
             url = "https://" + url.split("://")[-1]
-        await self.call(self.pc.open_url, url)
-        return f"ok: abrí {url}"
+        return f"ok: abrí {url}" + await self.browse(url, a)
+
+    async def browse(self, url: str, a: dict[str, Any]) -> str:
+        browser = norm(str(a.get("browser") or ""))
+        if not browser:
+            await self.call(self.pc.open_url, url)
+            return ""
+        try:
+            await self.call(self.pc.open_url, url, browser)
+        except LookupError:
+            await self.call(self.pc.open_url, url)
+            return f" en tu navegador de siempre, no encontré {browser}"
+        return f" en {browser}"
 
     async def web_search(self, a, ask) -> str:
         q = str(a.get("query") or "").strip()
         if not q:
             raise ToolError("falta query")
-        await self.call(self.pc.open_url, self.search_url.replace("{q}", quote_plus(q)))
-        return f"ok: busqué «{q}»"
+        return f"ok: busqué «{q}»" + await self.browse(self.search_url.replace("{q}", quote_plus(q)), a)
 
     def resolve_folder(self, name: str) -> Path:
         key = FOLDERS.get(norm(name))

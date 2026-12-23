@@ -22,7 +22,7 @@ from ..energia import full_speed, memory_load
 from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
 from . import acting, models
-from .fin import bare, commands, completes, continues, doubtful, mend, order, patience, unfinished
+from .fin import bare, commands, completes, continues, doubtful, hold, mend, order, patience, site, strange, unfinished
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, normalize
@@ -97,6 +97,8 @@ class Listener:
         self.kws = kws
         self.heard = ""
         self.prefix = ""
+        self.half: np.ndarray | None = None
+        self.said: np.ndarray | None = None
         self.early: tuple[int, int, Future] | None = None
         self.woke: int | None = None
         self.timeout = timeout
@@ -447,13 +449,15 @@ class Listener:
         command = mend(command)
         if (unfinished(command) or bare(command)) and not self.direct:
             self.prefix = command
-            self.armed_until = self.clock() + (0.9 if bare(command) else 3.5)
+            self.armed_until = self.clock() + hold(command)
+            self.half = self.said
             log.info("frase a medias, espero el resto")
             return out + [listening(True)]
         if len(command) >= MIN_COMMAND:
             self.heard_line(command)
             closed = getattr(self.vad, "closed", None)
             self.fired = closed[1] if closed is not None else None
+            self.half = self.said
             out.append(chat(command))
         return out
 
@@ -508,14 +512,42 @@ class Listener:
             return text, Wake(True, " ".join(text.split()), 1.0)
         return text, hit
 
-    def follows(self, text: str) -> str:
+    def follows(self, segment: np.ndarray, text: str) -> str:
         fired, self.fired = self.fired, None
         closed = getattr(self.vad, "closed", None)
         if fired is None or closed is None or closed[0] - fired > 1.5 * RATE:
             return ""
-        return continues(text) or completes(self.heard, text)
+        return continues(text) or completes(self.heard, text) or self.reopens(segment, text)
+
+    def reopens(self, segment: np.ndarray, text: str) -> str:
+        if self.half is None or segment.size > 2 * RATE or not normalize(text).startswith("en") or not site(self.heard):
+            return ""
+        whole = self.together(self.half, segment)
+        return whole if site(whole) == site(self.heard) and site(whole, True) else ""
+
+    def together(self, half: np.ndarray, segment: np.ndarray) -> str:
+        audio = np.concatenate([half, segment])
+        try:
+            text = ("" if self.precise is None else self.precise(audio)) or self.decode(audio)
+        except Exception as e:
+            log.info("no pude oír la frase junta: %r", e)
+            return ""
+        hit = self.addressed(text, True)
+        return mend(hit.rest if hit.found else text)
+
+    def rejoin(self, segment: np.ndarray, command: str) -> str:
+        half, self.half = self.half, None
+        if not self.prefix or half is None or not strange(f"{self.prefix} {command}"):
+            return command
+        whole = self.together(half, segment)
+        if not order(whole) or strange(whole) or normalize(whole).split()[0] != normalize(self.prefix).split()[0]:
+            return command
+        log.info("orden entendida al juntar las dos partes")
+        self.prefix = ""
+        return whole
 
     def handle(self, segment: np.ndarray, woke: bool = False) -> list[dict[str, Any]]:
+        self.said = segment
         if self.direct:
             text = self.transcribe(segment)
             hit = self.wake.match(text)
@@ -532,9 +564,9 @@ class Listener:
             self.armed_until = None
             out = self.notify(listening(False))
             command = self.better(segment, hit.rest if hit.found else text, True)
-            return self.finish(command, out)
+            return self.finish(self.rejoin(segment, command), out)
         text = self.transcribe(segment)
-        more = self.follows(text)
+        more = self.follows(segment, text)
         if more:
             log.info("la orden seguía")
             return self.finish(self.better(segment, more, False), [])

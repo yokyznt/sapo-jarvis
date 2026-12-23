@@ -152,3 +152,13 @@ def test_ollama_finds_the_models_folder_in_the_registry(monkeypatch):
 
     monkeypatch.setattr(winreg, "QueryValueEx", missing)
     assert llm.models_dir() == {}
+
+
+def test_pet_words_do_not_close_every_reply():
+    g = Giggle()
+    said = []
+    for _ in range(10):
+        g.start()
+        said.append(g.text("Ya quedó, wey. ¿Algo más, wey?"))
+    assert said[0] == "Ya quedó, wey. ¿Algo más?" and sum("wey" in x for x in said) == 2
+    assert g.text("Dile a ese wey que venga") == "Dile a ese wey que venga"

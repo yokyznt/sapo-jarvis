@@ -1,3 +1,4 @@
+import difflib
 import re
 import time
 import unicodedata
@@ -179,6 +180,22 @@ VERBOS_TAREA = {
     "guarda", "copia", "pega", "haz", "dale", "cierra", "mueve", "agrega", "quita", "inserta", "subraya", "entra", "presiona",
     "teclea", "llena", "activa", "desactiva", "da", "manda", "envia", "multiplica", "ordena", "marca", "click", "clic", "sube", "baja",
 }
+
+
+def cual_navegador(t: str) -> str:
+    t = re.sub(r"^(?:el|la)?(?:navegador)?(?:de)?(?:google|microsoft)?", "", t)
+    return next(iter(difflib.get_close_matches(t, NAVEGADORES, 1, 0.6)), "")
+
+
+def sitio_en(t: str) -> tuple[str, str]:
+    palabras = plano_frase(t).split()
+    for i in range(len(palabras) - 1, 0, -1):
+        cola = "".join(palabras[i:])
+        url = sitio(sin_art(" ".join(palabras[:i]).removesuffix(" y"))) if cola.startswith("en") else ""
+        navegador = cual_navegador(cola[2:]) if url else ""
+        if navegador:
+            return url, navegador
+    return "", ""
 
 
 def nombre_app(t: str) -> str:
@@ -620,11 +637,16 @@ def r_buscar(f, ctx):
     if c:
         carpeta = resto.g(c)
         resto = resto.sin(c.start(), c.end())
+    navegador = ""
+    c = re.search(rf" en (?:el )?(?:google )?({'|'.join(NAVEGADORES)})$", resto.s)
+    if c and not carpeta:
+        navegador = c.group(1)
+        resto = resto.sin(c.start(), c.end())
     q = re.sub(r"\s+en (?:google|internet|la web)$", "", resto.orig())
     archivo = bool(carpeta) or resto.n[:1] in (["mi"], ["mis"]) or bool(ARCH_PAL.search(resto.s)) or bool(ARCH_EXT.search(q))
     if archivo:
         return paso("archivos.buscar", consulta=objeto_archivo(q), carpeta=carpeta)
-    return paso("web.buscar", consulta=q)
+    return paso("web.buscar", consulta=q, navegador=navegador)
 
 
 def r_leer(f, ctx):
@@ -703,6 +725,9 @@ def r_apps(f, ctx):
         w = sitio(sin_art(resto))
         if w:
             return paso("web.abrir", url=w)
+        w, navegador = sitio_en(resto)
+        if w:
+            return paso("web.abrir", url=w, navegador=navegador)
         return paso("apps.abrir", nombre=nombre_app(resto))
     return None
 
