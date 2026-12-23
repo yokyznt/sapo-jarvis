@@ -1,9 +1,12 @@
 import difflib
+import logging
 import os
 import re
 import sys
 import threading
+import time
 import unicodedata
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +16,8 @@ import sherpa_onnx
 
 from . import models
 from .g2p import phonemize
+
+log = logging.getLogger("sapo.voice")
 
 RATE = 16000
 WINDOW = 512
@@ -81,6 +86,10 @@ TAIL = RATE // 10
 FRAME = RATE // 50
 MAX_UTTERANCE = RATE * 15
 KEEP = RATE * 30
+ONSET = WINDOW * 2 + RATE // 5
+QUIET = 0.15
+CALM = 0.32
+LEVELS = 47
 
 
 def falling(speech: np.ndarray, tail: float = 0.25, ratio: float = 0.5) -> bool:
@@ -105,6 +114,9 @@ class Turn:
 
 
 class Vad:
+    store: np.ndarray | None = None
+    hint: tuple[int, float] | None = None
+
     def __init__(self, root: Path | None = None, silence: float = 0.8, quick: float = END_SILENCE, long: float = LONG_SPEECH) -> None:
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(models.ensure("vad", root) / "silero_vad.onnx")
@@ -122,11 +134,22 @@ class Vad:
 
     def clear(self) -> None:
         self.pending = np.zeros(0, dtype=np.float32)
-        self.history = np.zeros(0, dtype=np.float32)
+        if self.store is None:
+            self.store = np.zeros(KEEP * 2, dtype=np.float32)
+        self.size = 0
         self.offset = 0
         self.pos = 0
         self.turn: Turn | None = None
         self.ended = 0
+        self.begin: int | None = None
+        self.closed: tuple[int, int] | None = None
+        self.hint: tuple[int, float] | None = None
+        self.levels: deque[float] = deque(maxlen=LEVELS)
+        self.loud = 0
+
+    @property
+    def history(self) -> np.ndarray:
+        return self.store[: self.size]
 
     def audio(self, start: int, end: int) -> np.ndarray:
         return self.history[max(0, start - self.offset) : max(0, end - self.offset)].copy()
@@ -135,29 +158,71 @@ class Vad:
         seg = self.vad.front
         begin, size = seg.start, len(seg.samples)
         self.vad.pop()
+        if self.turn is None and self.loud <= self.ended:
+            self.begin = None
+            return
         if self.turn is None:
-            self.turn = Turn(max(begin - PREROLL, self.offset, self.ended), begin + size, size, False)
+            start = begin - PREROLL if self.begin is None else self.begin
+            self.turn = Turn(max(start, self.offset, self.ended), begin + size, size, False)
         else:
             self.turn.end = begin + size
             self.turn.voiced += size
         self.turn.falling = falling(self.audio(begin, begin + size))
 
     def remember(self, window: np.ndarray) -> None:
-        self.history = np.concatenate([self.history, window])
-        self.pos += len(window)
-        extra = len(self.history) - KEEP
-        if extra > 0:
-            self.history = self.history[extra:]
+        n = len(window)
+        if self.size + n > len(self.store):
+            extra = self.size - KEEP
+            self.store[:KEEP] = self.store[extra : self.size].copy()
+            self.size = KEEP
             self.offset += extra
+        self.store[self.size : self.size + n] = window
+        self.size += n
+        self.pos += n
+        level = float(np.sqrt(np.dot(window, window) / n))
+        self.levels.append(level)
+        if level >= QUIET * self.peak():
+            self.loud = self.pos
+
+    def peak(self) -> float:
+        return sorted(self.levels)[int(len(self.levels) * 0.9)] if self.levels else 0.0
+
+    def notice(self) -> None:
+        if self.turn is None and self.begin is None and self.vad.is_speech_detected():
+            self.begin = max(self.pos - ONSET - PREROLL, self.offset, self.ended)
+
+    def ongoing(self) -> tuple[int, np.ndarray] | None:
+        if self.begin is None or not self.vad.is_speech_detected():
+            return None
+        return self.begin, self.audio(self.begin, self.pos)
+
+    def lull(self) -> tuple[int, int] | None:
+        if self.begin is None or self.loud <= self.begin or self.peak() < 0.004 or self.pos - self.loud < WINDOW * 2:
+            return None
+        return self.begin, self.pos
+
+    def cut(self) -> list[np.ndarray]:
+        if self.begin is None or self.loud <= self.begin:
+            return []
+        end = self.pos if self.turn is None else max(self.turn.end, self.loud)
+        return [self.finish(Turn(self.begin if self.turn is None else self.turn.start, min(end, self.pos), 0, True))]
+
+    def suggest(self, end: int, seconds: float) -> None:
+        self.hint = (end, seconds)
 
     def hold(self) -> float:
         turn = self.turn
+        if turn is not None and self.hint is not None and self.hint[0] == turn.end and self.pos - self.loud >= CALM * RATE:
+            return self.hint[1]
         if turn is not None and turn.voiced >= self.long * RATE and turn.falling:
             return self.quick
         return self.silence
 
     def finish(self, turn: Turn) -> np.ndarray:
         self.turn = None
+        self.begin = None
+        self.hint = None
+        self.closed = (turn.start, turn.end)
         end = min(turn.end + TAIL, self.pos)
         self.ended = end
         return self.audio(turn.start, end)
@@ -178,6 +243,7 @@ class Vad:
             self.remember(window)
             self.vad.accept_waveform(window)
             self.pending = self.pending[WINDOW:]
+            self.notice()
             while not self.vad.empty():
                 self.take()
             turn = self.due()
@@ -225,20 +291,35 @@ class Stt:
         return stream.result.text.strip()
 
 
-class PreciseStt:
+class Sleeper:
+    waking: threading.Thread | None = None
+
+    def warm(self) -> None:
+        if not self.cold or (self.waking is not None and self.waking.is_alive()):
+            return
+        self.waking = threading.Thread(target=self.awake, name="despertar", daemon=True)
+        self.waking.start()
+
+
+class PreciseStt(Sleeper):
     def __init__(self, root: Path | None = None, download: bool = True) -> None:
-        self.root = root
-        self.rec = None
-        self.failed = ""
-        self.lock = threading.Lock()
+        self.prepare(root)
         if download:
             threading.Thread(target=self.load, name="stt-preciso", daemon=True).start()
         else:
             self.load(False)
 
+    def prepare(self, root: Path | None) -> None:
+        self.root = root
+        self.rec = None
+        self.failed = ""
+        self.lock = threading.Lock()
+        self.asleep = False
+        self.used = time.monotonic()
+
     @property
     def ready(self) -> bool:
-        return self.rec is not None
+        return self.rec is not None or self.asleep
 
     def load(self, download: bool = True) -> None:
         try:
@@ -247,24 +328,60 @@ class PreciseStt:
                 if not download:
                     return
                 path = models.ensure("stt_precise", self.root)
-            self.rec = sherpa_onnx.OfflineRecognizer.from_transducer(
-                encoder=str(path / "encoder.int8.onnx"),
-                decoder=str(path / "decoder.int8.onnx"),
-                joiner=str(path / "joiner.int8.onnx"),
-                tokens=str(path / "tokens.txt"),
-                num_threads=threads(),
-                model_type="nemo_transducer",
-            )
+            if download:
+                self.asleep = True
+            else:
+                self.rec = self.open(path)
         except Exception as e:
             self.failed = repr(e)
 
-    def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
-        if self.rec is None:
-            return ""
+    def open(self, path: Path):
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(path / "encoder.int8.onnx"),
+            decoder=str(path / "decoder.int8.onnx"),
+            joiner=str(path / "joiner.int8.onnx"),
+            tokens=str(path / "tokens.txt"),
+            num_threads=threads(),
+            model_type="nemo_transducer",
+        )
+
+    @property
+    def cold(self) -> bool:
+        return self.asleep
+
+    def rouse(self) -> None:
+        if not self.asleep:
+            return
+        start = time.perf_counter()
+        try:
+            self.rec = self.open(models.model_path("stt_precise", self.root))
+            log.info("oído preciso despierto en %.0f ms", (time.perf_counter() - start) * 1000)
+        except Exception as e:
+            self.failed = repr(e)
+        self.asleep = False
+
+    def awake(self) -> None:
         with self.lock:
+            self.used = time.monotonic()
+            self.rouse()
+
+    def nap(self, after: float) -> bool:
+        if self.rec is None or time.monotonic() - self.used < after:
+            return False
+        with self.lock:
+            self.rec, self.asleep = None, True
+        return True
+
+    def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
+        with self.lock:
+            self.used = time.monotonic()
+            self.rouse()
+            if self.rec is None:
+                return ""
             stream = self.rec.create_stream()
             stream.accept_waveform(rate, samples.astype(np.float32))
             self.rec.decode_stream(stream)
+            self.used = time.monotonic()
             return stream.result.text.strip()
 
 
@@ -290,6 +407,17 @@ class WhisperStt(PreciseStt):
     def name(self) -> str:
         return "whisper" if self.rec is not None else "parakeet"
 
+    @property
+    def cold(self) -> bool:
+        return self.backup is not None and self.backup.cold
+
+    def warm(self) -> None:
+        if self.backup is not None:
+            self.backup.warm()
+
+    def nap(self, after: float) -> bool:
+        return self.backup is not None and self.backup.nap(after)
+
     def load(self, download: bool = True) -> None:
         try:
             cuda_dlls()
@@ -299,10 +427,13 @@ class WhisperStt(PreciseStt):
             if ctranslate2.get_cuda_device_count() < 1:
                 raise RuntimeError("sin GPU NVIDIA")
             root = (self.root or models.models_dir()) / "whisper"
-            self.rec = WhisperModel(WHISPER, device="cuda", compute_type="int8_float16", download_root=str(root), local_files_only=not download)
+            model = WhisperModel(WHISPER, device="cuda", compute_type="int8_float16", download_root=str(root), local_files_only=not download)
+            list(model.transcribe(np.zeros(RATE // 2, dtype=np.float32), language="es", beam_size=1, without_timestamps=True)[0])
+            self.rec = model
         except Exception as e:
             self.failed = repr(e)
-            self.backup = PreciseStt(self.root, download=False)
+            self.backup = PreciseStt.__new__(PreciseStt)
+            self.backup.prepare(self.root)
             self.backup.load(download)
 
     def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
@@ -332,11 +463,13 @@ def clean_whisper(text: str) -> str:
 VOICES = {"ef_dora": 28, "em_alex": 29, "em_santa": 53}
 
 
-class Tts:
+class Tts(Sleeper):
     def __init__(self, root: Path | None = None, voice: str = "ef_dora", pitch: float = 2.5, speed: float = 1.08) -> None:
         self.root = root
         self._tts = None
         self._lock = threading.Lock()
+        self.busy = 0
+        self.used = time.monotonic()
         self.sid = VOICES.get(voice, 28)
         self.pitch = pitch
         self.speed = speed
@@ -357,8 +490,23 @@ class Tts:
     def rate(self) -> int:
         return self.tts.sample_rate
 
+    @property
+    def cold(self) -> bool:
+        return self._tts is None
+
+    def awake(self) -> None:
+        self.load()
+
     def load(self) -> None:
+        self.used = time.monotonic()
         self.tts.sample_rate
+
+    def nap(self, after: float) -> bool:
+        with self._lock:
+            if self._tts is None or self.busy or time.monotonic() - self.used < after:
+                return False
+            self._tts = None
+        return True
 
     def sentences(self, text: str) -> list[list[str]]:
         return phonemize(text)
@@ -377,9 +525,16 @@ class Tts:
             yield self.render(tokens)
 
     def synth(self, text: str) -> tuple[np.ndarray, int]:
-        parts = list(self.stream(text))
-        samples = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
-        return samples, self.rate
+        with self._lock:
+            self.busy += 1
+        try:
+            parts = list(self.stream(text))
+            samples = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+            return samples, self.rate
+        finally:
+            with self._lock:
+                self.busy -= 1
+                self.used = time.monotonic()
 
 
 def shift(samples: np.ndarray, factor: float) -> np.ndarray:

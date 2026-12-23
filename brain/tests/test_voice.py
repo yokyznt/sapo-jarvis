@@ -445,7 +445,7 @@ def test_listener_follows_new_wake_and_uses_precise_text():
 
     stt = FakeStt()
     phrase = {"v": "oye sapo"}
-    listener = Listener(FakeVad(), stt, WakeMatcher("oye sapo"), phrase=lambda: phrase["v"], precise=lambda s: "jarvis abre spotify")
+    listener = Listener(FakeVad(), stt, WakeMatcher("oye sapo"), phrase=lambda: phrase["v"], precise=lambda s: {"jarvis abres potitis": "jarvis abre spotify"}.get(stt.text, stt.text))
     phrase["v"] = "jarvis"
     stt.text = "jarvis abres potitis"
     out = listener.feed(np.zeros(1600, np.float32))

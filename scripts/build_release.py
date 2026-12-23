@@ -108,8 +108,9 @@ def export_godot(godot: Path) -> None:
     APP.mkdir(parents=True, exist_ok=True)
     (APP / "Sapo.exe").unlink(missing_ok=True)
     shutil.rmtree(APP / "data_Sapo_windows_x86_64", ignore_errors=True)
-    run([godot, "--headless", "--path", PC, "--import"])
-    run([godot, "--headless", "--path", PC, "--export-release", "Windows Desktop", APP / "Sapo.exe"])
+    env = {**os.environ, "UseSharedCompilation": "false", "MSBUILDDISABLENODEREUSE": "1", "DOTNET_CLI_USE_MSBUILD_SERVER": "0"}
+    run([godot, "--headless", "--path", PC, "--import"], env=env)
+    run([godot, "--headless", "--path", PC, "--export-release", "Windows Desktop", APP / "Sapo.exe"], env=env)
     if not (APP / "Sapo.exe").is_file() or not (APP / "data_Sapo_windows_x86_64" / "Sapo.dll").is_file():
         sys.exit("La exportación de Godot falló (falta Sapo.exe o Sapo.dll); revisa: dotnet build pc/Sapo.csproj")
     print(f"Sapo.exe: {size_of(APP / 'Sapo.exe') / 1e6:.1f} MB")

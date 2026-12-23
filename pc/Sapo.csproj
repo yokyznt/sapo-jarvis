@@ -9,4 +9,24 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <_EnableConsumingManagedCodeFromNativeHosting>true</_EnableConsumingManagedCodeFromNativeHosting>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <TrimmerRootAssembly Include="Sapo" />
+    <TrimmerRootAssembly Include="GodotSharp" />
+  </ItemGroup>
+  <Target Name="SinDepurador" AfterTargets="ResolveRuntimePackAssets" Condition="'$(Configuration)' == 'ExportRelease'">
+    <ItemGroup>
+      <Sobra Include="@(RuntimePackAsset)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(mscordaccore.*|mscordbi|Microsoft\.DiaSymReader\.Native\..*|createdump|clretwrc|clrgc|msquic)$'))" />
+      <RuntimePackAsset Remove="@(Sobra)" />
+      <ReferenceCopyLocalPaths Remove="@(Sobra)" />
+    </ItemGroup>
+  </Target>
 </Project>

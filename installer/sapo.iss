@@ -64,6 +64,11 @@ es.ClickNext=
 es.ClickFinish=
 es.ButtonFinish=&Listo
 
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\core"
+Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\data_Sapo_windows_x86_64"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
