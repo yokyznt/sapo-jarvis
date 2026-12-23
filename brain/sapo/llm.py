@@ -117,6 +117,25 @@ def hidden_console() -> tuple[int, Any]:
     return subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP, info
 
 
+def models_dir() -> dict[str, str]:
+    if os.environ.get("OLLAMA_MODELS") or os.name != "nt":
+        return {}
+    import winreg
+
+    for root, key in (
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+    ):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                path = os.path.expandvars(str(winreg.QueryValueEx(k, "OLLAMA_MODELS")[0]))
+        except OSError:
+            continue
+        if path:
+            return {"OLLAMA_MODELS": path}
+    return {}
+
+
 def launch_ollama() -> bool:
     exe = ollama_exe()
     if exe is None:
@@ -131,7 +150,7 @@ def launch_ollama() -> bool:
             creationflags=flags,
             startupinfo=info,
             close_fds=True,
-            env={**os.environ, **OLLAMA_ENV},
+            env={**os.environ, **models_dir(), **OLLAMA_ENV},
         )
     except OSError as e:
         log.warning("no pude arrancar Ollama: %s", e)

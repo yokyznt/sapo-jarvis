@@ -1,7 +1,9 @@
+import os
 from datetime import date, datetime
 
 import pytest
 
+from sapo import llm
 from sapo.animo import Giggle, calm, hears, unlaugh
 from sapo.facts import countdown, verified
 from sapo.personality import Persona, spoken_style
@@ -133,3 +135,20 @@ def test_countdown(text, today, said):
 def test_countdown_reaches_the_chat_and_prompt_has_the_date():
     assert "Dato verificado" in verified("cuánto falta para navidad")
     assert "miércoles 23 de diciembre de 2026, 09:05" in Persona("es").system_prompt([], datetime(2026, 12, 23, 9, 5))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="registro de Windows")
+def test_ollama_finds_the_models_folder_in_the_registry(monkeypatch):
+    import winreg
+
+    monkeypatch.setenv("OLLAMA_MODELS", "E:/ya")
+    assert llm.models_dir() == {}
+    monkeypatch.delenv("OLLAMA_MODELS")
+    monkeypatch.setattr(winreg, "QueryValueEx", lambda k, name: ("E:/modelos", 1))
+    assert llm.models_dir() == {"OLLAMA_MODELS": "E:/modelos"}
+
+    def missing(k, name):
+        raise FileNotFoundError(name)
+
+    monkeypatch.setattr(winreg, "QueryValueEx", missing)
+    assert llm.models_dir() == {}
