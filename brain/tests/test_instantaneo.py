@@ -210,6 +210,9 @@ def test_whisper_without_cuda_libraries_falls_back(monkeypatch, tmp_path):
         def __init__(self, *args, **kw):
             self.ready, self.failed = True, ""
 
+        def prepare(self, root):
+            self.ready = True
+
         def load(self, download=True):
             pass
 

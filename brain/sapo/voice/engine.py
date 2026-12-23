@@ -1,8 +1,10 @@
 import difflib
+import logging
 import os
 import re
 import sys
 import threading
+import time
 import unicodedata
 from collections import deque
 from collections.abc import Iterator
@@ -14,6 +16,8 @@ import sherpa_onnx
 
 from . import models
 from .g2p import phonemize
+
+log = logging.getLogger("sapo.voice")
 
 RATE = 16000
 WINDOW = 512
@@ -287,20 +291,35 @@ class Stt:
         return stream.result.text.strip()
 
 
-class PreciseStt:
+class Sleeper:
+    waking: threading.Thread | None = None
+
+    def warm(self) -> None:
+        if not self.cold or (self.waking is not None and self.waking.is_alive()):
+            return
+        self.waking = threading.Thread(target=self.awake, name="despertar", daemon=True)
+        self.waking.start()
+
+
+class PreciseStt(Sleeper):
     def __init__(self, root: Path | None = None, download: bool = True) -> None:
-        self.root = root
-        self.rec = None
-        self.failed = ""
-        self.lock = threading.Lock()
+        self.prepare(root)
         if download:
             threading.Thread(target=self.load, name="stt-preciso", daemon=True).start()
         else:
             self.load(False)
 
+    def prepare(self, root: Path | None) -> None:
+        self.root = root
+        self.rec = None
+        self.failed = ""
+        self.lock = threading.Lock()
+        self.asleep = False
+        self.used = time.monotonic()
+
     @property
     def ready(self) -> bool:
-        return self.rec is not None
+        return self.rec is not None or self.asleep
 
     def load(self, download: bool = True) -> None:
         try:
@@ -309,24 +328,60 @@ class PreciseStt:
                 if not download:
                     return
                 path = models.ensure("stt_precise", self.root)
-            self.rec = sherpa_onnx.OfflineRecognizer.from_transducer(
-                encoder=str(path / "encoder.int8.onnx"),
-                decoder=str(path / "decoder.int8.onnx"),
-                joiner=str(path / "joiner.int8.onnx"),
-                tokens=str(path / "tokens.txt"),
-                num_threads=threads(),
-                model_type="nemo_transducer",
-            )
+            if download:
+                self.asleep = True
+            else:
+                self.rec = self.open(path)
         except Exception as e:
             self.failed = repr(e)
 
-    def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
-        if self.rec is None:
-            return ""
+    def open(self, path: Path):
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(path / "encoder.int8.onnx"),
+            decoder=str(path / "decoder.int8.onnx"),
+            joiner=str(path / "joiner.int8.onnx"),
+            tokens=str(path / "tokens.txt"),
+            num_threads=threads(),
+            model_type="nemo_transducer",
+        )
+
+    @property
+    def cold(self) -> bool:
+        return self.asleep
+
+    def rouse(self) -> None:
+        if not self.asleep:
+            return
+        start = time.perf_counter()
+        try:
+            self.rec = self.open(models.model_path("stt_precise", self.root))
+            log.info("oído preciso despierto en %.0f ms", (time.perf_counter() - start) * 1000)
+        except Exception as e:
+            self.failed = repr(e)
+        self.asleep = False
+
+    def awake(self) -> None:
         with self.lock:
+            self.used = time.monotonic()
+            self.rouse()
+
+    def nap(self, after: float) -> bool:
+        if self.rec is None or time.monotonic() - self.used < after:
+            return False
+        with self.lock:
+            self.rec, self.asleep = None, True
+        return True
+
+    def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
+        with self.lock:
+            self.used = time.monotonic()
+            self.rouse()
+            if self.rec is None:
+                return ""
             stream = self.rec.create_stream()
             stream.accept_waveform(rate, samples.astype(np.float32))
             self.rec.decode_stream(stream)
+            self.used = time.monotonic()
             return stream.result.text.strip()
 
 
@@ -352,6 +407,17 @@ class WhisperStt(PreciseStt):
     def name(self) -> str:
         return "whisper" if self.rec is not None else "parakeet"
 
+    @property
+    def cold(self) -> bool:
+        return self.backup is not None and self.backup.cold
+
+    def warm(self) -> None:
+        if self.backup is not None:
+            self.backup.warm()
+
+    def nap(self, after: float) -> bool:
+        return self.backup is not None and self.backup.nap(after)
+
     def load(self, download: bool = True) -> None:
         try:
             cuda_dlls()
@@ -366,7 +432,8 @@ class WhisperStt(PreciseStt):
             self.rec = model
         except Exception as e:
             self.failed = repr(e)
-            self.backup = PreciseStt(self.root, download=False)
+            self.backup = PreciseStt.__new__(PreciseStt)
+            self.backup.prepare(self.root)
             self.backup.load(download)
 
     def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
@@ -396,11 +463,13 @@ def clean_whisper(text: str) -> str:
 VOICES = {"ef_dora": 28, "em_alex": 29, "em_santa": 53}
 
 
-class Tts:
+class Tts(Sleeper):
     def __init__(self, root: Path | None = None, voice: str = "ef_dora", pitch: float = 2.5, speed: float = 1.08) -> None:
         self.root = root
         self._tts = None
         self._lock = threading.Lock()
+        self.busy = 0
+        self.used = time.monotonic()
         self.sid = VOICES.get(voice, 28)
         self.pitch = pitch
         self.speed = speed
@@ -421,8 +490,23 @@ class Tts:
     def rate(self) -> int:
         return self.tts.sample_rate
 
+    @property
+    def cold(self) -> bool:
+        return self._tts is None
+
+    def awake(self) -> None:
+        self.load()
+
     def load(self) -> None:
+        self.used = time.monotonic()
         self.tts.sample_rate
+
+    def nap(self, after: float) -> bool:
+        with self._lock:
+            if self._tts is None or self.busy or time.monotonic() - self.used < after:
+                return False
+            self._tts = None
+        return True
 
     def sentences(self, text: str) -> list[list[str]]:
         return phonemize(text)
@@ -441,9 +525,16 @@ class Tts:
             yield self.render(tokens)
 
     def synth(self, text: str) -> tuple[np.ndarray, int]:
-        parts = list(self.stream(text))
-        samples = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
-        return samples, self.rate
+        with self._lock:
+            self.busy += 1
+        try:
+            parts = list(self.stream(text))
+            samples = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+            return samples, self.rate
+        finally:
+            with self._lock:
+                self.busy -= 1
+                self.used = time.monotonic()
 
 
 def shift(samples: np.ndarray, factor: float) -> np.ndarray:

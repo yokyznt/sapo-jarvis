@@ -13,6 +13,22 @@ class PowerState(ctypes.Structure):
     _fields_ = [("version", ctypes.c_ulong), ("control", ctypes.c_ulong), ("state", ctypes.c_ulong)]
 
 
+class MemoryState(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(f"part{n}", ctypes.c_ulonglong) for n in range(7)]
+
+
+def memory_load() -> int:
+    if os.name != "nt":
+        return 0
+    state = MemoryState()
+    state.length = ctypes.sizeof(state)
+    try:
+        done = ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(state))
+    except (AttributeError, OSError):
+        return 0
+    return int(state.load) if done else 0
+
+
 def full_speed() -> bool:
     if os.name != "nt":
         return False

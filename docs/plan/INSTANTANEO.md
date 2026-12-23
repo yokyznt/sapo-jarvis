@@ -93,3 +93,18 @@ Decisiones tomadas en el camino:
 | 2026-10-31 | El 4b local inventaba datos ("Van Gogh pintó la Mona Lisa") | Arreglado: preguntas a la nube primero; 5/5 correctas |
 | 2026-10-31 | Live repetía la frase anterior cuando se le mandaba un pedazo | Arreglado: sin cortes a media frase y lector que lee cada mensaje aislado |
 | 2026-10-31 | Una respuesta esperaba a que acabara de hablar la anterior (hasta 9 s) | Arreglado: say_start corta la voz anterior |
+
+## Reposo de los modelos (23-dic)
+
+La voz con Parakeet ocupa 1,290 MB con todo cargado: 33 son Python y el resto modelos. Pasarla a Rust no la baja; soltar lo que no se usa sí.
+
+| Voz, RAM propia | Antes | Ahora |
+|---|---|---|
+| En reposo (Parakeet) | 892 MB | 203 MB |
+| Usando oído y voz local | 1,290 MB | 1,290 MB |
+| Con Whisper en la GPU | 794 MB | 795 MB |
+
+- Parakeet y Kokoro se cargan al decir "sapo" y se sueltan tras 30 min sin uso, o 5 min si la memoria pasa del 75 %.
+- Despertar tarda unos 2.4 s; mientras, las órdenes claras salen con el modelo rápido.
+- Whisper no se suelta: volver tarda 5 s.
+- Pausa de 0.35 y 0.6 s tras el verbo, 20 casos: Parakeet pasa de 7 a 16 bien y Whisper de 7 a 17. 16 frases sin "sapo": ninguna orden falsa.

@@ -10,6 +10,17 @@ CERRADAS = frozenset({
 })
 VAGAS = frozenset({"carpeta", "archivo", "pagina", "app", "aplicacion", "juego", "programa", "ventana", "cancion", "documento", "todo", "todas"})
 COLGADAS = frozenset({"y", "de", "del", "en", "la", "el", "los", "las", "una", "un", "que", "con", "para", "a", "al", "pon", "ponme", "abre", "busca", "por", "o", "mi", "tu", "e"})
+SUELTAS = frozenset({"sube", "baja", "cierra", "quita", "toca", "reproduce"})
+VERBOS = frozenset({"abre", "abreme", "pon", "ponme", "cierra", "sube", "subele", "baja", "bajale", "pausa", "busca", "quita", "toca", "reproduce"})
+OIDAS = (
+    (re.compile(r"s[ao]?abr[ei]l{1,2}a$|sabrela$|sabela$"), "abre la"),
+    (re.compile(r"sabr[eiao]$|sable$|sabody$"), "abre"),
+    (re.compile(r"sierra$|sierre$"), "cierra"),
+    (re.compile(r"pone$|pony$|poni$|ponny$"), "pon"),
+    (re.compile(r"bajo$"), "baja"),
+    (re.compile(r"pause$"), "pausa"),
+)
+DUDOSAS = re.compile(r"sab\w*$|sob\w*$|zab\w*$|la$|el$|los$|las$")
 SIGUE = frozenset({"y", "e", "luego", "despues", "tambien", "ademas"})
 ORDEN = 0.2
 COMPLEMENTOS = frozenset({"al", "a", "en", "de", "del", "con", "hasta"})
@@ -19,6 +30,35 @@ REPETIBLES = frozenset({"sistema.volumen", "sistema.brillo", "musica.poner"})
 def unfinished(text: str) -> bool:
     words = normalize(text).split()
     return bool(words) and words[-1] in COLGADAS
+
+
+def bare(text: str) -> bool:
+    words = normalize(text).split()
+    return len(words) == 1 and words[0] in SUELTAS
+
+
+def commands(text: str) -> bool:
+    words = normalize(text).split()
+    return bool(words) and words[0] in VERBOS and (unfinished(text) or bare(text) or bool(order(text)))
+
+
+def mend(text: str) -> str:
+    raw = text.split()
+    if not raw or commands(text) or order(text):
+        return text
+    first, rest = normalize(raw[0]), " ".join(raw[1:])
+    for heard, verb in OIDAS:
+        if heard.match(first):
+            fixed = f"{verb} {rest}".strip()
+            return fixed if commands(fixed) else text
+    if first == "abrela" and rest and order(f"abre la {rest}"):
+        return f"abre la {rest}"
+    return text
+
+
+def doubtful(text: str) -> bool:
+    words = normalize(text).split()
+    return bool(words) and len(words) <= 5 and DUDOSAS.match(words[0]) is not None and not commands(text)
 
 
 def order(text: str) -> str:
@@ -40,6 +80,8 @@ def patience(text: str, quick: float) -> float | None:
     text = text.strip()
     if not text or unfinished(text) or text.endswith(("...", "…", ",")):
         return None
+    if bare(text):
+        return quick
     kind = order(text)
     if kind == "cerrada":
         return min(ORDEN, quick)
