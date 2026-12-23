@@ -16,6 +16,7 @@ from .ambient import Ambient, known_projects
 from .brain import Brain
 from .clips import make_clipper
 from .config import LiveConfig, Settings, home_dir
+from .energia import full_speed
 from .gemini import Gemini, GeminiError
 from .hardware import pick_profile
 from .llm import Groq, Ollama, Router
@@ -236,6 +237,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
 
 
 def main() -> None:
+    full_speed()
     parser = argparse.ArgumentParser(prog="sapo-brain", description="Cerebro local de Sapo-Jarvis")
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)

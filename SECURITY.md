@@ -22,7 +22,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
 | `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
 | `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |
-| `huggingface.co` | Solo si eliges transcripción precisa y tienes tarjeta NVIDIA | Nada personal. Descarga el modelo Whisper |
+| `huggingface.co` | Solo si corres el código fuente con transcripción precisa y tarjeta NVIDIA; el instalador no lo usa | Nada personal. Descarga el modelo Whisper |
 | Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
 
 El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).

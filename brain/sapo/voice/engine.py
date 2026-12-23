@@ -4,6 +4,7 @@ import re
 import sys
 import threading
 import unicodedata
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,6 +82,9 @@ TAIL = RATE // 10
 FRAME = RATE // 50
 MAX_UTTERANCE = RATE * 15
 KEEP = RATE * 30
+ONSET = WINDOW * 2 + RATE // 5
+QUIET = 0.15
+LEVELS = 47
 
 
 def falling(speech: np.ndarray, tail: float = 0.25, ratio: float = 0.5) -> bool:
@@ -105,6 +109,9 @@ class Turn:
 
 
 class Vad:
+    store: np.ndarray | None = None
+    hint: tuple[int, float] | None = None
+
     def __init__(self, root: Path | None = None, silence: float = 0.8, quick: float = END_SILENCE, long: float = LONG_SPEECH) -> None:
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(models.ensure("vad", root) / "silero_vad.onnx")
@@ -122,11 +129,22 @@ class Vad:
 
     def clear(self) -> None:
         self.pending = np.zeros(0, dtype=np.float32)
-        self.history = np.zeros(0, dtype=np.float32)
+        if self.store is None:
+            self.store = np.zeros(KEEP * 2, dtype=np.float32)
+        self.size = 0
         self.offset = 0
         self.pos = 0
         self.turn: Turn | None = None
         self.ended = 0
+        self.begin: int | None = None
+        self.closed: tuple[int, int] | None = None
+        self.hint: tuple[int, float] | None = None
+        self.levels: deque[float] = deque(maxlen=LEVELS)
+        self.loud = 0
+
+    @property
+    def history(self) -> np.ndarray:
+        return self.store[: self.size]
 
     def audio(self, start: int, end: int) -> np.ndarray:
         return self.history[max(0, start - self.offset) : max(0, end - self.offset)].copy()
@@ -135,29 +153,71 @@ class Vad:
         seg = self.vad.front
         begin, size = seg.start, len(seg.samples)
         self.vad.pop()
+        if self.turn is None and self.loud <= self.ended:
+            self.begin = None
+            return
         if self.turn is None:
-            self.turn = Turn(max(begin - PREROLL, self.offset, self.ended), begin + size, size, False)
+            start = begin - PREROLL if self.begin is None else self.begin
+            self.turn = Turn(max(start, self.offset, self.ended), begin + size, size, False)
         else:
             self.turn.end = begin + size
             self.turn.voiced += size
         self.turn.falling = falling(self.audio(begin, begin + size))
 
     def remember(self, window: np.ndarray) -> None:
-        self.history = np.concatenate([self.history, window])
-        self.pos += len(window)
-        extra = len(self.history) - KEEP
-        if extra > 0:
-            self.history = self.history[extra:]
+        n = len(window)
+        if self.size + n > len(self.store):
+            extra = self.size - KEEP
+            self.store[:KEEP] = self.store[extra : self.size].copy()
+            self.size = KEEP
             self.offset += extra
+        self.store[self.size : self.size + n] = window
+        self.size += n
+        self.pos += n
+        level = float(np.sqrt(np.dot(window, window) / n))
+        self.levels.append(level)
+        if level >= QUIET * self.peak():
+            self.loud = self.pos
+
+    def peak(self) -> float:
+        return sorted(self.levels)[int(len(self.levels) * 0.9)] if self.levels else 0.0
+
+    def notice(self) -> None:
+        if self.turn is None and self.begin is None and self.vad.is_speech_detected():
+            self.begin = max(self.pos - ONSET - PREROLL, self.offset, self.ended)
+
+    def ongoing(self) -> tuple[int, np.ndarray] | None:
+        if self.begin is None or not self.vad.is_speech_detected():
+            return None
+        return self.begin, self.audio(self.begin, self.pos)
+
+    def lull(self) -> tuple[int, int] | None:
+        if self.begin is None or self.loud <= self.begin or self.peak() < 0.004 or self.pos - self.loud < WINDOW * 2:
+            return None
+        return self.begin, self.pos
+
+    def cut(self) -> list[np.ndarray]:
+        if self.begin is None or self.loud <= self.begin:
+            return []
+        end = self.pos if self.turn is None else max(self.turn.end, self.loud)
+        return [self.finish(Turn(self.begin if self.turn is None else self.turn.start, min(end, self.pos), 0, True))]
+
+    def suggest(self, end: int, seconds: float) -> None:
+        self.hint = (end, seconds)
 
     def hold(self) -> float:
         turn = self.turn
+        if turn is not None and self.hint is not None and self.hint[0] == turn.end:
+            return self.hint[1]
         if turn is not None and turn.voiced >= self.long * RATE and turn.falling:
             return self.quick
         return self.silence
 
     def finish(self, turn: Turn) -> np.ndarray:
         self.turn = None
+        self.begin = None
+        self.hint = None
+        self.closed = (turn.start, turn.end)
         end = min(turn.end + TAIL, self.pos)
         self.ended = end
         return self.audio(turn.start, end)
@@ -178,6 +238,7 @@ class Vad:
             self.remember(window)
             self.vad.accept_waveform(window)
             self.pending = self.pending[WINDOW:]
+            self.notice()
             while not self.vad.empty():
                 self.take()
             turn = self.due()
@@ -299,7 +360,9 @@ class WhisperStt(PreciseStt):
             if ctranslate2.get_cuda_device_count() < 1:
                 raise RuntimeError("sin GPU NVIDIA")
             root = (self.root or models.models_dir()) / "whisper"
-            self.rec = WhisperModel(WHISPER, device="cuda", compute_type="int8_float16", download_root=str(root), local_files_only=not download)
+            model = WhisperModel(WHISPER, device="cuda", compute_type="int8_float16", download_root=str(root), local_files_only=not download)
+            list(model.transcribe(np.zeros(RATE // 2, dtype=np.float32), language="es", beam_size=1, without_timestamps=True)[0])
+            self.rec = model
         except Exception as e:
             self.failed = repr(e)
             self.backup = PreciseStt(self.root, download=False)
