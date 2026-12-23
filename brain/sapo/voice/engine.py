@@ -84,6 +84,7 @@ MAX_UTTERANCE = RATE * 15
 KEEP = RATE * 30
 ONSET = WINDOW * 2 + RATE // 5
 QUIET = 0.15
+CALM = 0.32
 LEVELS = 47
 
 
@@ -207,7 +208,7 @@ class Vad:
 
     def hold(self) -> float:
         turn = self.turn
-        if turn is not None and self.hint is not None and self.hint[0] == turn.end:
+        if turn is not None and self.hint is not None and self.hint[0] == turn.end and self.pos - self.loud >= CALM * RATE:
             return self.hint[1]
         if turn is not None and turn.voiced >= self.long * RATE and turn.falling:
             return self.quick

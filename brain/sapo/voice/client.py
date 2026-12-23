@@ -21,7 +21,7 @@ from ..energia import full_speed
 from ..protocol import VERSION, encode, mouth, speaking
 from ..vault import KeyStore
 from . import acting, models
-from .fin import continues, order, patience, unfinished
+from .fin import completes, continues, order, patience, unfinished
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, normalize
@@ -440,7 +440,13 @@ class Listener:
         near = self.wake.score(normalize(" ".join(raw[:size]).strip(MARKS)))
         if raw and near >= NEAR:
             return Wake(True, " ".join(raw[size:]).strip(MARKS), near)
-        return Wake(True, " ".join(raw), near) if order(text) else hit
+        kind = order(text)
+        if not kind:
+            return hit
+        rest = " ".join(raw[size:]).strip(MARKS)
+        if raw[size - 1][-1] in MARKS and order(rest) == kind:
+            return Wake(True, rest, near)
+        return Wake(True, " ".join(raw), near)
 
     def arbitrate(self, segment: np.ndarray, text: str, woke: bool) -> tuple[str, Wake]:
         hit = self.addressed(text, woke and self.sure)
@@ -467,7 +473,7 @@ class Listener:
         closed = getattr(self.vad, "closed", None)
         if fired is None or closed is None or closed[0] - fired > 1.5 * RATE:
             return ""
-        return continues(text)
+        return continues(text) or completes(self.heard, text)
 
     def handle(self, segment: np.ndarray, woke: bool = False) -> list[dict[str, Any]]:
         if self.direct:

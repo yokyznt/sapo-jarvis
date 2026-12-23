@@ -12,6 +12,8 @@ VAGAS = frozenset({"carpeta", "archivo", "pagina", "app", "aplicacion", "juego",
 COLGADAS = frozenset({"y", "de", "del", "en", "la", "el", "los", "las", "una", "un", "que", "con", "para", "a", "al", "pon", "ponme", "abre", "busca", "por", "o", "mi", "tu", "e"})
 SIGUE = frozenset({"y", "e", "luego", "despues", "tambien", "ademas"})
 ORDEN = 0.2
+COMPLEMENTOS = frozenset({"al", "a", "en", "de", "del", "con", "hasta"})
+REPETIBLES = frozenset({"sistema.volumen", "sistema.brillo", "musica.poner"})
 
 
 def unfinished(text: str) -> bool:
@@ -44,6 +46,18 @@ def patience(text: str, quick: float) -> float | None:
     if kind == "abierta" or re.search(r"[.!?]$", text):
         return quick
     return None
+
+
+def completes(before: str, text: str) -> str:
+    raw = text.split()
+    if not before or len(raw) < 2 or normalize(raw[0]) not in COMPLEMENTOS:
+        return ""
+    whole = f"{before.rstrip(' .,;:!?…')} {' '.join(raw)}"
+    old, new = route(before), route(whole)
+    if new.capa != "reglas" or new.needs_llm or new.confirmar or len(new.pasos) != 1 or new.pasos == old.pasos:
+        return ""
+    tool = new.pasos[0]["herramienta"]
+    return whole if tool in REPETIBLES and [step["herramienta"] for step in old.pasos] == [tool] else ""
 
 
 def continues(text: str) -> str:

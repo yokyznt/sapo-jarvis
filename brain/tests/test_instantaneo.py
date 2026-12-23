@@ -10,7 +10,7 @@ from sapo.energia import full_speed
 from sapo.voice import engine
 from sapo.voice.client import Listener
 from sapo.voice.engine import RATE, WakeMatcher
-from sapo.voice.fin import ORDEN, continues, order, patience, unfinished
+from sapo.voice.fin import ORDEN, completes, continues, order, patience, unfinished
 from sapo.voice.worker import Worker
 
 
@@ -41,6 +41,41 @@ def test_continues_only_after_a_link():
     assert continues("y sube el volumen") == "sube el volumen"
     assert continues("sube el volumen") == ""
     assert continues("y") == ""
+
+
+@pytest.mark.parametrize(("before", "late", "whole"), [
+    ("sube el volumen.", "al cincuenta por ciento", "sube el volumen al cincuenta por ciento"),
+    ("baja el brillo", "al treinta", "baja el brillo al treinta"),
+    ("pon música", "de Luis Miguel", "pon música de Luis Miguel"),
+])
+def test_late_detail_joins_the_order(before, late, whole):
+    assert completes(before, late) == whole
+
+
+@pytest.mark.parametrize(("before", "late"), [
+    ("abre YouTube", "en Chrome"),
+    ("qué hora es", "en la cocina"),
+    ("sube el volumen", "de la tele de la sala"),
+    ("sube el volumen", "mañana comemos"),
+    ("", "al cincuenta por ciento"),
+])
+def test_other_talk_does_not_repeat_the_order(before, late):
+    assert completes(before, late) == ""
+
+
+def test_hint_waits_while_there_is_still_voice():
+    vad = engine.Vad.__new__(engine.Vad)
+    vad.turn, vad.hint = engine.Turn(0, RATE, RATE, False), (RATE, ORDEN)
+    vad.quick, vad.silence, vad.long = 0.45, 0.8, 1.2
+    vad.pos, vad.loud = RATE + RATE // 2, RATE + RATE // 2
+    assert vad.hold() == 0.8
+    vad.loud = RATE
+    assert vad.hold() == ORDEN
+
+
+def test_misheard_name_is_removed_from_the_order():
+    listener, vad = ready("Sabu. Sube el volumen")
+    assert listener.addressed("Sabu. Sube el volumen", True).rest == "Sube el volumen"
 
 
 def test_worker_runs_in_order_and_reports_failures():
