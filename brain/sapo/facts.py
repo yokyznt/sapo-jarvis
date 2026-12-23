@@ -1,6 +1,7 @@
 import math
 import re
 import unicodedata
+from datetime import date, timedelta
 
 OPS = [
     ("dividido entre", "/"),
@@ -149,8 +150,57 @@ def calculate(expr: str) -> str | None:
     return arithmetic(expr[:200])
 
 
+MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+DAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+FEASTS = {
+    r"navidad": (12, 25),
+    r"noche ?buena": (12, 24),
+    r"ano nuevo": (1, 1),
+    r"(?:dia de )?(?:los )?reyes(?: magos)?": (1, 6),
+    r"san valentin|dia del amor(?: y la amistad)?": (2, 14),
+    r"dia del nino": (4, 30),
+    r"dia de las madres": (5, 10),
+    r"(?:dia de la )?independencia|el grito": (9, 16),
+    r"halloween": (10, 31),
+    r"dia de (?:los )?muertos": (11, 2),
+}
+LEFT = re.compile(r"\b(?:cuant[oa]s?(?: \w+)? faltan?|que tanto falta|en cuanto(?: tiempo)? es|cuando es)\b")
+
+
+def full_date(day: date) -> str:
+    return f"{DAYS[day.weekday()]} {day.day} de {MONTHS[day.month - 1]} de {day.year}"
+
+
+def countdown(text: str, today: date | None = None) -> str | None:
+    s = " ".join(re.sub(r"[^\w\s]", " ", plain(text)).split())
+    if not LEFT.search(s):
+        return None
+    today = today or date.today()
+    found = next((md for name, md in FEASTS.items() if re.search(rf"\b(?:{name})\b", s)), None)
+    if found is None:
+        m = re.search(rf"\b(\d{{1,2}}) de ({'|'.join(MONTHS)})\b", s)
+        if m is None:
+            return None
+        found = (MONTHS.index(m.group(2)) + 1, int(m.group(1)))
+    for year in range(today.year, today.year + 9):
+        try:
+            day = date(year, *found)
+        except ValueError:
+            continue
+        if day >= today:
+            break
+    else:
+        return None
+    left = (day - today).days
+    if left == 0:
+        return f"es hoy, {full_date(day)}"
+    if day == today + timedelta(days=1):
+        return f"es mañana, {full_date(day)}"
+    return f"faltan {left} días, cae en {full_date(day)}"
+
+
 def verified(text: str) -> str | None:
-    calc = arithmetic(text)
+    calc = countdown(text) or arithmetic(text)
     if calc is None:
         return None
     return f"Dato verificado (úsalo tal cual, no lo recalcules): {calc}"

@@ -16,6 +16,7 @@ import numpy as np
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
+from ..animo import unlaugh
 from ..config import LiveConfig, Settings, home_dir
 from ..energia import full_speed, memory_load
 from ..protocol import VERSION, encode, mouth, speaking
@@ -849,19 +850,15 @@ class Speaker:
         return False
 
     def split(self, parts: Iterable[str], mood: str) -> Iterator[tuple[np.ndarray | None, str]]:
-        first = True
         laughs = None if self.local() else self.laughs
         for text in parts:
             text = text.strip()
             if not text:
                 continue
             found = acting.pieces(text) if laughs is not None else [(False, text)]
-            if first and mood == "laugh" and laughs is not None and not any(laugh for laugh, _ in found):
-                found = [(True, "jajaja"), *found]
-            first = False
             takes = [laughs.get(acting.seconds(piece), self.loud) if laugh else None for laugh, piece in found]
             if any(laugh and take is None for (laugh, _), take in zip(found, takes)):
-                yield None, text
+                yield None, unlaugh(text) or text
                 continue
             for (_, piece), take in zip(found, takes):
                 yield take, piece

@@ -7,21 +7,22 @@ from pathlib import Path
 
 import numpy as np
 
+from ..animo import LAUGH
+
 log = logging.getLogger("sapo.voice")
 
 RATE = 24000
 WINDOW = 480
-LAUGH = re.compile(r"[¡\s]*\b(?:a?(?:ja){2,}j?a*|(?:je){2,}j?e*|(?:ji){2,}j?i*|a?(?:ha){2,}h?|ja(?:[\s,]+ja)+)\b[\s,.!…]*", re.I)
 WORDY = re.compile(r"\w")
 DIRECTIONS = {
-    "happy": "contento, con una sonrisa que se oye",
-    "laugh": "muy divertido, con la sonrisa en la voz, sin soltar carcajadas",
-    "angry": "furioso, alzando la voz, muy ofendido",
-    "annoyed": "fastidiado, cortante, de mala gana",
-    "sad": "triste, con la voz apagada y quebrada, despacio",
-    "scared": "asustado, con la voz temblorosa y rápida",
-    "sleepy": "muerto de sueño, arrastrando las palabras, casi bostezando",
-    "curious": "intrigado, con mucha curiosidad",
+    "happy": "de buen humor, relajado",
+    "laugh": "divertido, con una sonrisa ligera, sin reírse",
+    "angry": "enojado y ofendido, con la voz firme",
+    "annoyed": "un poco fastidiado, seco",
+    "sad": "triste, con la voz bajita, despacio",
+    "scared": "asustado, hablando rápido",
+    "sleepy": "con sueño, tranquilo y lento",
+    "curious": "con curiosidad",
 }
 TAGS = {
     "happy": "cheerful",
@@ -98,6 +99,33 @@ def loudness(samples: np.ndarray) -> float:
     return float(np.sqrt(np.mean(e * e))) if e.size else 0.0
 
 
+def bursts(samples: np.ndarray) -> list[tuple[int, int]]:
+    e = levels(samples)
+    if e.size == 0:
+        return []
+    loud = np.flatnonzero(e > max(0.012, 0.12 * float(e.max())))
+    out: list[tuple[int, int]] = []
+    for i in loud.tolist():
+        if out and i - out[-1][1] <= 2:
+            out[-1] = (out[-1][0], i + 1)
+        else:
+            out.append((i, i + 1))
+    return out
+
+
+def giggle(samples: np.ndarray) -> np.ndarray:
+    groups: list[list[tuple[int, int]]] = []
+    for burst in bursts(samples):
+        if groups and burst[0] - groups[-1][-1][1] <= 11:
+            groups[-1].append(burst)
+        else:
+            groups.append([burst])
+    best = max(groups, key=len, default=[])
+    if len(best) < 3:
+        return samples[:0]
+    return samples[max(0, best[0][0] - 2) * WINDOW : (best[-1][1] + 4) * WINDOW]
+
+
 def trim(samples: np.ndarray, target: float) -> np.ndarray:
     samples = np.asarray(samples, dtype=np.float32)
     loud = np.flatnonzero(levels(samples) > 0.012)
@@ -154,7 +182,7 @@ class Laughs:
         options = [i for i in range(len(takes)) if i != self.last.get(voice)] or [0]
         pick = self.rng.choice(options)
         self.last[voice] = pick
-        out = trim(takes[pick], target)
+        out = trim(giggle(takes[pick]), target)
         own = loudness(out)
         if own <= 0.0:
             return None
@@ -168,7 +196,7 @@ class Laughs:
             return True
         samples, said = self.record(LAUGH_ASKS[len(takes) % len(LAUGH_ASKS)])
         out = trim(samples, 2.0)
-        if out.size < RATE // 2 or not only_laugh(said):
+        if giggle(out).size < RATE // 2 or not only_laugh(said):
             log.info("risa descartada (%.1f s)", out.size / RATE)
             return False
         folder = self.folder(voice)

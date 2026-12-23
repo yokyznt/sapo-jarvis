@@ -67,7 +67,7 @@ def test_pieces_and_directions():
     assert acting.pieces("Jajajaja") == [(True, "Jajajaja")]
     assert acting.pieces("Trabaja en Jalisco con jamón.") == [(False, "Trabaja en Jalisco con jamón.")]
     assert acting.directed("Hola.", "sarcastic") == "Hola."
-    assert acting.directed("Ya, jajaja", "angry").startswith("[furioso")
+    assert acting.directed("Ya, jajaja", "angry").startswith("[enojado")
     assert "risa real y cortita, de un segundo, al terminar" in acting.directed("Ya, jajaja")
     assert acting.tagged("Ya, jajaja, no.", "laugh") == "[laughing] Ya, [laughs] no."
 
@@ -83,8 +83,12 @@ def test_trim_is_safe_and_short():
     assert 1.4 * RATE < out.size < 2.7 * RATE and abs(out[-1]) < 1e-3
 
 
+def ha(times=8, on=0.12, off=0.1):
+    return np.concatenate([np.concatenate([tone(on), np.zeros(int(RATE * off), dtype=np.float32)]) for _ in range(times)])
+
+
 def bank(tmp_path, said="Ja, ja, ja.", want=2):
-    return acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (tone(4), said), want=want)
+    return acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (ha(), said), want=want)
 
 
 def test_laughs_record_reload_and_vary(tmp_path):
@@ -145,13 +149,30 @@ def test_speaker_swaps_written_laugh_for_real_one(tmp_path):
     live, out = Live(), Out()
     Speaker(Mute(), live=live, output=lambda rate: out, laughs=b).say_parts(["Se te borró, jajaja, y ni guardaste."])
     assert live.said == ["Se te borró,", "y ni guardaste."]
-    assert RATE < out.size < RATE * 2.2
+    assert RATE * 0.9 < out.size < RATE * 2.2
 
 
-def test_speaker_without_takes_asks_live_to_laugh(tmp_path):
+def test_speaker_without_takes_skips_the_laugh(tmp_path):
     live = Live()
     Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=bank(tmp_path)).say_parts(["Se te borró, jajaja."])
-    assert len(live.said) == 1 and "risa real" in live.said[0]
+    assert live.said == ["Se te borró."]
+
+
+def test_laugh_mood_alone_does_not_add_a_laugh(tmp_path):
+    b = bank(tmp_path)
+    b.add()
+    live = Live()
+    Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=b).say_parts(["Qué buena onda."], mood="laugh")
+    assert len(live.said) == 1 and live.said[0].endswith("Qué buena onda.") and "risa real" not in live.said[0]
+
+
+def test_giggle_keeps_the_run_and_ends_between_bursts():
+    clip = np.concatenate([tone(0.15), np.zeros(RATE), ha(10), np.zeros(RATE)])
+    out = acting.giggle(clip)
+    assert len(acting.bursts(out)) == 10 and out.size < 2.6 * RATE
+    short = acting.trim(out, 0.9)
+    assert acting.levels(short)[-1] < 0.05 and 0.6 * RATE < short.size < 1.3 * RATE
+    assert acting.giggle(tone(2)).size == 0 and acting.giggle(np.zeros(0, dtype=np.float32)).size == 0
 
 
 def test_speaker_cuts_endless_audio():

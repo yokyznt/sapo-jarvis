@@ -75,6 +75,10 @@ def crutches(said: list[str], window: int = 8, least: int = 3) -> list[str]:
     openers = Counter(" ".join(words(line)[:2]) for line in recent if len(words(line)) >= 2)
     out = [w for w, n in seen.most_common() if n >= least]
     out += [f"empezar con «{o}»" for o, n in openers.items() if n >= 2]
+    if recent:
+        last = recent[-1]
+        habits = [w for w in ("wey", "neta", "no manches", "chale", "orale") if f" {w} " in f" {' '.join(words(last))} " and w not in out]
+        out = (["terminar con pregunta"] if "?" in last else []) + habits + out
     return out[:10]
 
 

@@ -476,7 +476,7 @@ async def test_session_streams_say_parts():
     ]
     out, got, muted = await run_session(script, live, settle=lambda o, g: any(m == {"type": "speaking", "on": False} for m in g))
     assert phrases_of(out) == [0.2, 0.3]
-    assert all(said.startswith("[contento") for _, said in live.calls)
+    assert all(said.startswith("[de buen humor") for _, said in live.calls)
     assert muted and all(muted[:3])
     assert {"type": "speaking", "on": True} in got and got[-1] == {"type": "speaking", "on": False}
 

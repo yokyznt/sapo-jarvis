@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from .animo import Feeling, Temper
+from .animo import Feeling, Giggle, Temper
 from .attention import Attention, Foreground, stem
 from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
@@ -32,7 +32,7 @@ from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
-from .tools import Result, Toolbox, clip_seconds, parse_yes_no, wants_clip, wants_tools
+from .tools import Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
 
 log = logging.getLogger("sapo.brain")
 
@@ -51,6 +51,7 @@ class Spoken:
         self.sid = ""
         self.parts: list[str] = []
         self.full = False
+        self.gag = False
 
     @property
     def text(self) -> str:
@@ -134,6 +135,8 @@ class Brain:
         self.capture = capture
         self.clock = clock
         self.temper = Temper(clock=lambda: self.clock())
+        self.giggle = Giggle()
+        self.known = ""
         self.feeling = Feeling()
         self.recent = RecentPhrases(seed=memory.recent_said(50))
         self.last_spontaneous = float("-inf")
@@ -608,7 +611,7 @@ class Brain:
             return "calc"
         if self.tools is not None and (self.plays(text) or self.fast(text) is not None):
             return "tools"
-        if self.tools is not None and wants_tools(text, self.persona.strings["tool_words"]):
+        if self.tools is not None and wants_tools(text, self.persona.strings["tool_words"]) and not small_talk(text):
             return "tools"
         return "chat"
 
@@ -850,6 +853,9 @@ class Brain:
             self.recent.add(reply.say)
 
     async def deliver(self, reply: Reply) -> None:
+        if not reply.private:
+            reply.mood = self.giggle.mood(reply.mood)
+            reply.say = self.giggle.text(reply.say) or (self.persona.canned("funny", self.rng) if reply.say else "")
         self.remember(reply)
         if reply.say:
             await self.send(say(reply.say, reply.mood, private=reply.private))
@@ -859,6 +865,7 @@ class Brain:
     def feel(self, text: str) -> str:
         personality = self.config.brain.personality
         self.feeling = self.temper.feel(text, tender=personality == "tierno")
+        self.giggle.start(self.feeling.key)
         hint = self.persona.strings["feelings"].get(self.feeling.key, "")
         if not hint:
             return ""
@@ -871,6 +878,9 @@ class Brain:
         return reply
 
     def speechless(self) -> Reply:
+        known, self.known = self.known, ""
+        if known:
+            return self.felt(Reply(clip(known), "happy"))
         key = self.feeling.key
         return self.felt(self.canned(key if key in self.persona.strings["canned"] else "error"))
 
@@ -901,6 +911,7 @@ class Brain:
 
     async def compose(self, text: str) -> tuple[list[dict[str, Any]], bool, Reply | None]:
         kind = self.route(text)
+        self.known = ""
         note = self.learn(text)
         feeling = self.feel(text)
         instruction = self.noted(text) + (f"\n\n[{note}]" if note else "") + feeling
@@ -911,10 +922,18 @@ class Brain:
             if verdict is not None:
                 return [], False, self.felt(verdict)
             instruction = f"{instruction}\n\n[{self.tool_note(done)}]"
+            facts = "; ".join(r.text.removeprefix("ok:").strip() for _, r in done if r.ok)
+            self.known = facts[:1].upper() + facts[1:]
             factual = asks_fact(text) and not done
         return self.chat_messages(instruction), factual, None
 
     async def put(self, spoken: Spoken, part: str, mood: str, live: bool) -> None:
+        mood = self.giggle.mood(mood)
+        said = self.giggle.text(part)
+        if part and not said:
+            spoken.gag = True
+            return
+        part = said
         room = MAX_SAY - len(spoken.text) - (1 if spoken.parts else 0)
         if len(part) > room:
             spoken.full = True
@@ -960,6 +979,8 @@ class Brain:
                 if not spoken.full:
                     for part in cut.flush():
                         await self.put(spoken, part, settle(cut.mood, base), live)
+                if spoken.gag and not spoken.parts:
+                    await self.put(spoken, self.persona.canned("funny", self.rng), "happy", live)
         except asyncio.CancelledError:
             task = asyncio.current_task()
             if task is None or self.silenced is not task:
@@ -977,7 +998,7 @@ class Brain:
             await self.send(thinking(False))
         if not spoken.parts:
             return None
-        return Reply(spoken.text, settle(cut.mood, base), "none" if hushed else cut.action, cut.fact)
+        return Reply(spoken.text, self.giggle.mood(settle(cut.mood, base)), "none" if hushed else cut.action, cut.fact)
 
     async def respond_stream(self, text: str) -> None:
         hushed = False

@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import PROMPTS
+from .facts import full_date
 from .protocol import ACTIONS, MAX_SAY, MOODS
 
 MOOD_WORDS = {
@@ -48,7 +49,7 @@ def fold(text: str) -> str:
 
 
 def tidy(text: str) -> str:
-    text = MARK.sub(" ", text).replace("*", "").replace("#", "").replace("`", "")
+    text = re.sub(r"\bdato verificado\s*:\s*", "", MARK.sub(" ", text), flags=re.I).replace("*", "").replace("#", "").replace("`", "")
     return " ".join(text.split()).strip()
 
 
@@ -230,6 +231,18 @@ def parse_reply(raw: str) -> Reply:
     )
 
 
+WRITTEN = re.compile(r"palabras en promedio|\bse r[ií]e\b|punto final|emoji|empieza en min[uú]scula|mensajes? (?:muy )?(?:cort|larg)", re.I)
+
+
+def spoken_style(style: str) -> str:
+    style = style.strip()
+    if not WRITTEN.search(style):
+        return style
+    style = re.sub(r"^Estilo \([^)]*\):\s*", "", style)
+    kept = [c.strip().rstrip(".") for c in style.split(";") if c.strip() and not WRITTEN.search(c)]
+    return "; ".join(kept) + "." if kept else ""
+
+
 class Persona:
     def __init__(self, lang: str = "es", root: Path = PROMPTS):
         self.lang = lang
@@ -250,7 +263,7 @@ class Persona:
         tones = self.strings["personalities"]
         tone = tones.get(personality, tones["sarcastico"])
         if personality == "como_yo":
-            tone = tone.replace("{estilo}", style.strip() or self.strings["no_style"])
+            tone = tone.replace("{estilo}", spoken_style(style) or self.strings["no_style"])
         accents = self.strings["accents"]
         speech = accents.get(accent, accents["mexicano"])
         vulgar = speech["groserias"] if personality == "grosero" else self.strings["clean"]
@@ -260,7 +273,7 @@ class Persona:
             .replace("{vulgar}", vulgar)
             .replace("{personalidad}", tone)
             .replace("{actividad}", activity or self.strings["no_activity"])
-            .replace("{hora}", f"{self.strings['days'][now.weekday()]} {now:%H:%M}")
+            .replace("{hora}", f"{full_date(now.date())}, {now:%H:%M}")
         )
 
     def activity_text(self, info: dict[str, str]) -> str:

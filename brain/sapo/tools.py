@@ -114,6 +114,47 @@ def site_for(name: str) -> str | None:
     return None
 
 
+LEAD = r"(?:(?:oye|sapo|sapito|y|pero|a ver|dime|wey|bueno|entonces)\s+)*"
+ASKS = re.compile(rf"^{LEAD}(?:como|por que|quien|quienes|cual|cuales|que|para que|cuanto|cuantos|cuantas|cuando|donde|sabes|crees|te (?:gusta|gustan|late|cae))\b")
+CHATS = re.compile(r"\b(?:favorit\w*|recomiendas|opinas|piensas|buen(?:os)? dias?|mal dia)\b")
+THINGS = r"(?:cancion|rola|musica|pantalla|ventanas?|volumen|pagina|programas?|apps?|aplicacion\w*|video|brillo|portapapeles|carpeta)"
+SHOWS = r"(?:suena|sonando|esta|estan|estoy|tengo|hay|ves|veo|abiert\w*|puest\w*|copiad\w*)"
+STATE = re.compile(
+    rf"\bque horas?\b|\bla hora\b(?! de)|\bque dia (?:es|cae|sera|estamos)\b|\bque fecha\b|\bfecha de hoy\b|\b{THINGS}\b.*\b{SHOWS}\b|\b{SHOWS}\b.*\b{THINGS}\b"
+    r"|\bclima\b|\bllov\w*|\bllueve\b|\blluvia\b|\btemperatura\b|\bpronostico\b|\bquien canta\b|\btemporizador\w*|\brecordatorios?\b|\balarmas?\b|\btimer\b"
+)
+THEIRS = re.compile(rf"\b{THINGS} (?:de|del) (?:mi|mis|la|el|un|una|los|las|tu)?\s*(?!compu|pantalla|pc|lap|fondo|spotify|youtube|chrome)\w+")
+VERBS = tuple(
+    "abr pon sub baj silenci mute desilenci paus reproduc toca toqu salta deten avis recuerd recorda apunt anot copi peg minimiz maximiz restaur enfoc cambi cierr cerr captur bloque apag"
+    " prend reinici suspend borr elimin busc ejecut lanz inici clip grab guard mand quit muev mover muestr ensen escrib descarg program".split()
+)
+PAST = re.compile(r"(?:aron|ieron|aba|aban|ado|ados|ada|adas|ando|iendo|aste|iste|amos|acion|aciones)$")
+ARTICLES = {"el", "la", "los", "las", "un", "una", "mi", "tu", "su", "esa", "ese", "esta", "este", "que", "se"}
+
+
+def orders(t: str) -> bool:
+    words = t.split()
+    for i, w in enumerate(words):
+        if not w.startswith(VERBS) or w in ("programa", "programas", "programar", "programacion", "subida", "bajo", "sobre") or PAST.search(w):
+            continue
+        before = words[i - 1] if i else ""
+        if before in ARTICLES and not (before in ("la", "lo", "que") and i > 1 and words[i - 2] in ("quiero", "necesito", "ocupo")):
+            continue
+        if before in ("me", "te", "le") and i > 1 and words[i - 2] == "se":
+            continue
+        return True
+    return False
+
+
+def small_talk(text: str) -> bool:
+    t = norm(text)
+    if STATE.search(t) and not THEIRS.search(t):
+        return False
+    if ASKS.match(t) or CHATS.search(t):
+        return True
+    return (len(t.split()) > 3 or re.match(rf"{LEAD}(?:estoy|ando|soy|tuve|fui|me siento)\b", t) is not None) and not orders(t)
+
+
 def wants_tools(text: str, prefixes: list[str]) -> bool:
     words = norm(text).split()
     return any(w.startswith(p) for w in words for p in prefixes if len(p) >= 4 or w == p)
