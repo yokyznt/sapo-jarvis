@@ -227,8 +227,9 @@ def shrink(frame: np.ndarray, crop: tuple[int, int, int, int]) -> np.ndarray:
 
 def place(logs: Path = LOGS) -> str:
     try:
-        newest = max(logs.glob("*Player*.log"), key=lambda f: f.stat().st_mtime)
-        found = PLACE.findall(newest.read_text(encoding="utf-8", errors="ignore"))
-    except (OSError, ValueError):
-        return "0"
-    return found[-1] if found else "0"
+        for log in sorted(logs.glob("*Player*.log"), key=lambda f: f.stat().st_mtime, reverse=True)[:4]:
+            if found := PLACE.findall(log.read_text(encoding="utf-8", errors="ignore")):
+                return found[-1]
+    except OSError:
+        pass
+    return "0"

@@ -1,3 +1,4 @@
+import os
 import struct
 
 import numpy as np
@@ -114,4 +115,8 @@ def test_shrink_keeps_the_client_area_and_color():
 def test_place_reads_the_last_game(tmp_path):
     assert place(tmp_path) == "0"
     (tmp_path / "0.1_Player_x.log").write_text("Joining game 'a' place 11 at 1\nJoining game 'b' place 22 at 1\n")
+    assert place(tmp_path) == "22"
+    later = tmp_path / "0.2_Player_y.log"
+    later.write_text("sin partida")
+    os.utime(later, (2e9, 2e9))
     assert place(tmp_path) == "22"

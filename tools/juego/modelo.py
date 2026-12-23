@@ -31,7 +31,7 @@ class Net(nn.Module):
     def __init__(self, keys: int, size: int = 512):
         super().__init__()
         self.eyes = nn.Sequential(*(Block(a, b) for a, b in ((3, 24), (24, 48), (48, 96), (96, 128), (128, 128))), nn.ReLU(), nn.Flatten())
-        self.join = nn.Sequential(nn.Linear(128 * 5 * 8, size), nn.LayerNorm(size), nn.ReLU())
+        self.join = nn.Sequential(nn.Dropout(0.3), nn.Linear(128 * 5 * 8, size), nn.LayerNorm(size), nn.ReLU(), nn.Dropout(0.3))
         self.memory = nn.GRU(size, size, batch_first=True)
         self.keys = nn.Linear(size, keys)
         self.mouse = nn.Linear(size, 2 * len(CENTERS))
