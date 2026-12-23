@@ -9,7 +9,8 @@ from typing import Any, Awaitable, Callable
 import httpx
 
 from .baterias import low, read_batteries
-from .config import home_dir
+from .avisos import ia_line, is_chat, message_line, other_line
+from .config import DEFAULT_BLACKLIST, AvisosConfig, home_dir
 from .ia_usage import crossings, enabled
 from .portapapeles import ClipError, Order
 from .reminders import Reminders
@@ -288,6 +289,39 @@ class NotchFeed:
         self.seen: set[int] | None = None
         self.poke = asyncio.Event()
         self.city = ""
+        self.speak: Callable[..., Awaitable[None]] | None = None
+        self.open_chat: Callable[[str], Awaitable[None]] | None = None
+        self.bridged: Callable[[], bool] = lambda: False
+        self.own: list[str] = []
+
+    def rules(self) -> AvisosConfig:
+        return AvisosConfig.parse(load_json(self.home / "config.json").get("avisos"))
+
+    async def announce(self, alert: dict, level: str, line: str = "", mood: str = "happy", keep: bool = False) -> None:
+        if self.speak is not None:
+            await self.speak(alert, level, line, mood, keep=keep)
+        elif level != "no":
+            await self.send({"type": "notch_alert", "id": 0, **alert})
+
+    def note_apps(self, items: list[dict]) -> None:
+        path = self.home / "avisos_apps.json"
+        known = load_json(path).get("apps")
+        known = [a for a in known if isinstance(a, str)] if isinstance(known, list) else []
+        new = [a for a in dict.fromkeys(i["app"] for i in items) if a not in known]
+        if new:
+            save_json(path, {"apps": (known + new)[-40:]})
+
+    async def tell(self, fresh: list[dict]) -> None:
+        conf = self.rules()
+        fresh = [i for i in fresh if i["app"].lower() not in conf.silencio and not (i["app"].lower() == "hermes" and self.bridged()) and not any(t in (i["title"], i["text"]) for t in self.own)]
+        chats = [i for i in fresh if is_chat(i["app"])]
+        if chats and conf.mensajes != "no":
+            await self.announce({"kind": "message", **chats[0]}, conf.mensajes, message_line(chats, conf.mensajes))
+            return
+        others = [i for i in fresh if not is_chat(i["app"])]
+        if others:
+            private = any(b in f"{others[0]['app']} {others[0]['title']}".lower() for b in DEFAULT_BLACKLIST)
+            await self.announce({"kind": "notice", **others[0]}, conf.otras, other_line(others[0], private))
 
     def full(self) -> dict:
         return {"type": "notch", **self.state}
@@ -319,12 +353,14 @@ class NotchFeed:
         fresh = [i for i in items if self.seen is not None and i["id"] not in self.seen]
         self.seen = {i["id"] for i in items}
         await self.put("notices", items)
+        self.note_apps(items)
         if fresh:
-            await self.send({"type": "notch_alert", "kind": "notice", **fresh[0]})
+            await self.tell(fresh)
 
     async def step_reminders(self) -> None:
         for it in self.reminders.take_due():
-            await self.send({"type": "notch_alert", "kind": "reminder", "id": 0, "app": "Recordatorio", "title": it["text"], "text": ""})
+            self.own = [*self.own, it["text"]][-5:]
+            await self.announce({"kind": "reminder", "app": "Recordatorio", "title": it["text"], "text": ""}, self.rules().recordatorios, f"Recordatorio: {it['text']}.", keep=True)
             notify = self.notify()
             if notify:
                 asyncio.ensure_future(notify(it["text"]))
@@ -343,12 +379,12 @@ class NotchFeed:
             return
         accounts = load_json(self.home / "ia.json").get("accounts")
         path = self.home / "ia_avisos.json"
-        before = load_json(path)
-        news, after = crossings([a for a in accounts if isinstance(a, dict)] if isinstance(accounts, list) else [], before)
+        before, conf = load_json(path), self.rules()
+        news, after = crossings([a for a in accounts if isinstance(a, dict)] if isinstance(accounts, list) else [], before, warn=conf.ia_limite)
         if after != before:
             save_json(path, after)
         for app, title, text in news:
-            await self.send({"type": "notch_alert", "kind": "ia", "id": 0, "app": app, "title": title, "text": text})
+            await self.announce({"kind": "ia", "app": app, "title": title, "text": text}, conf.ia, ia_line(app, title), keep=True)
 
     async def step_batteries(self) -> None:
         items = await asyncio.to_thread(self.batteries)
@@ -356,7 +392,7 @@ class NotchFeed:
         weak = {i["name"] for i in items if low(i)}
         for i in items:
             if i["name"] in weak - self.tired:
-                await self.send({"type": "notch_alert", "kind": "battery", "id": 0, "app": i["name"], "title": f"Batería al {i['level']}%", "text": "ponlo a cargar"})
+                await self.announce({"kind": "battery", "app": i["name"], "title": f"Batería al {i['level']}%", "text": "ponlo a cargar"}, self.rules().bateria, f"{i['name']}: batería al {i['level']}%.")
         self.tired = weak | {n for n in self.tired if n not in {i["name"] for i in items}}
 
     async def step_weather(self) -> bool:
@@ -445,6 +481,9 @@ class NotchFeed:
             elif do == "reminder_del":
                 self.reminders.remove(str(msg.get("id")))
                 await self.step_reminders()
+            elif do == "hermes_open":
+                if self.open_chat is not None and msg.get("id"):
+                    await self.open_chat(msg["id"])
             elif do == "weather":
                 self.poke.set()
             elif do.startswith("clip_") and self.clips is not None:

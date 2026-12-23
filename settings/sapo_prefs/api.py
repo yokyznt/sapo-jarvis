@@ -3,7 +3,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import __version__, autostart, carpetas, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, cable, carpetas, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -40,6 +40,7 @@ class Api:
             "startup": self._startup(cfg),
             "models": self._models.state(),
             "phone": phone.state(),
+            "notice_apps": store.notice_apps(),
             "whatsapp": whatsapp.state(),
             "voice_off": (store.home() / "oido_apagado").is_file(),
             "maximized": bool(self._frame and self._frame.maximized()),
@@ -262,6 +263,19 @@ class Api:
 
     def test_voice_state(self) -> dict:
         return self._voice_test.state()
+
+    def try_notice(self, source: str) -> dict:
+        line = cable.reach()
+        if line is None:
+            return {"ok": False, "error": "Abre el sapo para probar el aviso."}
+        try:
+            line.send({"type": "try_notice", "source": str(source)})
+            line.read(0.4)
+        except OSError:
+            return {"ok": False, "error": "El sapo no contestó."}
+        finally:
+            line.close()
+        return {"ok": True}
 
     def devices(self) -> dict:
         return system.audio_devices()

@@ -11,7 +11,8 @@ EVENTS = frozenset(
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
-NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "output")
+NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "output", "hermes_open")
+NOTICE_SOURCES = ("hermes", "permiso", "mensajes", "ia", "recordatorios", "bateria", "otras")
 CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024
 MAX_SAY = 280
@@ -72,7 +73,7 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         value = data.get("value", 0)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
             value = 0
-        return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:32], "value": float(value), "text": str(data.get("text") or "")[:120]}
+        return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:96], "value": float(value), "text": str(data.get("text") or "")[:120]}
     if kind == "try_voice":
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
@@ -92,7 +93,13 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         seconds = data.get("seconds", 0)
         if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
             seconds = 0
-        return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False)), "title": str(data.get("title") or "")[:120]}
+        return {"type": "hermes_done", "text": text[:20000], "seconds": float(max(0.0, seconds)), "focused": bool(data.get("focused", False)), "title": str(data.get("title") or "")[:120], "session": str(data.get("session") or "")[:96], "failed": data.get("failed") is True}
+    if kind == "hermes_ask":
+        return {"type": "hermes_ask", "title": str(data.get("title") or "")[:120], "session": str(data.get("session") or "")[:96]}
+    if kind == "try_notice":
+        if data.get("source") not in NOTICE_SOURCES:
+            raise ProtocolError("try_notice con aviso desconocido")
+        return {"type": "try_notice", "source": data["source"]}
     if kind == "hermes_status":
         status = {"type": "hermes_status", "composer": bool(data.get("composer", False)), "sent": data.get("sent") if isinstance(data.get("sent"), bool) else None}
         if isinstance(data.get("rid"), str) and data["rid"]:

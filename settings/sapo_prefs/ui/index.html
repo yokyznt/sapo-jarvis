@@ -24,6 +24,7 @@
 <span class="nav-mark" aria-hidden="true"></span>
 <button role="tab" data-tab="sapo"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><path d="M3 14c0 4 4 6 9 6s9-2 9-6"/></svg>Sapo</button>
 <button role="tab" data-tab="notch"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4h6v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/></svg>Notch</button>
+<button role="tab" data-tab="avisos"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>Avisos</button>
 <button role="tab" data-tab="voz"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voz y oído</button>
 <button role="tab" data-tab="cerebro"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 3.5 10.9V16h-7v-2.1A6 6 0 0 1 12 3z"/></svg>Cerebro</button>
 <button role="tab" data-tab="comandos"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Comandos</button>
@@ -103,6 +104,41 @@
 <div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
 <div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Segundos en el reloj</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
+</div>
+</section>
+
+<section id="tab-avisos" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Avisos</h1><p>De qué te avisa el sapo y cómo.</p></header>
+<div class="group">
+<h2>Mensajes</h2>
+<div class="row"><div class="lbl"><h3>Cuando te escriben</h3><p class="hint">Discord, WhatsApp, Telegram, correo y otros que avisen por Windows.</p></div><button class="btn small" data-try="mensajes" aria-label="Probar aviso: Cuando te escriben">Probar</button><div class="seg" data-bind="avisos.mensajes"><button data-v="leer">Leer</button><button data-v="quien">Decir quién</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
+<p class="hint" id="read-hint"></p>
+</div>
+<div class="group">
+<h2>Hermes</h2>
+<div class="row"><div class="lbl"><h3>Cuando termina</h3></div><button class="btn small" data-try="hermes" aria-label="Probar aviso: Cuando termina">Probar</button><div class="seg" data-bind="avisos.hermes"><button data-v="voz">Con voz</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
+<div class="row"><div class="lbl"><h3>Cuando te necesita</h3><p class="hint">Pide permiso o te hizo una pregunta.</p></div><button class="btn small" data-try="permiso" aria-label="Probar aviso: Cuando te necesita">Probar</button><div class="seg" data-bind="avisos.permiso"><button data-v="voz">Con voz</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
+</div>
+<div class="group">
+<h2>Claude y Codex</h2>
+<div class="row"><div class="lbl"><h3>Uso de tus cuentas</h3><p class="hint">Al acercarte al límite, al acabarse y cuando se reinicia.</p></div><button class="btn small" data-try="ia" aria-label="Probar aviso: Uso de tus cuentas">Probar</button><div class="seg" data-bind="avisos.ia"><button data-v="voz">Con voz</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
+<div class="row"><div class="lbl"><h3>Avisar desde</h3></div><div class="range"><input type="range" min="50" max="95" step="5" data-bind="avisos.ia_limite" data-type="int" data-fmt="por" aria-label="Avisar desde"><output></output></div></div>
+</div>
+<div class="group">
+<h2>Lo demás</h2>
+<div class="row"><div class="lbl"><h3>Recordatorios</h3></div><button class="btn small" data-try="recordatorios" aria-label="Probar aviso: Recordatorios">Probar</button><div class="seg" data-bind="avisos.recordatorios"><button data-v="voz">Con voz</button><button data-v="notch">Solo notch</button></div></div>
+<div class="row"><div class="lbl"><h3>Batería baja</h3></div><button class="btn small" data-try="bateria" aria-label="Probar aviso: Batería baja">Probar</button><div class="seg" data-bind="avisos.bateria"><button data-v="voz">Con voz</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
+<div class="row"><div class="lbl"><h3>Otras aplicaciones</h3></div><button class="btn small" data-try="otras" aria-label="Probar aviso: Otras aplicaciones">Probar</button><div class="seg" data-bind="avisos.otras"><button data-v="voz">Con voz</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
+</div>
+<div class="group">
+<h2>Cuándo y cuánto</h2>
+<div class="row"><div class="lbl"><h3>Mientras juegas</h3><p class="hint">En juegos y pantalla completa.</p></div><div class="seg" data-bind="avisos.jugando"><button data-v="voz">Igual</button><button data-v="notch">Sin voz</button><button data-v="no">Nada</button></div></div>
+<div class="row"><div class="lbl"><h3>Duración en el notch</h3></div><div class="range"><input type="range" min="3" max="20" step="1" data-bind="avisos.segundos" data-type="int" data-fmt="s" aria-label="Duración en el notch"><output></output></div></div>
+</div>
+<div class="group">
+<h2>Aplicaciones</h2>
+<p class="hint">Apaga las que no quieras que avisen. Aparecen aquí cuando mandan su primer aviso.</p>
+<div id="notice-apps"></div>
 </div>
 </section>
 

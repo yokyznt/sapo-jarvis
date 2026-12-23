@@ -7,7 +7,7 @@ using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Hermes, Alert, Detail, Dock, Drop }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop }
 
 public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone, Feed, Game }
 
@@ -340,7 +340,7 @@ public sealed partial class Notch
             if (_open <= 0f) return 0;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
-            return _kind is NotchKind.Say or NotchKind.Hermes ? 30 : _hz;
+            return _kind == NotchKind.Say ? 30 : _hz;
         }
     }
     int _paintKey;
@@ -1327,13 +1327,6 @@ public sealed partial class Notch
     void PaintText(Rect2 r, Vector2 c, float a)
     {
         if (_in.Docked) SlotIcon(c, a);
-        else if (_kind == NotchKind.Hermes)
-        {
-            _c.DrawArc(c, 9f, 0f, Mathf.Tau, 32, new Color(Red, a), 2f, true);
-            float t = Mathf.PosMod(_since, 1.6f) / 1.6f;
-            _c.DrawArc(c, 9f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + Mathf.Tau * t, 32, new Color(Colors.White, a), 2f, true);
-            Text(c + new Vector2(-Width("H", 11) * 0.5f, 4f), "H", new Color(Colors.White, a), 11);
-        }
         else if (_kind == NotchKind.Speaking)
         {
             float lvl = Mathf.Clamp(_in.Level, 0f, 1f);
@@ -1495,8 +1488,7 @@ public partial class Frog
 {
     Notch _notch;
     bool _notchDemo, _docked;
-    float _hermesT, _alertT;
-    string _hermesText = "";
+    float _alertT;
 
     void SetupNotch()
     {
@@ -1511,25 +1503,14 @@ public partial class Frog
 
     bool NotchTalks => _notch is { Visible: true } && _confirmId == null;
 
-    void NotchHermes(JsonElement root)
-    {
-        string t = root.TryGetProperty("title", out var ti) && ti.ValueKind == JsonValueKind.String ? ti.GetString() : "";
-        if (string.IsNullOrWhiteSpace(t) && root.TryGetProperty("text", out var tx) && tx.ValueKind == JsonValueKind.String) t = tx.GetString();
-        t = (t ?? "").Trim();
-        int nl = t.IndexOf('\n');
-        if (nl > 0) t = t[..nl];
-        if (t.Length == 0) return;
-        _hermesText = t.Length > 120 ? Notch.Cut(t, 120) : t;
-        _hermesT = 8f;
-    }
-
     void NotchAlert(JsonElement root)
     {
         string S(string k) => root.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
         var kind = S("kind");
         if (_notch == null || kind != "reminder" && (_calm || !Config.GetBool("notch_emergentes", true))) return;
-        _notch.SetAlert(kind, S("app"), S("title"), S("text"));
-        _alertT = kind == "reminder" ? 12f : 6f;
+        _notch.SetAlert(kind, S("app"), S("title"), S("text"), S("ref"));
+        float secs = root.TryGetProperty("secs", out var se) && se.ValueKind == JsonValueKind.Number ? Mathf.Clamp(se.GetSingle(), 3f, 20f) : 6f;
+        _alertT = kind is "reminder" or "ask" ? secs * 2f : secs;
         if (kind == "reminder") Croak("feliz");
     }
 
@@ -1571,8 +1552,6 @@ public partial class Frog
     void UpdateNotch(float dt)
     {
         if (_notch == null) return;
-        _hermesT = Mathf.Max(0f, _hermesT - dt);
-        _alertT = Mathf.Max(0f, _alertT - dt);
         bool dragging = _state == State.Held && _pressedOnFrog && !_hidden;
         var input = new NotchInput
         {
@@ -1593,6 +1572,7 @@ public partial class Frog
             WearColor = _acc.Accent,
         };
         bool say = _bubble.Length > 0 && _bubbleT < _bubbleLife;
+        if (!_speaking && !_thinking && !say) _alertT = Mathf.Max(0f, _alertT - dt);
         if (dragging && _notch.DockZone(_cursor)) input.Kind = NotchKind.Dock;
         else if (!dragging && _notch.FileOver(_cursor, dt)) input.Kind = NotchKind.Drop;
         else if (_listening) input.Kind = NotchKind.Listening;
@@ -1600,7 +1580,6 @@ public partial class Frog
         else if (_thinking) input.Kind = NotchKind.Thinking;
         else if (say) { input.Kind = NotchKind.Say; input.Text = _bubble; }
         else if (_alertT > 0f) input.Kind = NotchKind.Alert;
-        else if (_hermesT > 0f) { input.Kind = NotchKind.Hermes; input.Text = _hermesText; }
         if (_notchDemo) DemoNotch(ref input);
         _notch.Update(dt, input, _desk, _userHidden);
         if (_docked && (!_notch.Enabled || _confirmId != null))
@@ -1659,7 +1638,6 @@ public partial class Frog
         {
             NotchKind.Speaking => "Ya te puse la música, no me lo agradezcas tanto.",
             NotchKind.Say => "Llevas tres horas en eso, ¿seguro que es trabajo? Porque yo te veo en YouTube desde hace rato.",
-            NotchKind.Hermes => "Hermes terminó sapo-jarvis.",
             _ => "",
         };
         if (_notchShot != null && step != _shotStep && Mathf.PosMod(_time, 2f) > 1.7f)

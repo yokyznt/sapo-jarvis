@@ -361,6 +361,38 @@ def parse_macros(raw: Any) -> tuple[Macro, ...]:
     return tuple(out)
 
 
+VOICED = ("voz", "notch", "no")
+NOTICE_LEVELS = {"hermes": VOICED, "permiso": VOICED, "mensajes": ("leer", "quien", "notch", "no"), "ia": VOICED, "recordatorios": ("voz", "notch"), "bateria": VOICED, "otras": VOICED, "jugando": VOICED}
+
+
+@dataclass(frozen=True)
+class AvisosConfig:
+    hermes: str = "voz"
+    permiso: str = "voz"
+    mensajes: str = "notch"
+    ia: str = "voz"
+    ia_limite: int = 80
+    recordatorios: str = "voz"
+    bateria: str = "notch"
+    otras: str = "notch"
+    jugando: str = "voz"
+    segundos: int = 6
+    silencio: tuple[str, ...] = ()
+
+    @classmethod
+    def parse(cls, raw: Any) -> "AvisosConfig":
+        if not isinstance(raw, dict):
+            return cls()
+        values: dict[str, Any] = {k: raw[k] for k, allowed in NOTICE_LEVELS.items() if raw.get(k) in allowed}
+        for key, low, high in (("ia_limite", 50, 95), ("segundos", 3, 20)):
+            v = raw.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high:
+                values[key] = int(v)
+        if isinstance(raw.get("silencio"), list):
+            values["silencio"] = tuple(a.strip().lower() for a in raw["silencio"] if isinstance(a, str) and a.strip())
+        return cls(**values)
+
+
 @dataclass(frozen=True)
 class AppRule:
     process: str
@@ -396,6 +428,7 @@ class LiveConfig:
         self.voice = VoiceConfig()
         self.clips = ClipsConfig()
         self.phone = PhoneConfig()
+        self.avisos = AvisosConfig()
         self.macros: tuple[Macro, ...] = ()
         self.apps: tuple[AppRule, ...] = ()
         self.listeners: list[Callable[[BrainConfig], None]] = []
@@ -431,6 +464,7 @@ class LiveConfig:
         self.phone = phone
         self.macros = parse_macros(section.get("macros"))
         self.apps = parse_apps(section.get("apps"))
+        self.avisos = AvisosConfig.parse(section.get("avisos"))
         if new == self.brain:
             return voice_changed
         self.brain = new

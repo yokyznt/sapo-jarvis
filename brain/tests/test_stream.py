@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import datetime
 import types
 
 import httpx
@@ -243,7 +244,14 @@ async def test_phone_joins_parts_without_say_messages(make_brain, outbox, memory
     assert memory.recent_messages(2)[-1] == ("sapo", text)
 
 
-async def test_chat_prompt_under_950_tokens(make_brain, memory):
+@pytest.mark.parametrize("day", range(21, 28))
+async def test_chat_prompt_under_950_tokens(make_brain, memory, monkeypatch, day):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, day, 12, 30, tzinfo=tz)
+
+    monkeypatch.setattr("sapo.brain.datetime", Clock)
     for i in range(20):
         memory.add_fact(f"El usuario tiene el dato número {i} bastante largo sobre sus gustos y su escuela")
     for i in range(10):

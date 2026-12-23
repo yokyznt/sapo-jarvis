@@ -21,6 +21,7 @@ const FMT = {
   st: v => (v > 0 ? "+" : "") + Number(v).toFixed(1),
   x: v => Number(v).toFixed(2) + "×",
   s: v => v + "s",
+  por: v => v + "%",
   thr: v => Number(v).toFixed(2),
 };
 const CLIPS = {
@@ -118,6 +119,7 @@ function render() {
   $("#key-card").classList.toggle("dim", c.brain.provider !== "gemini");
   renderKey();
   renderChips();
+  renderNotices();
   renderStartup();
   renderPhone();
   renderWa();
@@ -607,6 +609,38 @@ function renderChips() {
   }));
 }
 
+function renderNotices() {
+  const a = S.config.avisos;
+  const cloud = S.config.voice.engine !== "local";
+  const hint = $("#read-hint");
+  hint.hidden = !["leer", "quien"].includes(a.mensajes);
+  hint.textContent = !S.config.voice.enabled ? "La voz está apagada: enciéndela en Voz y oído." : (cloud ? "Usas la voz de Gemini: lo que diga en voz alta pasa por Google. Con la voz local no sale de tu PC. " : "") + "Los códigos y contraseñas nunca se leen.";
+  const apps = [...new Set([...S.notice_apps, ...a.silencio.filter(s => !S.notice_apps.some(n => n.toLowerCase() === s))])];
+  $("#notice-apps").replaceChildren(...apps.map(name => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const lbl = document.createElement("div");
+    lbl.className = "lbl";
+    const h = document.createElement("h3");
+    h.textContent = name;
+    lbl.append(h);
+    const sw = document.createElement("label");
+    sw.className = "switch";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = !a.silencio.includes(name.toLowerCase());
+    box.setAttribute("aria-label", "Avisos de " + name);
+    box.onchange = async () => {
+      const rest = S.config.avisos.silencio.filter(s => s !== name.toLowerCase());
+      await put("avisos.silencio", box.checked ? rest : [...rest, name.toLowerCase()]);
+      renderNotices();
+    };
+    sw.append(box, document.createElement("span"));
+    row.append(lbl, sw);
+    return row;
+  }));
+}
+
 function renderStartup() {
   const st = S.startup;
   const auto = $("#auto");
@@ -774,6 +808,18 @@ function bind() {
     const r = await pywebview.api.open_clip_folder();
     if (!r.ok) toast(r.error);
   };
+  $$("[data-try]").forEach(b => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const kind = b.dataset.try;
+      if (S.config.avisos[kind] === "no") { toast("Ese aviso está en Nada."); return; }
+      await new Promise(done => setTimeout(done, 1100));
+      const r = await pywebview.api.try_notice(kind);
+      if (!r.ok) toast(r.error);
+    } finally {
+      b.disabled = false;
+    }
+  }));
   bindVoices();
   $("#q-on").onchange = saveQuiet;
   $("#q-from").onchange = saveQuiet;

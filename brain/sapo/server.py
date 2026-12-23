@@ -195,6 +195,9 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     if tools and mixer:
         tools.attach_mixer(mixer)
     feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer)
+    feed.speak = brain.give_notice
+    feed.open_chat = lambda session: brain.order_hermes("open", session, "")
+    feed.bridged = lambda: config.brain.hermes and brain.hermes_alive()
     try:
         await ollama.ensure()
         installed = await ollama.models()

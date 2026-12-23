@@ -19,6 +19,7 @@ DEFAULTS = {
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
+    "avisos": {"hermes": "voz", "permiso": "voz", "mensajes": "notch", "ia": "voz", "ia_limite": 80, "recordatorios": "voz", "bateria": "notch", "otras": "notch", "jugando": "voz", "segundos": 6, "silencio": []},
 }
 
 
@@ -424,6 +425,19 @@ SCHEMA = {
     "phone": {
         "enabled": _bool,
     },
+    "avisos": {
+        "hermes": _choice("voz", "notch", "no"),
+        "permiso": _choice("voz", "notch", "no"),
+        "mensajes": _choice("leer", "quien", "notch", "no"),
+        "ia": _choice("voz", "notch", "no"),
+        "ia_limite": _number(50, 95, integer=True),
+        "recordatorios": _choice("voz", "notch"),
+        "bateria": _choice("voz", "notch", "no"),
+        "otras": _choice("voz", "notch", "no"),
+        "jugando": _choice("voz", "notch", "no"),
+        "segundos": _number(3, 20, integer=True),
+        "silencio": _blacklist,
+    },
 }
 
 
@@ -558,6 +572,11 @@ def effective(data: dict | None = None) -> dict:
     if voice.get("listen") not in ("siempre", "palabra", "apagado", "ptt"):
         out["voice"]["listen"] = "siempre" if out["brain"]["ambient"] else "palabra"
     return out
+
+
+def notice_apps() -> list:
+    raw = read_json(home() / "avisos_apps.json").get("apps")
+    return sorted({a for a in raw if isinstance(a, str) and a}, key=str.lower) if isinstance(raw, list) else []
 
 
 def update(section: str, key: str, value):
