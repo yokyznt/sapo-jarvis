@@ -1167,6 +1167,6 @@ class Toolbox:
                 "hotkey": "el atajo de Medal es inválido",
             }
             raise ToolError(reasons.get(result.reason, "no se pudo guardar el clip"))
-        if result.via != "native":
+        if result.via in ("medal", "gamebar"):
             return f"ok: le pedí el clip a {'Medal' if result.via == 'medal' else 'la Xbox Game Bar'}"
         return f"ok: clip de {round(result.seconds or 0)} s guardado en {result.path}"

@@ -13,7 +13,7 @@ BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander"
 PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia")
 
 DEFAULTS = {
-    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_contenido": {}, "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_pegar": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
+    "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_contenido": {}, "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "hermes": True, "clip_history": True, "ia_usage": True, "blacklist": BLACKLIST},
     "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "gemini_pitch": 0.0, "gemini_speed": 1.0, "mic": "", "speaker": ""},
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
@@ -203,6 +203,12 @@ def _widget_id(v):
     return isinstance(v, str) and 0 < len(v) <= 24 and all(c in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in v)
 
 
+def _notch_screen(v):
+    if isinstance(v, str) and (v in ("principal", "arriba", "apagado") or v.isascii() and v.isdigit() and len(v) < 3):
+        return v
+    raise ValueError("pantalla inválida")
+
+
 def _notch_layout(v):
     if not isinstance(v, dict) or set(v) - {"v"} != set(ZONES) or v.get("v", 2) != 2:
         raise ValueError("distribución inválida")
@@ -233,6 +239,7 @@ def _notch_content(v):
     return {p: list(items) for p, items in v.items()}
 
 
+LEGACY_KEYS = ("notch_puntos", "notch_pegar")
 LEGACY_POS = {"centro": "auto", "izquierda": {"x": 0.08, "y": 0.0}, "derecha": {"x": 0.92, "y": 0.0}}
 
 
@@ -341,7 +348,7 @@ SCHEMA = {
         "energy": _choice("Zen", "Normal", "Travieso"),
         "size": _size,
         "monitor": _monitor,
-        "notch": _choice("principal", "arriba", "apagado"),
+        "notch": _notch_screen,
         "notch_siempre": _bool,
         "notch_reposo": _choice("barra", "mini", "abierto"),
         "notch_hover": _bool,
@@ -359,7 +366,6 @@ SCHEMA = {
         "food_monitor": _food_monitor,
         "notch_abre": _choice("lado", "abajo", "arriba"),
         "notch_punto": _bool,
-        "notch_pegar": _bool,
         "notch_opacidad": _number(0.3, 1),
         "notch_escala": _number(0.8, 1.5),
         "notch_auto_ocultar": _bool,
@@ -567,7 +573,8 @@ def update_many(changes) -> list:
         sec[key] = value
         data[section] = sec
     if isinstance(data.get("pc"), dict):
-        data["pc"].pop("notch_puntos", None)
+        for old in LEGACY_KEYS:
+            data["pc"].pop(old, None)
     write_json(path, data)
     return [value for _, _, value in clean]
 
@@ -576,8 +583,9 @@ def drop_legacy() -> None:
     path = config_path()
     data = read_json(path)
     pc = data.get("pc")
-    if isinstance(pc, dict) and "notch_puntos" in pc:
-        del pc["notch_puntos"]
+    if isinstance(pc, dict) and any(k in pc for k in LEGACY_KEYS):
+        for old in LEGACY_KEYS:
+            pc.pop(old, None)
         write_json(path, data)
 
 

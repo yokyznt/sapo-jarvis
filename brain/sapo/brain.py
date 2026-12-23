@@ -726,7 +726,7 @@ class Brain:
         assert self.tools is not None
         self.memory.add_message("user", text)
         result = await self.tools.take_clip(clip_seconds(text))
-        if result.state == "saved" and result.via != "native":
+        if result.state == "saved" and result.via in ("medal", "gamebar"):
             return self.canned("clip_external", app="Medal" if result.via == "medal" else "la Game Bar")
         if result.state == "saved":
             return self.canned("clip_saved", n=round(result.seconds or 0))

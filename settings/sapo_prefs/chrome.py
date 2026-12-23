@@ -144,6 +144,14 @@ class Frame:
             COMCTL32.RemoveWindowSubclass(hwnd, self._proc, 1)
         return result
 
+    def pick_folder(self, start: str) -> str | None:
+        from webview import FileDialog
+
+        chosen = self.window.create_file_dialog(FileDialog.FOLDER, directory=start)
+        if isinstance(chosen, (list, tuple)):
+            chosen = chosen[0] if chosen else None
+        return chosen or None
+
     def maximized(self) -> bool:
         return bool(self.hwnd and USER32.IsZoomed(self.hwnd))
 

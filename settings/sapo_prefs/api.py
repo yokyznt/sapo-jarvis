@@ -1,7 +1,9 @@
 import os
+import tempfile
 import threading
+from pathlib import Path
 
-from . import __version__, autostart, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, carpetas, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -29,6 +31,7 @@ class Api:
             "accessories": system.accessories(),
             "notch_widgets": system.notch_widgets(),
             "ia": ia.state(),
+            "clip_folders": self._clip_folders(),
             "monitors": system.monitors(),
             "devices": system.audio_devices(),
             "voices": {"local": system.LOCAL_VOICES, "gemini": system.GEMINI_VOICES},
@@ -262,6 +265,43 @@ class Api:
 
     def devices(self) -> dict:
         return system.audio_devices()
+
+    def notch_place(self) -> dict:
+        pc = store.effective()["pc"]
+        return {k: pc[k] for k in ("notch", "notch_pos")}
+
+    def _clip_folders(self) -> dict:
+        found = {m: carpetas.default(m) for m in ("obs", "native", "medal", "gamebar")}
+        return {m: str(p) if p else "" for m, p in found.items()}
+
+    def _clip_folder(self) -> Path | None:
+        clips = store.effective()["clips"]
+        if clips["folder"]:
+            return Path(os.path.expandvars(clips["folder"])).expanduser()
+        return carpetas.default(clips["method"])
+
+    def pick_clip_folder(self) -> dict:
+        if self._frame is None:
+            return {"ok": False, "error": "No pude abrir el selector de carpetas."}
+        start = self._clip_folder()
+        while start and not start.is_dir() and start != start.parent:
+            start = start.parent
+        chosen = self._frame.pick_folder(str(start) if start and start.is_dir() else "")
+        if not chosen:
+            return {"ok": True, "value": None}
+        try:
+            with tempfile.TemporaryFile(dir=chosen):
+                pass
+        except OSError:
+            return {"ok": False, "error": "Windows no deja guardar en esa carpeta. Elige otra."}
+        return self.set("clips", "folder", chosen)
+
+    def open_clip_folder(self) -> dict:
+        folder = self._clip_folder()
+        if folder is None or not folder.is_dir():
+            return {"ok": False, "error": "Esa carpeta todavía no existe. Se crea con el primer clip."}
+        os.startfile(str(folder))
+        return {"ok": True}
 
     def open_url(self, url: str) -> bool:
         if isinstance(url, str) and url.startswith(ALLOWED_URLS):

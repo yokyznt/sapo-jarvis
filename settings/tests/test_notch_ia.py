@@ -28,7 +28,7 @@ def code(**kw):
 def test_notch_defaults():
     pc = store.effective()["pc"]
     assert "notch_puntos" not in pc
-    assert pc["notch_pos"] == "auto" and pc["notch_pegar"] is True
+    assert pc["notch_pos"] == "auto" and "notch_pegar" not in pc
     assert pc["notch_opacidad"] == 1 and pc["notch_escala"] == 1 and pc["notch_auto_ocultar"] is False
     zones = pc["notch_layout"]
     assert set(zones) == {"v", "izq", "der", "abajo"}
@@ -278,3 +278,12 @@ def test_login_cancel_cleans(login, sapo_home):
     login.start("Escuela")
     login.stop()
     assert login.step == "" and ia.profiles() == [] and not any((sapo_home / "cuentas").iterdir())
+
+
+def test_dragging_the_notch_is_seen_by_preferences(sapo_home):
+    api = Api()
+    (sapo_home / "config.json").write_text(json.dumps({"pc": {"notch": "2", "notch_pos": {"x": 1, "y": 0.5}}}), "utf-8")
+    assert api.notch_place() == {"notch": "2", "notch_pos": {"x": 1.0, "y": 0.5}}
+    for bad in ("abajo", "-1", "123", 2, True):
+        with pytest.raises(ValueError):
+            store.validate("pc", "notch", bad)
