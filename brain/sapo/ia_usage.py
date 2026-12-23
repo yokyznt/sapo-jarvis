@@ -211,7 +211,15 @@ def past(iso: str | None, now: datetime) -> bool:
         return False
 
 
-def crossings(accounts: list[dict], warned: dict, now: datetime | None = None) -> tuple[list[tuple[str, str, str]], dict]:
+def back(iso: str | None, now: datetime) -> str:
+    try:
+        when = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone()
+    except (ValueError, TypeError):
+        return "espera a que se reinicie"
+    return when.strftime("vuelve a las %H:%M" if when.date() == now.astimezone().date() else "vuelve el %d/%m a las %H:%M")
+
+
+def crossings(accounts: list[dict], warned: dict, now: datetime | None = None, warn: float = WARN) -> tuple[list[tuple[str, str, str]], dict]:
     now = now or datetime.now(timezone.utc)
     warned, out = dict(warned), []
     for a in accounts:
@@ -220,11 +228,15 @@ def crossings(accounts: list[dict], warned: dict, now: datetime | None = None) -
             if not isinstance(v, (int, float)):
                 continue
             key, name = f"{a.get('name')}|{field}", str(a.get("name") or "IA")
-            done = past(a.get(when), now)
-            if key in warned and (done or v < CLEAR):
-                del warned[key]
+            done, full = past(a.get(when), now), f"{key}|lleno"
+            if (key in warned or full in warned) and (done or v < min(CLEAR, warn - 10)):
+                warned.pop(key, None)
+                warned.pop(full, None)
                 out.append((name, f"Se reinició el límite {label}", "ya puedes seguir"))
-            elif key not in warned and v >= WARN and not done:
+            elif v >= 100 and full not in warned and not done:
+                warned[key] = warned[full] = a.get(when) or ""
+                out.append((name, f"Se acabó el límite {label}", back(a.get(when), now)))
+            elif key not in warned and v >= warn and not done:
                 warned[key] = a.get(when) or ""
                 out.append((name, f"Llevas {round(v)}% del límite {label}", "guarda lo importante"))
     return out, warned

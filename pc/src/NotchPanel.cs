@@ -60,7 +60,7 @@ public sealed partial class Notch
     float _arenaY = PageTop;
     TimeSpan _watch;
     DateTime _watchAt;
-    string _alertTitle = "", _alertText = "", _alertApp = "", _alertKind = "";
+    string _alertTitle = "", _alertText = "", _alertApp = "", _alertKind = "", _alertRef = "";
 
     public Action<Dictionary<string, object>> Out;
     public string DoneText { get; private set; } = "";
@@ -169,7 +169,7 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Hermes", "Dock" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock" };
 
     public void DemoStep(string id)
     {
@@ -302,17 +302,24 @@ public sealed partial class Notch
         }
     }
 
-    public void SetAlert(string kind, string app, string title, string text) => (_alertKind, _alertApp, _alertTitle, _alertText) = (kind, app, title, text);
+    public void SetAlert(string kind, string app, string title, string text, string link = "") => (_alertKind, _alertApp, _alertTitle, _alertText, _alertRef) = (kind, app, title, text, link);
 
     void PaintAlert(Rect2 r, float a)
     {
         bool rem = _alertKind == "reminder";
-        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), _ => ("bell", Where("avisos", "lista_avisos")) };
+        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
         Hit(r.Grow(-3f), () =>
         {
-            Go(page);
-            _hover = true;
-            _leaveT = 0f;
+            if (_alertKind is "hermes" or "ask")
+            {
+                if (_alertRef.Length > 0) Tell("hermes_open", _alertRef);
+            }
+            else
+            {
+                Go(page);
+                _hover = true;
+                _leaveT = 0f;
+            }
             _event = NotchEvent.AlertDone;
         }, a, 14);
         var box = new Rect2(r.Position + new Vector2(12f, 12f), new Vector2(36f, 36f));

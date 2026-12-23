@@ -161,10 +161,6 @@ public partial class Frog
                     break;
                 case "notch": NotchData.Read(root); break;
                 case "notch_alert": NotchAlert(root); break;
-                case "hermes_done":
-                case "hermes_task":
-                    NotchHermes(root);
-                    break;
                 case "confirm_reply":
                 case "confirm_done":
                     _confirmId = null;

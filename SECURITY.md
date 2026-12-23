@@ -62,6 +62,14 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación.
 - Desvincular cierra la sesión y borra la carpeta.
 
+## Avisos
+
+- El sapo lee las notificaciones que Windows ya te muestra. Los avisos no se mandan a ningún modelo de lenguaje.
+- De fábrica los mensajes solo salen en el notch. Si eliges «Leer» o «Decir quién» y usas la voz de Gemini, lo que diga pasa por Google para convertirlo en audio. Con la voz local no sale de tu PC.
+- Si un aviso parece traer un código o una contraseña, no se lee en voz alta.
+- `avisos_apps.json` guarda solo el nombre de las aplicaciones que han avisado, para que puedas apagarlas.
+- El puente de Hermes manda al sapo, por `127.0.0.1`, el título del chat cuando termina o te necesita.
+
 ## Hermes y Claude Code
 
 - `agentes.py` lee los chats que esos programas ya guardan en tu PC: `state.db` de Hermes, abierta en solo lectura, y los `.jsonl` de Claude Code. No los copia ni los modifica.

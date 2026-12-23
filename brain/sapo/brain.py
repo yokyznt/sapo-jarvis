@@ -22,12 +22,13 @@ from .agent import Agent, es_alto
 from .contexto import Ctx
 from .despacho import despachar
 from .intents import control, library_question, music, platform
-from .listen import listen_state
+from .listen import in_quiet, listen_state
 from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
 from . import portapapeles
+from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
@@ -104,8 +105,8 @@ class Brain:
         self.hermes_texts: list[str] = []
         self.hermes_first = 0.0
         self.hermes_last = 0.0
-        self.hermes_gap = 45.0
-        self.hermes_window = 120.0
+        self.hermes_gap = 8.0
+        self.hermes_window = 25.0
         self.hermes_task: asyncio.Task | None = None
         self.hermes_timer: Callable[[], float] = time.monotonic
         self.last_heard_chat = float("-inf")
@@ -178,7 +179,13 @@ class Brain:
                 waiting.set_result(bool(msg.get("sent")))
         elif kind == "hermes_done":
             self.hermes_seen = self.clock()
-            await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False), msg.get("title", ""))
+            await self.on_hermes_done(msg["text"], msg.get("seconds", 0.0), msg.get("focused", False), msg.get("title", ""), msg.get("session", ""), msg.get("failed", False))
+        elif kind == "hermes_ask":
+            self.hermes_seen = self.clock()
+            await self.on_hermes_ask(msg["title"], msg["session"])
+        elif kind == "try_notice":
+            alert, level, line = sample(msg["source"], self.config.avisos)
+            await self.give_notice(alert, level, line, force=True)
 
     def listening_all(self) -> bool:
         return self.config.brain.ambient and not self.ambient_off
@@ -235,18 +242,25 @@ class Brain:
     def hermes_alive(self) -> bool:
         return self.clock() - self.hermes_seen < 75
 
-    async def on_hermes_done(self, text: str, seconds: float, focused: bool, title: str = "") -> None:
+    async def on_hermes_done(self, text: str, seconds: float, focused: bool, title: str = "", session: str = "", broke: bool = False) -> None:
         if not self.config.brain.hermes:
             return
         if focused and seconds < 25:
             return
         self.hermes_texts = (self.hermes_texts + [text])[-5:]
+        level = self.notice_level(self.config.avisos.hermes)
+        broke = broke or failed(text)
+        known = project_of(text, title, self.projects) or title
+        done = "Quedó algo pendiente" if broke else "Terminó"
+        await self.give_notice({"kind": "hermes", "app": "Hermes", "title": f"{done}: {known}" if known else done, "text": gist(text), "ref": session}, "no" if level == "no" else "notch")
+        if level != "voz":
+            return
         name = await self.hermes_project(text, title)
         now = self.hermes_timer()
         if not self.hermes_batch:
             self.hermes_first = now
         self.hermes_last = now
-        self.hermes_batch.append((name, failed(text)))
+        self.hermes_batch.append((name, broke))
         if self.hermes_task is None or self.hermes_task.done():
             self.hermes_task = asyncio.create_task(self.hermes_wait())
 
@@ -267,10 +281,38 @@ class Brain:
         key = "hermes_done_pending" if any(f for _, f in batch) else "hermes_done"
         line = self.persona.strings[key].replace("{proyecto}", names)
         line = " ".join(line.replace(" ,", ",").replace(" .", ".").split())
-        if self.quiet_cause() == "call" or self.callado():
+        if self.hushed():
             self.hermes_pending = (self.hermes_pending + [line])[-3:]
             return
         await self.say_hermes(line)
+
+    async def on_hermes_ask(self, title: str, session: str) -> None:
+        if not self.config.brain.hermes:
+            return
+        alert = {"kind": "ask", "app": "Hermes", "title": "Te está esperando", "text": title or "necesita que le contestes", "ref": session}
+        await self.give_notice(alert, self.config.avisos.permiso, f"Hermes necesita que le contestes en {title}." if title else "Hermes necesita que le contestes.", "curious", keep=True)
+
+    def hushed(self) -> bool:
+        return self.quiet_cause() == "call" or self.callado() or in_quiet(self.config.voice.quiet_hours, datetime.now())
+
+    def notice_level(self, level: str) -> str:
+        return lowered(level, self.config.avisos.jugando) if self.quiet_cause() in ("game", "fullscreen") else level
+
+    async def give_notice(self, alert: dict[str, Any], level: str, line: str = "", mood: str = "happy", keep: bool = False, force: bool = False) -> None:
+        if not force:
+            level = self.notice_level(level)
+        if alert["kind"] == "reminder" and level == "no":
+            level = "notch"
+        if level == "no":
+            return
+        await self.send({"type": "notch_alert", "id": 0, "secs": self.config.avisos.segundos, **alert})
+        if level == "notch" or not line:
+            return
+        if self.hushed() and not force:
+            if keep:
+                self.hermes_pending = (self.hermes_pending + [clip(line, MAX_SAY)])[-3:]
+            return
+        await self.send(say(clip(line, MAX_SAY), mood, urgent=True))
 
     async def say_hermes(self, line: str) -> None:
         self.remember(Reply(line, "happy"))
@@ -414,7 +456,7 @@ class Brain:
 
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
-        if cause != "call" and not self.callado() and self.hermes_pending:
+        if self.hermes_pending and not self.hushed():
             pending, self.hermes_pending = self.hermes_pending, []
             for line in pending:
                 await self.say_hermes(line)

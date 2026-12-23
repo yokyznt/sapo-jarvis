@@ -91,6 +91,21 @@ Preferencias aplica `store.migrate` al cargar (y reescribe el archivo al abrir s
 
 `brain.personality: "como_yo"` (también se acepta `brain.persona: "como_yo"`): el sapo habla como escribe el usuario usando el `describe` que mandó el celular (`phone_style.json`). Sin estilo guardado habla neutral.
 
+## Avisos (`avisos`)
+
+| Clave | Valores | Default |
+|---|---|---|
+| `hermes`, `permiso`, `ia` | `voz`, `notch`, `no` | `voz` |
+| `mensajes` | `leer`, `quien`, `notch`, `no` | `notch` |
+| `recordatorios` | `voz`, `notch` | `voz` |
+| `bateria`, `otras` | `voz`, `notch`, `no` | `notch` |
+| `jugando` | `voz` (igual), `notch` (sin voz), `no` | `voz` |
+| `ia_limite` | 50 a 95 | `80` |
+| `segundos` | 3 a 20; recordatorios y permisos duran el doble | `6` |
+| `silencio` | nombres de aplicaciones en minúsculas | `[]` |
+
+En llamada, en silencio o en horario de silencio no habla. Lo de Hermes, los recordatorios y el uso de IA lo dice después.
+
 ## Comandos propios (`macros`) y reglas por app (`apps`)
 
 Las dos son listas en la raíz del archivo (no secciones con claves). Las escribe Preferencias (pestaña Comandos) y el cerebro las relee en caliente junto con el resto del archivo. Entradas inválidas se ignoran sin tirar el resto.

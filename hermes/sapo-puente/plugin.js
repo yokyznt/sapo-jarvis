@@ -149,24 +149,62 @@ export default {
       return t.trim().slice(0, 120)
     }
 
-    ctx.onEvent('message.complete', ev => {
+    const live = async () => {
+      try {
+        const r = await host.request('session.active_list', {})
+        return Array.isArray(r?.sessions) ? r.sessions : []
+      } catch {
+        return []
+      }
+    }
+
+    const looking = sid => {
+      const now = host.state.focusedSessionId?.get?.()
+      return document.hasFocus() && (!now || now === sid)
+    }
+
+    const asked = new Set()
+    let asking = false
+    const watch = async () => {
+      if (asking || !ws || ws.readyState !== 1) return
+      asking = true
+      try {
+        const rows = await live()
+        const waiting = rows.filter(s => s?.status === 'waiting')
+        for (const id of [...asked]) if (!waiting.some(s => s.id === id)) asked.delete(id)
+        for (const s of waiting) {
+          if (asked.has(s.id) || looking(s.id)) continue
+          asked.add(s.id)
+          send({ type: 'hermes_ask', title: String(s.title || '').slice(0, 120), session: String(s.session_key || '') })
+        }
+      } finally {
+        asking = false
+      }
+    }
+
+    ctx.onEvent('message.complete', async ev => {
       const sid = ev?.session_id || 'x'
-      const text = String(ev?.payload?.text ?? '')
+      const state = String(ev?.payload?.status ?? '')
+      const failed = state === 'error' || state === 'failed'
+      const text = String(ev?.payload?.text || '') || (failed ? String(ev?.payload?.error || 'Hermes tuvo un error') : '')
       const begin = started.get(sid)
       started.delete(sid)
-      if (!text.trim()) return
-      const focusedSid = host.state.focusedSessionId?.get?.()
-      const focused = document.hasFocus() && (!focusedSid || focusedSid === ev?.session_id)
+      if (!text.trim() || state === 'interrupted') return
+      const focused = looking(ev?.session_id)
+      const row = (await live()).find(s => s?.id === sid)
       send({
         type: 'hermes_done',
         text,
         seconds: begin ? Math.round((Date.now() - begin) / 1000) : 0,
         focused,
-        title: titleOf(ev, sid)
+        failed,
+        session: String(row?.session_key || ''),
+        title: titleOf(ev, sid) || String(row?.title || '').slice(0, 120)
       })
     })
 
     ctx.setInterval(() => status(), 30000)
+    ctx.setInterval(watch, 4000)
     ctx.register({ id: 'chip', area: 'statusBar.right', render: () => jsx(Chip, {}) })
     ctx.onDispose(() => {
       closed = true
