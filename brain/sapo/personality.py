@@ -234,12 +234,21 @@ def parse_reply(raw: str) -> Reply:
 WRITTEN = re.compile(r"palabras en promedio|\bse r[ií]e\b|punto final|emoji|empieza en min[uú]scula|mensajes? (?:muy )?(?:cort|larg)", re.I)
 
 
+def unlist(clause: str) -> str:
+    head, colon, tail = clause.partition(":")
+    if not colon or "muletilla" not in head.lower():
+        return clause
+    left = [w.strip() for w in tail.split(",") if w.strip().lower() not in ("wey", "güey", "guey", "ya")]
+    return f"{head}: {', '.join(left)}" if left else ""
+
+
 def spoken_style(style: str) -> str:
     style = style.strip()
     if not WRITTEN.search(style):
         return style
     style = re.sub(r"^Estilo \([^)]*\):\s*", "", style)
     kept = [c.strip().rstrip(".") for c in style.split(";") if c.strip() and not WRITTEN.search(c)]
+    kept = [c for c in (unlist(c) for c in kept) if c]
     return "; ".join(kept) + "." if kept else ""
 
 

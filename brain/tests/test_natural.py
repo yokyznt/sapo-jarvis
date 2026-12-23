@@ -77,7 +77,8 @@ def test_orders_still_reach_the_tools(text):
 
 def test_written_habits_are_not_spoken():
     style = 'Estilo (de 90 mensajes): mensajes muy cortos (unas 3 palabras en promedio); casi nunca pone punto final; se ríe escribiendo "jajaja"; muletillas frecuentes: ya, wey.'
-    assert spoken_style(style) == "muletillas frecuentes: ya, wey."
+    assert spoken_style(style) == ""
+    assert spoken_style(style.replace("ya, wey", "ya, wey, neta")) == "muletillas frecuentes: neta."
     assert spoken_style("mucho 'neta' y 'jaja'") == "mucho 'neta' y 'jaja'"
 
 
@@ -154,11 +155,43 @@ def test_ollama_finds_the_models_folder_in_the_registry(monkeypatch):
     assert llm.models_dir() == {}
 
 
+async def test_old_wey_is_not_shown_to_the_model(make_brain):
+    llm = StreamLLM(["Va."])
+    brain = make_brain(llm)
+    brain.memory.add_message("sapo", "Ya quedó, wey.")
+    await brain.handle({"type": "chat", "text": "gracias wey"})
+    past = [m["content"] for m in llm.streams[-1] if m["role"] == "assistant"]
+    assert past == ["Ya quedó."] and llm.streams[-1][-1]["content"].startswith("gracias wey")
+
+
 def test_pet_words_do_not_close_every_reply():
     g = Giggle()
     said = []
     for _ in range(10):
         g.start()
-        said.append(g.text("Ya quedó, wey. ¿Algo más, wey?"))
-    assert said[0] == "Ya quedó, wey. ¿Algo más?" and sum("wey" in x for x in said) == 2
-    assert g.text("Dile a ese wey que venga") == "Dile a ese wey que venga"
+        said.append(g.text("Ya quedó, compa. ¿Algo más, compa?"))
+    assert said[0] == "Ya quedó, compa. ¿Algo más?" and sum("compa" in x for x in said) == 2
+
+
+@pytest.mark.parametrize(
+    "text,said",
+    [
+        ("Ya quedó, wey. ¿Algo más, wey?", "Ya quedó. ¿Algo más?"),
+        ("Wey, no sé.", "No sé."),
+        ("No mames wey, ya bájale.", "No mames, ya bájale."),
+        ("¿Qué onda wey?", "¿Qué onda?"),
+        ("¡Wey! Eso está bueno.", "Eso está bueno."),
+        ("Mira, wey, así no.", "Mira, así no."),
+        ("Está fácil. Güey, ponle ganas.", "Está fácil. Ponle ganas."),
+        ("Es Samuel García, wey, aunque anda enredado", "Es Samuel García, aunque anda enredado"),
+        ("No güey eso no", "No eso no"),
+        ("Fue Alexander Graham Bell, ya.", "Fue Alexander Graham Bell."),
+        ("Wey.", ""),
+        ("--- No manches, me agarraste.", "No manches, me agarraste."),
+        ("Dile a ese wey que venga", "Dile a ese wey que venga"),
+        ("No seas wey.", "No seas wey."),
+        ("Ya, tranquilo, ya casi.", "Ya, tranquilo, ya casi."),
+    ],
+)
+def test_never_says_wey(text, said):
+    assert Giggle().text(text) == said

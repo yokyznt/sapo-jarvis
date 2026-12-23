@@ -97,7 +97,29 @@ def calm(text: str, keep: bool = False) -> tuple[str, bool]:
     return " ".join(b for b in bits if b), True
 
 
-TIC = re.compile(r",\s*(?:w[eé]y|g[üu]ey|carnal|compa|bro)\b(?=\s*(?:[,.;:!?…]|$))", re.IGNORECASE)
+TIC = re.compile(r",\s*(?:carnal|compa|bro)\b(?=\s*(?:[,.;:!?…]|$))", re.IGNORECASE)
+TAG = re.compile(r",\s*ya(?=\s*(?:[.;!?…]|$))", re.IGNORECASE)
+WEY = re.compile(r"(?:\b(?P<noun>este?|ese|est[ao]s|es[ao]s|un|unos|el|los|al|del|otro|otros|cada|ning[uú]n|alg[uú]n|cu[aá]l|muy|bien|tan|m[aá]s|qu[eé]|seas|eres|soy|es|pinche|pobre)\s+)?\b(?:w[eé]y|g[üu]ey)(?:e?s)?\b", re.IGNORECASE)
+
+
+def unwey(text: str) -> str:
+    if not WEY.search(text):
+        return text
+    out = WEY.sub(lambda m: m.group(0) if m.group("noun") else "\0", text)
+    if "\0" not in out:
+        return text
+    out = re.sub(r"(?:\s*,)?\s*\0(?=\s*[,.;:!?…]|\s*$)", "", out)
+    out = re.sub(r"\0\s*", "", out)
+    out = re.sub(r"^([\s¡¿]*)[,.;:…]+\s*", r"\1", " ".join(out.split()))
+    out = re.sub(r"([.!?…])\s*[,;:]\s*", r"\1 ", out)
+    out = re.sub(r"([¡¿])\s*[,;:]\s*", r"\1", out)
+    out = re.sub(r"[¡¿]\s*[!?]+", "", out).strip()
+    if not re.search(r"\w", out):
+        return ""
+    if text.lstrip("¡¿ ")[:1].isupper():
+        i = next(i for i, c in enumerate(out) if c.isalnum())
+        out = out[:i] + out[i].upper() + out[i + 1 :]
+    return re.sub(r"([.!?…]\s+[¡¿]*)([a-záéíóúñ])", lambda m: m.group(1) + m.group(2).upper(), out)
 
 
 class Giggle:
@@ -128,11 +150,11 @@ class Giggle:
         return mood
 
     def text(self, text: str) -> str:
-        out, laughed = calm(text, self.open and not self.done)
+        out, laughed = calm(re.sub(r"^\s*[-–—_*#]{2,}\s*", "", text), self.open and not self.done)
         if laughed:
             self.done = True
             self.since = 0
-        return TIC.sub(self.tic, out)
+        return TIC.sub(self.tic, TAG.sub("", unwey(out)))
 
     def tic(self, m: re.Match[str]) -> str:
         if self.quiet <= self.tics:

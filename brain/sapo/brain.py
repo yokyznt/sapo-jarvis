@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from .animo import Feeling, Giggle, Temper
+from .animo import Feeling, Giggle, Temper, unwey
 from .attention import Attention, Foreground, stem
 from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
@@ -507,7 +507,7 @@ class Brain:
             if role == "user":
                 messages.append({"role": "user", "content": text})
             elif role == "sapo":
-                messages.append({"role": "assistant", "content": json.dumps({"say": text}, ensure_ascii=False)})
+                messages.append({"role": "assistant", "content": json.dumps({"say": unwey(text)}, ensure_ascii=False)})
         if instruction:
             messages.append({"role": "user", "content": instruction})
         return messages
@@ -536,7 +536,7 @@ class Brain:
         for role, text in reversed(self.memory.recent_messages(self.chat_history)):
             if role not in ("user", "sapo"):
                 continue
-            text = clip(text, 300)
+            text = clip(text if role == "user" else unwey(text) or "Ajá.", 300)
             if used + len(text) > self.chat_chars:
                 break
             past.append({"role": "user" if role == "user" else "assistant", "content": text})
@@ -545,7 +545,7 @@ class Brain:
 
     def avoid(self) -> str:
         said = [t for r, t in self.memory.recent_messages(20) if r == "sapo"]
-        return ", ".join(crutches(said))
+        return ", ".join(c for c in crutches(said) if c != "wey")
 
     @staticmethod
     def noted(text: str) -> str:

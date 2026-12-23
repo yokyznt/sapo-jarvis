@@ -194,7 +194,7 @@ def test_new_moods_are_read_from_tags():
     assert cut.mood == "angry"
 
 
-@pytest.mark.parametrize("first,said", [(["[angry] No mames wey, ", "te"], "No mames wey, ya bájale."), (["[angry] No"], "ya bájale.")])
+@pytest.mark.parametrize("first,said", [(["[angry] No mames wey, ", "te"], "No mames, ya bájale."), (["[angry] No"], "ya bájale.")])
 async def test_broken_reply_is_picked_up_again(make_brain, first, said):
     from sapo.gemini import GeminiError
     from tests.test_stream import StreamLLM
