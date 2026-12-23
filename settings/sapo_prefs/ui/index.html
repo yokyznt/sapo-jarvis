@@ -61,14 +61,11 @@
 </section>
 
 <section id="tab-notch" class="tab" role="tabpanel" hidden>
-<header class="head"><h1>Notch</h1><p>Elige dónde va y qué enseña. Los cambios se ven al momento.</p></header>
-<div class="group place">
-<div class="nmap" id="nmap"><div class="nmap-bar"></div><div class="anchors" id="anchors" role="radiogroup" aria-label="Posición del notch"></div><div class="npill" id="npill"><span class="np-rest" data-clock></span><div class="np-open" id="np-open" aria-hidden="true"></div></div></div>
-<div class="nmap-side">
-<div class="fieldset"><h3>Monitor</h3><div class="seg" data-bind="pc.notch"><button data-v="principal">Principal</button><button data-v="arriba">Arriba</button><button data-v="apagado">Apagado</button></div></div>
-<div class="fieldset"><h3>Posición</h3><p class="hint" id="npos-hint"></p><button class="btn small" id="npos-center">Centrar arriba</button></div>
-<div class="fieldset" id="nopen"><h3>Se abre</h3><div class="seg" data-bind="pc.notch_abre"><button data-v="lado" id="nopen-side">Hacia el lado</button><button data-v="abajo">Abajo</button><button data-v="arriba">Arriba</button></div><p class="hint" id="nopen-hint"></p></div>
-</div>
+<header class="head"><h1>Notch</h1><p>Elige cómo se abre y qué enseña. Los cambios se ven al momento.</p></header>
+<div class="group">
+<div class="row" id="notch-row"><div class="lbl"><h3>Mostrar el notch</h3><p class="hint">Arrástralo en tu pantalla y se acomoda solo en el punto más cercano. También puedes pasarlo a otro monitor.</p></div><label class="switch"><input type="checkbox" id="notch-on" aria-label="Mostrar el notch"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Se abre</h3></div><div class="seg" data-bind="pc.notch_hover" data-type="bool"><button data-v="true">Al pasar el cursor</button><button data-v="false">Con un clic</button></div></div>
+<div class="row"><div class="lbl"><h3>En lados y esquinas</h3><p class="hint">Hacia dónde se despliega ahí.</p></div><div class="seg" data-bind="pc.notch_abre"><button data-v="lado">A lo ancho</button><button data-v="abajo">Hacia abajo</button><button data-v="arriba">Hacia arriba</button></div></div>
 </div>
 <h2 class="nh">Contenido</h2>
 <p class="hint nh-sub">Es tu notch tal cual. Toca una página para abrirla y cambiar lo que lleva. Arrastra para mover, doble clic para quitar y + para agregar.</p>
@@ -105,7 +102,6 @@
 <h2>Comportamiento</h2>
 <div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
 <div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
-<div class="row"><div class="lbl"><h3>Abrir al pasar el mouse</h3><p class="hint">Apagado: se abre con un clic.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_hover" aria-label="Abrir al pasar el mouse"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Segundos en el reloj</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
 </div>
 </section>
@@ -329,7 +325,7 @@
 <ul class="tour-fun">
 <li><strong>Clic derecho</strong><span>Hablarle, darle comida, abrir Ajustes o salir.</span></li>
 <li><strong>Arrastrar</strong><span>Agárralo y suéltalo donde quieras.</span></li>
-<li><strong>Notch</strong><span>Pasa el cursor arriba: música, agenda, sistema y avisos.</span></li>
+<li><strong>Notch</strong><span>Pasa el cursor arriba: música, agenda, sistema y avisos. Arrástralo para cambiarlo de lugar o de monitor.</span></li>
 <li><strong>Ajustes</strong><span>Voz, tamaño, energía, accesorios y todo lo demás.</span></li>
 </ul>
 </section>

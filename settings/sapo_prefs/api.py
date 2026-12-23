@@ -266,6 +266,10 @@ class Api:
     def devices(self) -> dict:
         return system.audio_devices()
 
+    def notch_place(self) -> dict:
+        pc = store.effective()["pc"]
+        return {k: pc[k] for k in ("notch", "notch_pos")}
+
     def _clip_folders(self) -> dict:
         found = {m: carpetas.default(m) for m in ("obs", "native", "medal", "gamebar")}
         return {m: str(p) if p else "" for m, p in found.items()}

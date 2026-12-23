@@ -40,7 +40,7 @@ public sealed partial class Notch
     };
     static readonly HashSet<string> Known = new() { "ajustes", "flecha", "titulo", "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "animo", "energia", "hambre", "musica", "clima", "avisos", "recordatorio", "red", "cronometro" };
     static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha" }, DefAbajo = { "energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador" };
-    bool _always = true, _hoverOpen = true, _secs, _h24, _pegar = true, _autoHide, _border;
+    bool _always = true, _hoverOpen = true, _secs, _h24, _autoHide, _border;
     string _rest = "mini", _fill = "negro", _miniKind = "hora", _layoutKey = "", _posKey = "auto", _place = "";
     float _scale = 1f, _opacity = 1f, _round = 1f, _px = 0.5f, _py;
     bool _free, _dotOn = true;
@@ -58,6 +58,7 @@ public sealed partial class Notch
     bool TimerOn => _timerMin > 0;
     float _springK = 1f, _bounce = 0.68f, _optT;
     bool _clickOpen;
+    readonly Spots _spots = new();
 
     bool Side => _ax != 0.5f;
     bool Dot => _dotOn && Side;
@@ -100,7 +101,6 @@ public sealed partial class Notch
         _fill = Config.GetString("notch_fondo", "negro");
         _miniKind = Config.GetString("notch_mini", "hora");
         _soundOn = Config.GetBool("sounds", true);
-        _pegar = Config.GetBool("notch_pegar", true);
         _autoHide = Config.GetBool("notch_auto_ocultar", false);
         _dotOn = Config.GetBool("notch_punto", true);
         _abre = Config.GetString("notch_abre", "lado") switch { "arriba" => "arriba", "abajo" => "abajo", _ => "lado" };
@@ -419,6 +419,7 @@ public sealed partial class Notch
         if (areas.Count == 0) return new Rect2I();
         var best = areas.Find(m => m.Primary);
         if (best.Monitor.Size.X == 0) best = areas[0];
+        if (int.TryParse(mode, out int at) && at >= 0 && at < areas.Count) best = areas[at];
         if (mode == "arriba")
             foreach (var a in areas)
                 if (a.Monitor.Position.Y < best.Monitor.Position.Y) best = a;
@@ -510,6 +511,7 @@ public sealed partial class Notch
             _shown = false;
             _open = _openV = _pre = _preV = 0f;
             _sizeV = Vector2.Zero;
+            if (_moving) _spots.Hide();
             _pressNotch = _moving = _gliding = false;
             _prevLmb = Win32.KeyDown(0x01);
             return;
@@ -614,7 +616,6 @@ public sealed partial class Notch
         else zone = (_bottom || local.Y >= 0f) && Shape(1f).Grow(14f).HasPoint(local);
         if (dragging) zone = false;
         if (_moving) zone = true;
-        _clickOpen = zone && lmb && !_prevLmb;
         if (zone && lmb && !_hover && !_pressFrog && !_pressNotch && _hoverOpen) zone = false;
         _preGoal = zone && _openTarget <= 0f ? 1f : 0f;
         if (zone)
@@ -626,10 +627,12 @@ public sealed partial class Notch
         else
         {
             _hoverT = 0f;
+            _clickOpen = false;
             if (_pressFrog) return;
             _leaveT += dt;
             if (_leaveT > 0.45f && !Peek) { _hover = false; _detail = false; }
         }
+        _clickOpen = false;
     }
 
     List<string> TopLeft()
@@ -882,6 +885,8 @@ public sealed partial class Notch
         if (line.Length > 0) _lines.Add(line);
     }
 
+    float Reach => _hoverOpen ? 3f : 8f;
+
     Rect2 BarRect()
     {
         var s = BarSize + (Dot ? new Vector2(6f, 6f) : new Vector2(30f, 2f)) * _pre;
@@ -907,7 +912,7 @@ public sealed partial class Notch
         {
             if (live && _in.Docked && _slot.HasPoint(local)) { _pressFrog = true; _pressAt = cur; }
             else if (live && GameTap(local)) { }
-            else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(3f).HasPoint(local))
+            else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(_open < 0.5f ? Reach : 3f).HasPoint(local))
             {
                 _pressNotch = true;
                 _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
@@ -926,7 +931,11 @@ public sealed partial class Notch
             {
                 _pressNotch = false;
                 if (_moving) Drop(cur);
-                else _pending?.Invoke();
+                else
+                {
+                    _clickOpen = true;
+                    _pending?.Invoke();
+                }
                 _pending = null;
                 _moving = false;
                 _paintKey = 0;
@@ -938,6 +947,8 @@ public sealed partial class Notch
                 var o = cur - _grab;
                 _origin = new Vector2I(Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Y));
                 MoveWindow();
+                _spots.Show(_areas, cur, Red);
+                Win32.Raise(_hwnd);
             }
         }
         _prevLmb = lmb;
@@ -951,39 +962,15 @@ public sealed partial class Notch
 
     void Drop(Vector2 cur)
     {
-        var mon = _mon;
-        foreach (var a in _areas)
-        {
-            if (!a.Monitor.HasPoint(new Vector2I(Mathf.RoundToInt(cur.X), Mathf.RoundToInt(cur.Y))) || a.Monitor == _mon) continue;
-            string mode = a.Primary ? "principal" : a.Monitor == PickMonitor(_areas, "arriba") ? "arriba" : null;
-            if (mode == null) continue;
-            Config.Set("notch", JsonValue.Create(mode));
-            mon = a.Monitor;
-        }
-        float half = Shape(Mathf.Clamp(_open, 0f, 1f)).Size.X * _scale * 0.5f;
-        var shape = Shape(Mathf.Clamp(_open, 0f, 1f));
-        float cx = _origin.X + shape.GetCenter().X * _scale, top = _origin.Y + (shape.Position.Y + _oy) * _scale, bot = top + shape.Size.Y * _scale;
-        bool low = (top + bot) * 0.5f > mon.Position.Y + mon.Size.Y * 0.5f;
-        float grip = (_pegar ? 48f : 8f) * _scale;
-        float ax = cx - half - mon.Position.X < grip ? 0f : mon.End.X - cx - half < grip ? 1f : 0.5f;
-        if (ax != 0.5f) low = Upward((top + bot) * 0.5f / mon.Size.Y - (float)mon.Position.Y / mon.Size.Y, mon, true);
-        cx = Mathf.Clamp(cx, mon.Position.X + half + 6f, mon.End.X - half - 6f);
-        float edgeY = low ? Mathf.Min(bot, mon.End.Y) : Mathf.Max(top, mon.Position.Y);
-        float snap = 48f * _scale, mid = mon.Position.X + mon.Size.X * 0.5f;
-        if (Mathf.Abs(cx - mid) < snap) cx = mid;
-        if (_pegar)
-        {
-            if (edgeY - mon.Position.Y < snap) edgeY = mon.Position.Y;
-            if (mon.End.Y - edgeY < snap) edgeY = mon.End.Y;
-        }
-        if (ax != 0.5f) cx = ax < 0.5f ? mon.Position.X : mon.End.X;
-        bool auto = cx == mid && edgeY == mon.Position.Y;
-        JsonNode node = auto ? JsonValue.Create("auto") : new JsonObject
-        {
-            ["x"] = Math.Round((cx - mon.Position.X) / mon.Size.X, 4),
-            ["y"] = Math.Round((edgeY - mon.Position.Y) / mon.Size.Y, 4),
-        };
-        Config.Set("notch_pos", node);
+        _spots.Hide();
+        var (area, point) = Spots.Nearest(_areas, cur);
+        if (area < 0) return;
+        var to = _areas[area];
+        string mode = to.Primary ? "principal" : to.Monitor == PickMonitor(_areas, "arriba") ? "arriba" : area.ToString();
+        if (mode != Config.GetString("notch", "principal")) Config.Set("notch", JsonValue.Create(mode));
+        var p = Spots.Points[point];
+        Config.Set("notch_pos", p == new Vector2(0.5f, 0f) ? JsonValue.Create("auto") : new JsonObject { ["x"] = p.X, ["y"] = p.Y });
+        _mon = to.Monitor;
         _optT = 0f;
         _place = "";
     }
@@ -991,7 +978,7 @@ public sealed partial class Notch
     void FitRegion()
     {
         Rect2 need;
-        if (_open <= 0f && _openTarget <= 0f) need = BarRect().Grow(2f);
+        if (_open <= 0f && _openTarget <= 0f) need = BarRect().Grow(Reach);
         else if (_open >= 1f && _openTarget >= 1f && _size == _target) need = Open(_target).Grow(2f);
         else
         {
