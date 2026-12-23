@@ -19,6 +19,7 @@ from .protocol import ACTIONS, MOODS
 
 log = logging.getLogger("sapo.llm")
 
+GAME_MODEL = "gemini-3.5-flash-lite"
 AGENT_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
@@ -608,6 +609,15 @@ class Router:
         if msg is not None:
             return msg["content"]
         return await self.see(image, prompt)
+
+    async def glance(self, image: bytes, prompt: str, schema: dict[str, Any]) -> dict[str, Any] | None:
+        message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
+        try:
+            out = json.loads((await self.gemini.generate(GAME_MODEL, [message], schema=schema, temperature=0.1, max_tokens=300))["content"])
+        except (GeminiError, ValueError) as e:
+            log.warning("no pude ver el juego: %s", getattr(e, "reason", "respuesta rota"))
+            return None
+        return out if isinstance(out, dict) else None
 
     async def set_game(self, on: bool) -> None:
         if on == self.game:

@@ -27,7 +27,7 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import portapapeles
+from . import portapapeles, roblox
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
@@ -60,7 +60,7 @@ class Spoken:
 SILENT_TOOLS = {"play_music", "media"}
 ACTION_TOOLS = {
     "play_music", "media", "open_app", "open_url", "web_search", "open_folder", "create_note", "clipboard_write",
-    "window", "move_window", "undo", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "app_volume", "audio_output", "control_pc",
+    "window", "move_window", "undo", "minimize_all", "close_window", "take_screenshot", "lock_pc", "set_timer", "volume", "app_volume", "audio_output", "control_pc", "play_roblox",
 }
 
 class Brain:
@@ -593,6 +593,12 @@ class Brain:
             return None
         return despachar(text, names, self.ctx)
 
+    def plays(self, text: str) -> dict[str, Any] | None:
+        return roblox.wants(text) if getattr(self.tools, "player", None) is not None else None
+
+    async def game_notice(self, title: str, text: str, aloud: bool) -> None:
+        await self.give_notice({"kind": "notice", "app": "Roblox", "title": title, "text": text}, "voz" if aloud and not self.hushed() else "notch", text, force=True)
+
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
             return "chat"
@@ -600,7 +606,7 @@ class Brain:
             return "clip"
         if arithmetic(text) is not None:
             return "calc"
-        if self.tools is not None and self.fast(text) is not None:
+        if self.tools is not None and (self.plays(text) or self.fast(text) is not None):
             return "tools"
         if self.tools is not None and wants_tools(text, self.persona.strings["tool_words"]):
             return "tools"
@@ -621,6 +627,9 @@ class Brain:
     async def act(self, text: str) -> Done:
         assert self.tools is not None
         self.agent.motivo = None
+        play = self.plays(text)
+        if play is not None:
+            return await self.agent.correr([{"function": {"name": "play_roblox", "arguments": play}}])
         song = music(text)
         knob = control(text)
         fast = None if song is not None or knob is not None else self.fast(text)
@@ -1044,6 +1053,10 @@ class Brain:
             self.answer(bool(answer))
             if answer is not None:
                 return
+        player = getattr(self.tools, "player", None)
+        if player is not None and player.playing and roblox.stops(text):
+            player.stop()
+            return
         if self.agent.corriendo and es_alto(text):
             self.agent.cancelar()
             return

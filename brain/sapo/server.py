@@ -15,7 +15,7 @@ from .attention import Attention, MicWatch, capture, idle_seconds, read_foregrou
 from .ambient import Ambient, known_projects
 from .brain import Brain
 from .clips import make_clipper
-from .config import LiveConfig, Settings
+from .config import LiveConfig, Settings, home_dir
 from .gemini import Gemini, GeminiError
 from .hardware import pick_profile
 from .llm import Groq, Ollama, Router
@@ -29,6 +29,7 @@ from .tools import Toolbox
 from . import ia_usage, mezclador
 from .notch import NotchFeed
 from .reminders import Reminders
+from .roblox import Player
 from .vault import KeyStore
 from .limpieza import clean_old
 from .portapapeles import Clips
@@ -191,6 +192,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         tools.attach_clips(brain.clips)
         if config.brain.hermes:
             tools.attach_agents(brain.agents)
+        tools.attach_roblox(Player(router.glance, brain.game_notice, lambda h: tools.pc.window_do(h, "focus")), home_dir())
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)
@@ -226,6 +228,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         try:
             await closing.wait()
         finally:
+            if tools:
+                tools.player.stop()
             await whatsapp.stop()
             clipper.close()
             await link.stop()

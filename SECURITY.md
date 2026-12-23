@@ -70,6 +70,14 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - `avisos_apps.json` guarda solo el nombre de las aplicaciones que han avisado, para que puedas apagarlas.
 - El puente de Hermes manda al sapo, por `127.0.0.1`, el título del chat cuando termina o te necesita.
 
+## Jugar Roblox
+
+- Solo empieza si se lo pides, con Roblox abierto, y la primera vez te pide permiso.
+- Mientras juega, manda a Gemini capturas de la ventana de Roblox cada pocos segundos. Lo que se vea ahí, incluido el chat del juego, sale de tu PC.
+- Usa teclado y mouse normales. No lee la memoria del juego ni lo modifica.
+- Suelta todo si tocas el teclado o el mouse, si cambias de ventana, con F8 o si dices «para».
+- Antes de cada clic revisa que no sea una compra con Robux. El filtro puede fallar: usa una cuenta secundaria sin Robux. Roblox podría sancionar una cuenta que juega sola.
+
 ## Hermes y Claude Code
 
 - `agentes.py` lee los chats que esos programas ya guardan en tu PC: `state.db` de Hermes, abierta en solo lectura, y los `.jsonl` de Claude Code. No los copia ni los modifica.

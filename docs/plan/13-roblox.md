@@ -1,6 +1,10 @@
 # 13 · Sapo juega Roblox
 
-Estado: plan. Nada de esto está programado.
+Estado: primera versión en `brain/sapo/roblox.py`. Falta probarla en una partida real.
+
+Medido con 30 cuadros sueltos: Gemini contestó 25 (el resto dio 503), eligió bien la acción en 25 y el punto en 21, con mediana de 2.6 s. El filtro de compras detuvo los 10 intentos sobre botones de Robux o la tienda.
+
+Diferencias con el plan: decide y apunta el mismo modelo (`gemini-3.5-flash-lite`), y la cámara gira con las flechas.
 
 ## Qué se busca
 
