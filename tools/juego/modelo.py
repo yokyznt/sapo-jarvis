@@ -30,7 +30,7 @@ class Block(nn.Module):
 class Net(nn.Module):
     def __init__(self, keys: int, size: int = 512):
         super().__init__()
-        self.eyes = nn.Sequential(*(Block(a, b) for a, b in ((3, 24), (24, 48), (48, 96), (96, 128), (128, 128))), nn.ReLU(), nn.Flatten())
+        self.eyes = nn.Sequential(nn.Conv2d(3, 48, 8, 4, 2), nn.ReLU(), *(Block(a, b) for a, b in ((48, 96), (96, 128), (128, 128))), nn.ReLU(), nn.Flatten())
         self.join = nn.Sequential(nn.Dropout(0.3), nn.Linear(128 * 5 * 8, size), nn.LayerNorm(size), nn.ReLU(), nn.Dropout(0.3))
         self.memory = nn.GRU(size, size, batch_first=True)
         self.keys = nn.Linear(size, keys)

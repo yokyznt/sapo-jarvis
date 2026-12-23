@@ -1,5 +1,4 @@
 import argparse
-import io
 import json
 import sys
 import time
@@ -7,11 +6,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 import torch
-from comun import HOME, NAMES, STEP
+from comun import HOME, NAMES, STEP, TALL, WIDE
 from modelo import CENTERS, Net, bins, export
-from PIL import Image
 from torch.nn import functional as F
 
 SEQ = 32
@@ -46,17 +45,19 @@ class Data:
         self.shift = np.array([NAMES.index(k) for k in self.names], np.uint64)
         self.pool = ThreadPoolExecutor(8)
 
-    def image(self, at: tuple[int, int]) -> np.ndarray:
-        steps, blob = self.takes[at[0]]
-        s = steps[at[1]]
-        return np.asarray(Image.open(io.BytesIO(blob[int(s["at"]) : int(s["at"]) + int(s["size"])].tobytes())).convert("RGB"))
+    def images(self, out: np.ndarray, take: int, first: int) -> None:
+        steps, blob = self.takes[take]
+        for k in range(SEQ):
+            s = steps[first + k]
+            out[k] = cv2.imdecode(blob[int(s["at"]) : int(s["at"]) + int(s["size"])], cv2.IMREAD_COLOR_RGB)
 
     def batch(self, picks: list[tuple[int, int]]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        images = np.stack(list(self.pool.map(self.image, [(n, i + k) for n, i in picks for k in range(SEQ)])))
+        images = np.empty((len(picks), SEQ, TALL, WIDE, 3), np.uint8)
+        list(self.pool.map(lambda j: self.images(images[j], *picks[j]), range(len(picks))))
         after = np.stack([self.takes[n][0][i + 1 : i + SEQ + 1] for n, i in picks])
         keys = ((after["keys"][..., None] >> self.shift) & np.uint64(1)).astype(np.float32)
         mouse = np.stack([bins(after["dx"]), bins(after["dy"])], -1).astype(np.int64)
-        x = torch.from_numpy(images).view(len(picks), SEQ, *images.shape[1:]).permute(0, 1, 4, 2, 3)
+        x = torch.from_numpy(images).permute(0, 1, 4, 2, 3)
         return x, torch.from_numpy(keys), torch.from_numpy(mouse)
 
 
@@ -105,10 +106,11 @@ def check(net: Net, data: Data, size: int) -> dict[str, Any]:
     return {"error": round(sum(loss) / len(loss), 3), "a_ciegas": round(blind.item(), 3), "teclas": score, "mouse": sure}
 
 
-def train(game: str, minutes: float, home: Path = HOME, size: int = 12) -> dict[str, Any]:
+def train(game: str, minutes: float, home: Path = HOME, size: int = 12, seen: float = 1e9) -> dict[str, Any]:
     torch.manual_seed(0)
     rng = np.random.default_rng(0)
     data = Data(sorted(p for p in (home / "partidas" / game).iterdir() if (p / "pasos.bin").exists()))
+    data.train = [(n, i) for n, i in data.train if i < seen * 900]
     if len(data.train) < 500 or not data.names or not data.test:
         raise SystemExit(json.dumps({"estado": "faltan partidas", "minutos": round(data.minutes, 1)}))
     net = Net(len(data.names)).cuda()
@@ -157,5 +159,6 @@ if __name__ == "__main__":
     a.add_argument("juego")
     a.add_argument("--minutos", type=float, default=30)
     a.add_argument("--carpeta", type=Path, default=HOME)
+    a.add_argument("--vistos", type=float, default=1e9)
     o = a.parse_args()
-    sys.exit(0 if train(o.juego, o.minutos, o.carpeta) else 1)
+    sys.exit(0 if train(o.juego, o.minutos, o.carpeta, seen=o.vistos) else 1)
