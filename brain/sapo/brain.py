@@ -101,6 +101,7 @@ class Brain:
         self.agents.hermes_order = self.order_hermes
         self.agents.announce = self.agent_done
         self.clips: portapapeles.Clips | None = None
+        self.learner: Any = None
         self.hermes_pending: list[str] = []
         self.projects = projects or []
         self.hermes_batch: list[tuple[str, bool]] = []
@@ -1101,6 +1102,11 @@ class Brain:
         player = getattr(self.tools, "player", None)
         if player is not None and player.playing and roblox.stops(text):
             player.stop()
+            return
+        learned = await self.learner.hears(text) if self.learner is not None else ""
+        if learned:
+            self.memory.add_message("user", text)
+            await self.deliver(Reply(learned, "happy"))
             return
         if self.agent.corriendo and es_alto(text):
             self.agent.cancelar()

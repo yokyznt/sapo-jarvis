@@ -27,7 +27,7 @@ from .phone import PhoneLink, StyleStore
 from .protocol import RELAYED, ProtocolError, decode, encode, hush, relayed, say
 from .spotify import Spotify
 from .tools import Toolbox
-from . import ia_usage, mezclador
+from . import aprende, ia_usage, mezclador
 from .notch import NotchFeed
 from .reminders import Reminders
 from .roblox import Player
@@ -194,6 +194,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         if config.brain.hermes:
             tools.attach_agents(brain.agents)
         tools.attach_roblox(Player(router.glance, brain.game_notice, lambda h: tools.pc.window_do(h, "focus")), home_dir())
+        brain.learner = aprende.build(brain.game_notice)
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)

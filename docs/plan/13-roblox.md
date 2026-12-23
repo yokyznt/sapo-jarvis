@@ -56,3 +56,10 @@ Se reutiliza: captura de ventana (`attention.py`), `SendInput` (`pc.py`), detecc
 - Difícil: obbys de precisión y juegos con cámara rápida.
 - No viable así: shooters y PvP; la nube responde tarde.
 - Costo: el cupo gratis de Gemini puede acabarse a media partida. La etapa A dice cuánto rinde.
+
+## Aprender de cómo juega el usuario
+
+- `tools/juego/grabar.py` guarda la ventana de Roblox a 256x144 y 15 cuadros por segundo, junto con teclas y mouse. Se prende con "aprende cómo juego" y se apaga con F8, "deja de grabar" o al cerrar Roblox.
+- Solo anota con Roblox al frente. Al abrir el chat deja de grabar y borra los 2 segundos anteriores. Todo queda en `D:/Dev/juego`; nada sale de la PC.
+- `tools/juego/entrenar.py <juego>` entrena un modelo por juego en la gráfica y lo exporta a ONNX. Aparta el 10 % final de cada partida para medir aciertos.
+- Falta el jugador que use ese modelo.
