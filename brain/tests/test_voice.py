@@ -117,7 +117,7 @@ def test_listener_two_steps_and_timeout():
     vad.segments = [np.zeros(10)]
     assert lis.feed(np.zeros(10)) == [listening(True)]
     now[0] = 6
-    assert lis.feed(np.zeros(10)) == [listening(False)]
+    assert lis.feed(np.zeros(10)) == [listening(False, True)]
     assert not lis.armed
 
 

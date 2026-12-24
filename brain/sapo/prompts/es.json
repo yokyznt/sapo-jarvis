@@ -348,6 +348,7 @@
   "no_avoid": "(nada)",
   "ambient_roast": "[LO OÍSTE HABLAR, no te habló a ti] Acaba de decir: «{dijo}». Antes dijo: {antes}. Échale carrilla: UN chiste pesado, corto y gracioso sobre lo que dijo, hablando como él habla (su jerga, sus muletillas). Nada de groserías hacia terceros ni temas delicados (salud, familia, dinero, físico). Si no hay nada gracioso que decir, responde say \"nada\".",
   "go_on": "[Se te cortó la frase. Continúala justo donde quedó, sin repetir lo dicho, sin saludar y sin corchetes.]",
+  "follow": "[Te lo dijo sin llamarte, justo después de que le contestaste. Casi siempre es para ti: contéstale normal. Solo si es claro que no te habla a ti (una tele, un video u otra persona), escribe nada más [nada].]",
   "feelings": {
     "insult": "Te acaba de insultar. Enójate de verdad y regrésale un insulto ingenioso sobre lo que hace o dejó de hacer en su compu, sin hacerte el bueno. Si además te preguntó o pidió algo, contéstaselo igual. {groserias} Nada de cuerpo, familia, origen ni sexo. Empieza con [angry]",
     "insult_again": "Te volvió a insultar, ya van {veces}. Estás furioso: contesta más picudo que antes, con otro insulto distinto, y dile que te debe una disculpa. {groserias} Nada de cuerpo, familia, origen ni sexo. Empieza con [angry]",

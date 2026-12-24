@@ -163,7 +163,7 @@ class Brain:
         if kind == "hello":
             return
         elif kind == "chat":
-            await self.on_chat(msg["text"])
+            await self.on_chat(msg["text"], follow=msg.get("follow", False))
         elif kind == "hand":
             hand = getattr(self.tools, "hand", None)
             if hand is not None:
@@ -465,6 +465,8 @@ class Brain:
 
     async def sync_quiet(self) -> None:
         cause = self.quiet_cause()
+        if cause == "game" and self.attention is not None and self.config.brain.attention and self.attention.call:
+            cause = "call"
         if self.hermes_pending and not self.hushed():
             pending, self.hermes_pending = self.hermes_pending, []
             for line in pending:
@@ -937,11 +939,11 @@ class Brain:
             return False
         return self.route(text) != "clip"
 
-    async def compose(self, text: str) -> tuple[list[dict[str, Any]], bool, Reply | None]:
+    async def compose(self, text: str, follow: bool = False) -> tuple[list[dict[str, Any]], bool, Reply | None]:
         kind = self.route(text)
         self.known = ""
-        note = self.learn(text)
-        feeling = self.feel(text)
+        note = self.learn(text) if not follow or memo(text) or forget(text) else ""
+        feeling = self.feel(text) + ("\n\n" + self.persona.strings["follow"] if follow and kind == "chat" else "")
         instruction = self.noted(text) + (f"\n\n[{note}]" if note else "") + feeling
         factual = asks_fact(text) and kind == "chat" and not note
         if kind == "tools":
@@ -977,8 +979,8 @@ class Brain:
             await self.send(say_part(spoken.sid, part))
         spoken.parts.append(part)
 
-    async def pump(self, messages: list[dict[str, Any]], live: bool = True, factual: bool = False, base: str = "sarcastic") -> Reply | None:
-        cut = Sentences()
+    async def pump(self, messages: list[dict[str, Any]], live: bool = True, factual: bool = False, base: str = "sarcastic", follow: bool = False) -> Reply | None:
+        cut = Sentences(skips=follow)
         spoken = Spoken()
         stream = getattr(self.llm, "stream")
         gen = stream(messages, factual=True) if factual else stream(messages)
@@ -1003,7 +1005,7 @@ class Brain:
                             cut.buf = ""
                             messages = [*messages, {"role": "assistant", "content": spoken.text}, {"role": "user", "content": self.persona.strings["go_on"]}]
                         else:
-                            cut = Sentences()
+                            cut = Sentences(skips=follow)
                         gen = stream(messages, factual=True) if factual else stream(messages)
                 if not spoken.full:
                     for part in cut.flush():
@@ -1026,10 +1028,10 @@ class Brain:
         else:
             await self.send(thinking(False))
         if not spoken.parts:
-            return None
+            return Reply("") if cut.skipped else None
         return Reply(spoken.text, self.giggle.mood(settle(cut.mood, base)), "none" if hushed else cut.action, cut.fact)
 
-    async def respond_stream(self, text: str) -> None:
+    async def respond_stream(self, text: str, follow: bool = False) -> None:
         hushed = False
         reply = None
         turn = self.ticket(text)
@@ -1039,11 +1041,12 @@ class Brain:
                 self.memory.add_message("user", text)
                 return
             await self.send(thinking(True))
-            messages, factual, verdict = await self.compose(text)
-            if verdict is None or not verdict.private:
+            messages, factual, verdict = await self.compose(text, follow)
+            unsure = follow and verdict is None
+            if not unsure and (verdict is None or not verdict.private):
                 self.memory.add_message("user", text)
             if verdict is None:
-                task = asyncio.create_task(self.pump(messages, factual=factual, base=self.feeling.mood))
+                task = asyncio.create_task(self.pump(messages, factual=factual, base=self.feeling.mood, follow=follow))
                 self.streaming = task
                 try:
                     reply = await task
@@ -1051,6 +1054,10 @@ class Brain:
                     if self.streaming is task:
                         self.streaming = None
                 hushed = self.silenced is task
+                if unsure and (reply is None or reply.say):
+                    self.memory.add_message("user", text)
+                    if not memo(text) and not forget(text):
+                        self.learn(text)
                 if reply is not None:
                     if not personal(text):
                         reply.fact = ""
@@ -1096,7 +1103,7 @@ class Brain:
         for step in macro.steps:
             await self.on_chat(step, macros=False)
 
-    async def on_chat(self, text: str, macros: bool = True) -> None:
+    async def on_chat(self, text: str, macros: bool = True, follow: bool = False) -> None:
         self.interacted()
         if self.pending:
             answer = parse_yes_no(text)
@@ -1157,7 +1164,7 @@ class Brain:
             await self.deliver(reply)
             return
         if self.streams(text):
-            await self.respond_stream(text)
+            await self.respond_stream(text, follow)
         else:
             await self.deliver(await self.respond(text))
 

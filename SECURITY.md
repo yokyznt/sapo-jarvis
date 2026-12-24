@@ -27,7 +27,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `huggingface.co` | Solo si corres el código fuente con transcripción precisa y tarjeta NVIDIA; el instalador no lo usa | Nada personal. Descarga el modelo Whisper |
 | Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
 
-El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
+El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
 
 Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
 

@@ -11,8 +11,8 @@ from ..listen import listen_state
 log = logging.getLogger("sapo.gate")
 
 
-def listening(on: bool) -> dict[str, Any]:
-    return {"type": "listening", "on": on}
+def listening(on: bool, soft: bool = False) -> dict[str, Any]:
+    return {"type": "listening", "on": on, "soft": True} if soft else {"type": "listening", "on": on}
 
 
 class Gate:
@@ -69,10 +69,11 @@ class Gate:
         if new == "apagado":
             was = self.listener.armed or self.listener.prefix
             self.listener.armed_until = None
+            self.listener.chatting = False
             self.listener.prefix = ""
             self.listener.reset()
             if was:
-                out += self.listener.notify(listening(False))
+                out += self.listener.notify(listening(False, True))
         self.listener.report = new == "siempre"
         log.info("modo de escucha: %s -> %s", old, new)
         return out

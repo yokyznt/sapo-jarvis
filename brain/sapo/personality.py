@@ -58,7 +58,10 @@ def count(text: str) -> int:
 
 
 class Sentences:
-    def __init__(self, first: int = 3, most: int = 32, least: int = 2):
+    def __init__(self, first: int = 3, most: int = 32, least: int = 2, skips: bool = False):
+        self.skips = skips
+        self.skipped = False
+        self.marked = False
         self.first = first
         self.most = most
         self.least = least
@@ -82,6 +85,11 @@ class Sentences:
             if self.head and not self.read_head(final):
                 return out
             if not self.read_marker(final):
+                return out
+            if self.skips and final and not self.marked and not self.parts and fold(self.buf).strip(" .…()\n") == "nada":
+                self.skipped = True
+            if self.skipped:
+                self.buf = ""
                 return out
             piece = self.cut(final)
             if piece is None:
@@ -107,8 +115,11 @@ class Sentences:
         return True
 
     def apply(self, content: str) -> None:
+        self.marked = True
         for word in re.findall(r"[a-z_]+", fold(content)):
-            if self.mood == "sarcastic" and (word in MOODS or word in MOOD_WORDS):
+            if word == "nada" and self.skips and not self.parts:
+                self.skipped = True
+            elif self.mood == "sarcastic" and (word in MOODS or word in MOOD_WORDS):
                 self.mood = MOOD_WORDS.get(word, word)
             elif word in ACTIONS and word != "none":
                 self.action = word

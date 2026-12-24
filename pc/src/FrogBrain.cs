@@ -137,6 +137,7 @@ public partial class Frog
                     break;
                 case "listening":
                     bool was = _listening;
+                    bool soft = root.TryGetProperty("soft", out var calm) && calm.ValueKind == JsonValueKind.True;
                     _listening = root.GetProperty("on").GetBoolean();
                     if (_listening && !was)
                     {
@@ -145,9 +146,9 @@ public partial class Frog
                         _listenFrom = _time;
                         _attentT = 1.1f;
                         _blinkHold = 0f;
-                        if (Grounded) _hop.Vel += R * 4f;
+                        if (Grounded && !soft) _hop.Vel += R * 4f;
                     }
-                    else if (was) React(3f);
+                    else if (was && !_listening && !soft) React(3f);
                     break;
                 case "confirm":
                     _confirmId = root.GetProperty("id").GetString();

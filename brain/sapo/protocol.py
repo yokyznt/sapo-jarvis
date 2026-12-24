@@ -40,7 +40,8 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError("chat sin texto")
-        return {"type": "chat", "text": text.strip()[:MAX_CHAT]}
+        said = {"type": "chat", "text": text.strip()[:MAX_CHAT]}
+        return {**said, "follow": True} if data.get("follow") is True else said
     if kind == "hand":
         spot = (data.get("x"), data.get("y"))
         if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not -100000 < v < 100000 for v in spot):
@@ -199,6 +200,8 @@ def relayed(data: Any) -> dict[str, Any] | None:
     if not isinstance(data, dict) or not isinstance(data.get("type"), str) or data["type"] not in RELAYED:
         return None
     kind = data["type"]
+    if kind == "listening" and data.get("soft") is True:
+        return {"type": kind, "on": bool(data.get("on")), "soft": True}
     if kind in ("listening", "speaking"):
         return {"type": kind, "on": bool(data.get("on"))}
     if kind == "mouth":
