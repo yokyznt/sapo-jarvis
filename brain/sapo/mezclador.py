@@ -15,6 +15,8 @@ log = logging.getLogger("sapo.mezclador")
 
 MAX_APPS = 24
 SETTLE_S = 1.6
+HOLD_S = 8.0
+PEAK = 0.0005
 USUAL = {"normal", "la normal", "predeterminada", "la predeterminada", "por defecto", "de windows", "la de windows", "la de siempre", "default", "automatica"}
 SILENT = {"audiodg", "svchost"}
 NICE = {"msedge": "Edge", "msedgewebview2": "WebView", "chrome": "Chrome", "firefox": "Firefox", "vlc": "VLC", "obs64": "OBS", "steamwebhelper": "Steam"}
@@ -40,7 +42,7 @@ def short(device: str) -> str:
 
 def stem(process: str) -> str:
     base = re.sub(r"\.exe$", "", process.strip().lower())[:32]
-    return "sapo" if base.startswith("godot") else base
+    return "sapo" if base.startswith(("godot", "sapo-")) else base
 
 
 def nice(process: str) -> str:
@@ -164,6 +166,7 @@ class WinAudio:
         import comtypes
         import psutil
         from pycaw.pycaw import (
+            IAudioMeterInformation,
             IAudioSessionControl2,
             IAudioSessionManager2,
             ISimpleAudioVolume,
@@ -181,7 +184,13 @@ class WinAudio:
                 name = psutil.Process(pid).name()
             except psutil.Error:
                 continue
-            out.append((pid, name, state == 1, ctl.QueryInterface(ISimpleAudioVolume)))
+            loud = False
+            if state == 1:
+                try:
+                    loud = ctl.QueryInterface(IAudioMeterInformation).GetPeakValue() > PEAK
+                except (OSError, comtypes.COMError):
+                    loud = True
+            out.append((pid, name, loud, ctl.QueryInterface(ISimpleAudioVolume)))
         return out
 
     def use(self, device: str) -> None:
@@ -195,9 +204,11 @@ class WinAudio:
 
 
 class Mixer:
-    def __init__(self, audio: Any = None) -> None:
+    def __init__(self, audio: Any = None, clock=time.monotonic) -> None:
         self.audio = audio or WinAudio()
         self.lock = threading.Lock()
+        self.clock = clock
+        self.loud: dict[str, float] = {}
 
     def scan(self) -> tuple[str, list[tuple[str, str, Any]], dict[str, dict]]:
         self.audio.start()
@@ -239,8 +250,11 @@ class Mixer:
     def read(self) -> dict | None:
         with self.lock:
             default, devices, apps = self.scan()
+            now = self.clock()
+            self.loud = {sid: t for sid, t in self.loud.items() if now - t < HOLD_S and sid in apps}
+            self.loud.update({sid: now for sid, a in apps.items() if a["active"]})
             out = []
-            for a in sorted(apps.values(), key=lambda a: (not a["active"], a["name"].lower()))[:MAX_APPS]:
+            for a in sorted((apps[sid] for sid in self.loud), key=lambda a: a["name"].lower())[:MAX_APPS]:
                 vol = self.heard(a)[0]
                 out.append({"id": a["id"], "name": a["name"], "active": a["active"], "volume": round(vol.GetMasterVolume() * 100), "muted": bool(vol.GetMute()), "output": short(a["at"]), "pinned": bool(a["pin"]), "own": a["own"]})
             brief = labels([n for _, n, _ in devices])

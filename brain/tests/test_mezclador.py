@@ -2,7 +2,7 @@ import pytest
 
 from sapo import mezclador
 from sapo.despacho import despachar
-from sapo.mezclador import Mixer, MixerError, labels, pick, short, usual
+from sapo.mezclador import Mixer, MixerError, labels, pick, short, stem, usual
 
 
 class Vol:
@@ -68,12 +68,36 @@ class FakeAudio:
         return FakePolicy(self.routed, self.ok, self.pins)
 
 
+def heard(audio, clock=lambda: 100.0):
+    m = Mixer(audio, clock)
+    m.loud["discord"] = 99.0
+    return m
+
+
 def test_read_groups_by_app():
     audio = FakeAudio()
     audio.pins[20] = "{b}"
-    got = Mixer(audio).read()
-    assert [(a["name"], a["volume"], a["active"], a["output"]) for a in got["apps"]] == [("Sapo", 50, True, short("{a}")), ("Spotify", 80, True, short("{a}")), ("Discord", 30, False, short("{b}"))]
+    got = heard(audio).read()
+    assert [(a["name"], a["volume"], a["active"], a["output"]) for a in got["apps"]] == [("Discord", 30, False, short("{b}")), ("Sapo", 50, True, short("{a}")), ("Spotify", 80, True, short("{a}"))]
     assert [o["default"] for o in got["outputs"]] == [True, False]
+
+
+def test_only_apps_that_sound_now_are_listed():
+    audio, t = FakeAudio(), [100.0]
+    m = Mixer(audio, lambda: t[0])
+    assert [a["id"] for a in m.read()["apps"]] == ["sapo", "spotify"]
+    audio.sessions = lambda dev, old=audio.sessions: [(p, n, n == "Discord.exe" or on, v) for p, n, on, v in old(dev)]
+    assert "discord" in [a["id"] for a in m.read()["apps"]]
+    audio.sessions = lambda dev, old=FakeAudio.sessions: [(p, n, False, v) for p, n, _, v in old(audio, dev)]
+    t[0] = 107.0
+    assert [a["id"] for a in m.read()["apps"]] == ["discord", "sapo", "spotify"]
+    t[0] = 109.0
+    assert m.read()["apps"] == []
+
+
+def test_the_frog_voice_is_part_of_the_frog():
+    assert stem("sapo-voice.exe") == stem("Godot_v4.7.2-stable_mono_win64.exe") == "sapo"
+    assert stem("sapos.exe") == "sapos"
 
 
 def test_volume_and_mute_reach_every_session():
@@ -103,13 +127,13 @@ def test_route_and_default_output():
 
 def test_quiet_app_shows_its_own_output_not_the_default():
     audio = FakeAudio()
-    disc = {a["id"]: a for a in Mixer(audio).read()["apps"]}["discord"]
+    disc = {a["id"]: a for a in heard(audio).read()["apps"]}["discord"]
     assert (disc["output"], disc["pinned"], disc["own"]) == (short("{a}"), False, False)
     audio.pins[20] = "{b}"
-    disc = {a["id"]: a for a in Mixer(audio).read()["apps"]}["discord"]
+    disc = {a["id"]: a for a in heard(audio).read()["apps"]}["discord"]
     assert (disc["output"], disc["pinned"]) == (short("{b}"), True)
     audio.pins[20] = "{desconectada}"
-    disc = {a["id"]: a for a in Mixer(audio).read()["apps"]}["discord"]
+    disc = {a["id"]: a for a in heard(audio).read()["apps"]}["discord"]
     assert (disc["output"], disc["pinned"]) == (short("{a}"), False)
 
 
@@ -144,7 +168,7 @@ def test_works_without_policy():
         raise MixerError("no hay")
 
     audio.policy = broken
-    assert [a["output"] for a in Mixer(audio).read()["apps"]] == [short("{a}")] * 3
+    assert [a["output"] for a in heard(audio).read()["apps"]] == [short("{a}")] * 3
 
 
 def test_labels_and_usual():
