@@ -9,7 +9,7 @@ from typing import Any
 import cv2
 import numpy as np
 import torch
-from comun import HOME, NAMES, STEP, TALL, WIDE
+from comun import HOME, NAMES, STEP, TALL, WIDE, camera
 from modelo import CENTERS, Net, bins, export
 from torch.nn import functional as F
 
@@ -25,7 +25,7 @@ class Data:
         self.train: list[tuple[int, int]] = []
         self.test: list[tuple[int, int]] = []
         for folder in folders:
-            steps = np.fromfile(folder / "pasos.bin", STEP)
+            steps = camera(np.fromfile(folder / "pasos.bin", STEP))
             blob = np.fromfile(folder / "cuadros.bin", np.uint8)
             steps = steps[steps["at"] + steps["size"] <= len(blob)]
             cuts = np.flatnonzero(np.diff(steps["t"]) > JUMP) + 1

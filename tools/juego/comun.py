@@ -38,6 +38,14 @@ MOVES = {KEYS[k] for k in "WASD"}
 PLACE = re.compile(r"Joining game '[^']*' place (\d+)")
 
 
+def camera(steps: np.ndarray) -> np.ndarray:
+    moved = (np.abs(np.diff(steps["x"])) > 0.001) | (np.abs(np.diff(steps["y"])) > 0.002)
+    out = steps.copy()
+    out["dx"][1:][moved] = 0
+    out["dy"][1:][moved] = 0
+    return out
+
+
 class Inputs:
     def __init__(self, focused: Callable[[], bool], clock: Callable[[], float] = time.monotonic):
         self.focused, self.clock = focused, clock

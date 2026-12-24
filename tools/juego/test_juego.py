@@ -4,7 +4,7 @@ import time
 
 import numpy as np
 import pytest
-from comun import BITS, KEYS, STEP, TALL, WIDE, Inputs, place, shrink
+from comun import BITS, KEYS, STEP, TALL, WIDE, Inputs, camera, place, shrink
 from grabar import Recorder, Take
 
 
@@ -142,6 +142,14 @@ def test_a_slow_disk_does_not_skip_steps(tmp_path, monkeypatch):
     r.run(lambda: "9", 4.0)
     steps = np.fromfile(next(tmp_path.glob("partidas/9/*/pasos.bin")), STEP)
     assert np.diff(steps["t"]).max() < 0.5 and len(steps) > 45
+
+
+def test_only_a_still_cursor_turns_the_camera():
+    steps = np.zeros(4, STEP)
+    steps["dx"], steps["dy"] = 50, 20
+    steps["x"], steps["y"] = [0.5, 0.5, 0.6, 0.6], 0.5
+    kept = camera(steps)
+    assert list(kept["dx"]) == [50, 50, 0, 50] and list(kept["dy"]) == [20, 20, 0, 20] and steps["dx"].min() == 50
 
 
 def test_an_empty_take_leaves_nothing(tmp_path):
