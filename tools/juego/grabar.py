@@ -27,12 +27,20 @@ class Take:
         self.steps = (self.folder / "pasos.bin").open("wb")
         (self.folder / "meta.json").write_text(json.dumps({"juego": game, "fps": FPS, "ancho": WIDE, "alto": TALL, "teclas": NAMES}), encoding="utf-8")
         self.pending: deque[tuple[float, bytes, tuple]] = deque()
+        self.lock = threading.Lock()
         self.at = self.count = 0
 
     def add(self, t: float, image: bytes, action: tuple) -> None:
-        self.pending.append((t, image, action))
-        while self.pending and t - self.pending[0][0] > HOLD:
-            self.write(*self.pending.popleft())
+        with self.lock:
+            self.pending.append((t, image, action))
+
+    def flush(self, hold: float = HOLD) -> None:
+        with self.lock:
+            ready = []
+            while self.pending and self.pending[-1][0] - self.pending[0][0] > hold:
+                ready.append(self.pending.popleft())
+        for item in ready:
+            self.write(*item)
 
     def write(self, t: float, image: bytes, action: tuple) -> None:
         self.frames.write(image)
@@ -41,11 +49,11 @@ class Take:
         self.count += 1
 
     def wipe(self) -> None:
-        self.pending.clear()
+        with self.lock:
+            self.pending.clear()
 
     def close(self) -> int:
-        while self.pending:
-            self.write(*self.pending.popleft())
+        self.flush(-1)
         self.frames.close()
         self.steps.close()
         if not self.count:
@@ -59,6 +67,7 @@ class Recorder:
         self.crop = screen.crop(hwnd)
         self.image = b""
         self.closed = threading.Event()
+        self.done = threading.Event()
         self.lost: Counter[str] = Counter()
 
     def frame(self, data: np.ndarray) -> None:
@@ -95,20 +104,28 @@ class Recorder:
         take.add(now, self.image, (*action, *self.screen.cursor(self.hwnd)))
         return True
 
+    def sample(self) -> None:
+        tick = time.monotonic()
+        while not self.done.is_set():
+            tick += 1 / FPS
+            time.sleep(max(0.0, tick - time.monotonic()))
+            now = time.monotonic()
+            tick = max(tick, now - 0.2)
+            self.step(self.take, now)
+
     def run(self, game: Any = place, seconds: float = 4 * 3600) -> str:
         control = self.capture()
         current = game()
-        take, total, why = Take(self.home, current), 0, "tiempo"
+        self.take, total, why = Take(self.home, current), 0, "tiempo"
         say(estado="grabando", juego=current)
-        begin = tick = time.monotonic()
-        checked = begin
+        begin = checked = time.monotonic()
+        sampler = threading.Thread(target=self.sample, daemon=True)
+        sampler.start()
         try:
             while time.monotonic() - begin < seconds:
-                tick += 1 / FPS
-                time.sleep(max(0.0, tick - time.monotonic()))
+                time.sleep(0.1)
                 now = time.monotonic()
-                tick = max(tick, now - 0.2)
-                self.step(take, now)
+                self.take.flush()
                 if self.inputs.stop or self.closed.is_set() or not self.screen.alive(self.hwnd):
                     why = "f8" if self.inputs.stop else "cerrado"
                     break
@@ -118,13 +135,16 @@ class Recorder:
                     if shutil.disk_usage(self.home).free < ROOM:
                         why = "disco"
                         break
-                    if game() != current:
-                        total += take.close()
-                        current = game()
-                        take = Take(self.home, current)
+                    if (new := game()) != current:
+                        old, current = self.take, new
+                        self.take = Take(self.home, current)
+                        time.sleep(2 / FPS)
+                        total += old.close()
                         say(estado="grabando", juego=current)
         finally:
-            total += take.close()
+            self.done.set()
+            sampler.join(2)
+            total += self.take.close()
             control.stop()
             say(estado="fin", motivo=why, minutos=round(total / FPS / 60, 1), juego=current, sin_grabar={k: round(v / FPS) for k, v in self.lost.items()})
         return why

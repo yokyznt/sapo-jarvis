@@ -1,5 +1,6 @@
 import os
 import struct
+import time
 
 import numpy as np
 import pytest
@@ -106,6 +107,9 @@ class Still:
     def cursor(self, hwnd):
         return 0.5, 0.25
 
+    def alive(self, hwnd):
+        return True
+
 
 def test_writing_in_chat_drops_what_was_just_recorded(tmp_path, clock):
     i = Inputs(lambda: True, clock)
@@ -113,12 +117,31 @@ def test_writing_in_chat_drops_what_was_just_recorded(tmp_path, clock):
     r.frame(np.zeros((360, 640, 4), np.uint8))
     for n in range(60):
         r.step(take, n / 15)
+        take.flush()
     tap(i, 0xBD, 0x35)
     assert not r.step(take, 4.0)
     kept = take.close()
     steps = np.fromfile(take.folder / "pasos.bin", STEP)
     assert 0 < kept == len(steps) <= 30 and steps["t"].max() < 2.0
     assert (take.folder / "cuadros.bin").stat().st_size == steps["size"].sum()
+
+
+def test_a_slow_disk_does_not_skip_steps(tmp_path, monkeypatch):
+    i = Inputs(lambda: True)
+    r = Recorder(Still(), 1, i, tmp_path)
+    r.frame(np.zeros((360, 640, 4), np.uint8))
+    monkeypatch.setattr(Recorder, "capture", lambda self: type("C", (), {"stop": lambda self: None})())
+    write = Take.write
+
+    def slow(self, *a):
+        if self.count == 1:
+            time.sleep(1.2)
+        write(self, *a)
+
+    monkeypatch.setattr(Take, "write", slow)
+    r.run(lambda: "9", 4.0)
+    steps = np.fromfile(next(tmp_path.glob("partidas/9/*/pasos.bin")), STEP)
+    assert np.diff(steps["t"]).max() < 0.5 and len(steps) > 45
 
 
 def test_an_empty_take_leaves_nothing(tmp_path):
