@@ -111,7 +111,7 @@ def make_handler(brain: Brain, hub: Hub, feed: NotchFeed | None = None):
                     continue
                 if msg["type"] == "try_voice":
                     await hub.send(hush())
-                    await hub.send(say(msg["text"], msg["mood"], urgent=True))
+                    await hub.send(say(msg["text"], "happy", urgent=True))
                     continue
                 if msg["type"] == "notch":
                     if feed:

@@ -34,7 +34,7 @@ class Api:
             "clip_folders": self._clip_folders(),
             "monitors": system.monitors(),
             "devices": system.audio_devices(),
-            "voices": {"local": system.LOCAL_VOICES, "gemini": system.GEMINI_VOICES},
+            "voices": {"local": system.LOCAL_VOICES, "gemini": system.STEADY_VOICES},
             "has_key": secrets.has_key(),
             "env_key": bool(os.environ.get("GEMINI_API_KEY")),
             "startup": self._startup(cfg),
@@ -255,8 +255,8 @@ class Api:
         self._meter.stop()
         return {"ok": True}
 
-    def test_voice(self, voice: str | None = None, text: str | None = None, mood: str | None = None) -> dict:
-        return self._voice_test.start(voice if isinstance(voice, str) else None, text, mood)
+    def test_voice(self) -> dict:
+        return self._voice_test.start()
 
     def test_voice_stop(self) -> dict:
         return self._voice_test.stop()

@@ -62,14 +62,10 @@ async def test_insult_reaches_prompt_and_mood(make_brain):
     assert all(m.get("mood") == "angry" for m in sent if m.get("type") in ("say", "say_start"))
 
 
-def test_pieces_and_directions():
+def test_pieces_split_laughs_from_words():
     assert acting.pieces("Se te borró, jajaja, y ni guardaste.") == [(False, "Se te borró,"), (True, "jajaja,"), (False, "y ni guardaste.")]
     assert acting.pieces("Jajajaja") == [(True, "Jajajaja")]
     assert acting.pieces("Trabaja en Jalisco con jamón.") == [(False, "Trabaja en Jalisco con jamón.")]
-    assert acting.directed("Hola.", "sarcastic") == "Hola."
-    assert acting.directed("Ya, jajaja", "angry").startswith("[enojado")
-    assert "risa real y cortita, de un segundo, al terminar" in acting.directed("Ya, jajaja")
-    assert acting.tagged("Ya, jajaja, no.", "laugh") == "[laughing] Ya, [laughs] no."
 
 
 def tone(seconds, level=0.3):
@@ -108,12 +104,14 @@ def test_laughs_reject_words(tmp_path):
 
 
 class Live:
-    voice = "Zephyr"
     last_score = 1.0
 
     def __init__(self, seconds=0.3):
         self.said = []
         self.seconds = seconds
+
+    def name(self):
+        return "m|Zephyr|lee"
 
     def speak(self, text):
         self.said.append(text)
@@ -139,9 +137,6 @@ class Out:
 class Mute:
     cache = None
 
-    def human(self):
-        return True
-
 
 def test_speaker_swaps_written_laugh_for_real_one(tmp_path):
     b = bank(tmp_path)
@@ -158,12 +153,10 @@ def test_speaker_without_takes_skips_the_laugh(tmp_path):
     assert live.said == ["Se te borró."]
 
 
-def test_laugh_mood_alone_does_not_add_a_laugh(tmp_path):
-    b = bank(tmp_path)
-    b.add()
-    live = Live()
-    Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=b).say_parts(["Qué buena onda."], mood="laugh")
-    assert len(live.said) == 1 and live.said[0].endswith("Qué buena onda.") and "risa real" not in live.said[0]
+def test_laughs_are_as_loud_as_the_voice(tmp_path):
+    b = acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (ha() * 0.4, "Ja, ja, ja."), want=1)
+    assert b.add()
+    assert 20 * np.log10(acting.loudness(b.get(2.0)) / acting.LOUD) == pytest.approx(0.0, abs=0.6)
 
 
 def test_giggle_keeps_the_run_and_ends_between_bursts():

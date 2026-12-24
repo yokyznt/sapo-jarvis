@@ -83,7 +83,7 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError("try_voice sin texto")
-        return {"type": "try_voice", "text": " ".join(text.split())[:160], "mood": data["mood"] if data.get("mood") in MOODS else "sarcastic"}
+        return {"type": "try_voice", "text": " ".join(text.split())[:160]}
     if kind == "hush":
         return hush()
     if kind == "heard":

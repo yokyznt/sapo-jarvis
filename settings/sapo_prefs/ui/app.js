@@ -18,7 +18,6 @@ const SCALE = [0.62, 0.8, 1];
 const FMT = {
   pct: v => Math.round(v * 100) + "%",
   min: v => v + "m",
-  st: v => (v > 0 ? "+" : "") + Number(v).toFixed(1),
   x: v => Number(v).toFixed(2) + "×",
   s: v => v + "s",
   por: v => v + "%",
@@ -87,9 +86,7 @@ function render() {
     $$("button", seg).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
   });
   $$("input[type=checkbox][data-bind]").forEach(i => (i.checked = !!get(i.dataset.bind)));
-  const own = c.voice.engine === "local" ? "" : "gemini_";
-  $("#v-pitch").dataset.bind = "voice." + own + "pitch";
-  $("#v-speed").dataset.bind = "voice." + own + "speed";
+  $("#v-speed").dataset.bind = c.voice.engine === "local" ? "voice.speed" : "voice.gemini_speed";
   $$("input[type=range][data-bind]").forEach(i => { i.value = get(i.dataset.bind); paintRange(i); });
   $$("input[type=text][data-bind]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.bind); });
   $$("select[data-static]").forEach(s => (s.value = String(get(s.dataset.bind))));
@@ -144,27 +141,11 @@ function renderClipFolder() {
 }
 
 const VOICES = {
-  Zephyr: ["Brillante", "f"], Kore: ["Firme", "f"], Leda: ["Juvenil", "f"], Aoede: ["Ligera", "f"], Callirrhoe: ["Relajada", "f"], Autonoe: ["Clara", "f"],
-  Despina: ["Suave", "f"], Erinome: ["Nítida", "f"], Laomedeia: ["Animada", "f"], Achernar: ["Delicada", "f"], Gacrux: ["Madura", "f"], Pulcherrima: ["Directa", "f"],
-  Vindemiatrix: ["Gentil", "f"], Sulafat: ["Cálida", "f"], Puck: ["Animada", "m"], Fenrir: ["Intensa", "m"], Charon: ["Informativa", "m"], Orus: ["Firme", "m"],
-  Enceladus: ["Susurrada", "m"], Iapetus: ["Clara", "m"], Umbriel: ["Relajada", "m"], Algieba: ["Tersa", "m"], Algenib: ["Rasposa", "m"], Rasalgethi: ["Narradora", "m"],
-  Alnilam: ["Firme", "m"], Schedar: ["Pareja", "m"], Achird: ["Amistosa", "m"], Zubenelgenubi: ["Casual", "m"], Sadachbia: ["Vivaz", "m"], Sadaltager: ["Sabia", "m"],
-  ef_dora: ["Aguda", "f", "Dora"], em_alex: ["Grave", "m", "Alex"], em_santa: ["Ronca", "m", "Santa"],
+  Zephyr: ["Aguda y brillante"], Leda: ["Aguda y juvenil"], Iapetus: ["Grave y clara"], Achird: ["Grave y amistosa"],
+  ef_dora: ["Aguda", "Dora"], em_alex: ["Grave", "Alex"], em_santa: ["Ronca", "Santa"],
 };
-const STYLES = [["Natural", 0, 1], ["Chiquito", 4, 1.08], ["Ardilla", 8, 1.2], ["Grandote", -4, 0.94], ["Con prisa", 0, 1.3]];
-const TRY = [
-  ["", "Normal", "Hola, soy el sapo. Así suena mi voz."],
-  ["laugh", "Risa", "Se te borró todo, jajaja, y ni guardaste."],
-  ["happy", "Contento", "¡Ya llegaste! Te estaba esperando."],
-  ["angry", "Enojado", "¿Inútil yo? Inútil tu contraseña, que es tu cumpleaños."],
-  ["sad", "Triste", "Ay, no. Yo pensé que éramos amigos."],
-  ["scared", "Asustado", "¡No, no, espérate! Me porto bien, lo juro."],
-  ["sleepy", "Con sueño", "Cinco minutitos más y te contesto."],
-];
 let voiceRun = 0;
 let voicePlaying = false;
-let voiceKind = "";
-let tryMood = "";
 
 function voiceBlock() {
   const v = S.config.voice;
@@ -185,17 +166,16 @@ function renderVoices() {
   const v = S.config.voice;
   const local = v.engine === "local";
   const all = S.voices[local ? "local" : "gemini"];
-  const info = n => VOICES[n] || ["", ""];
-  const list = all.filter(n => local || !voiceKind || info(n)[1] === voiceKind);
-  if (!local) list.sort((a, b) => Object.keys(VOICES).indexOf(a) - Object.keys(VOICES).indexOf(b));
+  const list = all.includes(v.voice) ? all : [...all, v.voice];
+  const info = n => VOICES[n] || ["La que ya tenías"];
   $("#voices").replaceChildren(...list.map(n => {
     const b = document.createElement("button");
     b.dataset.v = n;
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", n === v.voice);
-    b.tabIndex = n === v.voice || (!list.includes(v.voice) && n === list[0]) ? 0 : -1;
+    b.tabIndex = n === v.voice ? 0 : -1;
     const name = document.createElement("strong");
-    name.textContent = info(n)[2] || n;
+    name.textContent = info(n)[1] || n;
     const kind = document.createElement("span");
     kind.textContent = info(n)[0];
     const bars = document.createElement("i");
@@ -204,14 +184,8 @@ function renderVoices() {
     b.onclick = () => pickVoice(n);
     return b;
   }));
-  $(".vhead").hidden = local;
   $("#accent-row").classList.toggle("dim", local);
-  $("#motor-hint").textContent = local ? "Voz robótica, sin internet y sin risas ni ánimos." : "Voz humana, con risas y ánimos. Necesita internet.";
-  $$("#voice-filter button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === voiceKind));
-  $$("#try-mood button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === tryMood));
-  const pitch = Number(get($("#v-pitch").dataset.bind));
-  const speed = Number(get($("#v-speed").dataset.bind));
-  $$("#voice-style button").forEach((b, i) => b.setAttribute("aria-pressed", STYLES[i][1] === pitch && STYLES[i][2] === speed));
+  $("#motor-hint").textContent = local ? "Voz robótica, sin internet y sin risas." : "Voz humana, con risas. Necesita internet.";
   renderVoiceTest();
 }
 
@@ -241,7 +215,7 @@ async function tryVoice() {
   if (busy(st)) await pywebview.api.test_voice_stop();
   while (busy(st) && run === voiceRun) { await pause(); st = await pywebview.api.test_voice_state(); }
   if (run !== voiceRun) return;
-  const r = await pywebview.api.test_voice(S.config.voice.voice, $("#try-text").value, tryMood);
+  const r = await pywebview.api.test_voice();
   if (!r.ok) { voicePlaying = false; renderVoiceTest(r.error); return; }
   do {
     await pause();
@@ -255,35 +229,7 @@ async function tryVoice() {
 }
 
 function bindVoices() {
-  const chip = (v, label) => { const b = document.createElement("button"); b.dataset.v = v; b.textContent = label; return b; };
-  const text = $("#try-text");
-  text.value = TRY[0][2];
-  $("#try-mood").replaceChildren(...TRY.map(([v, label, line]) => {
-    const b = chip(v, label);
-    b.onclick = () => {
-      if (!text.value.trim() || TRY.some(t => t[2] === text.value)) text.value = line;
-      tryMood = v;
-      renderVoices();
-      tryVoice();
-    };
-    return b;
-  }));
-  $("#voice-style").replaceChildren(...STYLES.map(([label, pitch, speed]) => {
-    const b = chip(label, label);
-    b.onclick = async () => {
-      if (!(await put($("#v-pitch").dataset.bind, pitch)) || !(await put($("#v-speed").dataset.bind, speed))) return;
-      render();
-      tryVoice();
-    };
-    return b;
-  }));
-  $$("#voice-filter button").forEach(b => (b.onclick = () => { voiceKind = b.dataset.v; renderVoices(); }));
-  $("#voice-lucky").onclick = () => {
-    const others = [...$$("#voices button")].map(b => b.dataset.v).filter(v => v !== S.config.voice.voice);
-    pickVoice(others[Math.floor(Math.random() * others.length)]);
-  };
   $("#voice-test").onclick = () => (voicePlaying ? stopVoice() : tryVoice());
-  text.onkeydown = e => { if (e.key === "Enter") tryVoice(); };
   $("#voices").onkeydown = e => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step) return;
@@ -783,7 +729,7 @@ function bind() {
     i.oninput = () => paintRange(i);
     i.onchange = async () => {
       const ok = await put(i.dataset.bind, i.dataset.type === "int" ? parseInt(i.value, 10) : Number(i.value));
-      if (ok && (i.id === "v-pitch" || i.id === "v-speed")) { renderVoices(); tryVoice(); }
+      if (ok && i.id === "v-speed") tryVoice();
     };
   });
   $$("input[type=text][data-bind]").forEach(i => (i.onchange = async () => { if (await put(i.dataset.bind, i.value)) i.value = get(i.dataset.bind); }));

@@ -40,6 +40,7 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "stt": "preciso | rapido",
     "engine": "gemini | local",
     "voice": "Zephyr",
+    "gemini_speed": 1.0,
     "pitch": 2.5,
     "speed": 1.08,
     "mic": "",
@@ -77,7 +78,8 @@ Preferencias aplica `store.migrate` al cargar (y reescribe el archivo al abrir s
 - Sin `voice.listen`, se deduce de `brain.ambient` (`siempre` / `palabra`); `brain.ambient` se conserva.
 - `brain.persona: "como_yo"` pasa a `brain.personality`.
 - Voces Kokoro (`ef_dora`, `em_alex`...) con motor `gemini` pasan a `voice.gemini_voice` si es válida, o a `Zephyr`; los nombres de Gemini se normalizan a su mayúscula (`zephyr` -> `Zephyr`).
-- `voice.voice` por defecto es `Zephyr` (motor `gemini`); con motor `local` es `ef_dora`.
+- `voice.voice` por defecto es `Zephyr` (motor `gemini`); con motor `local` es `ef_dora`. Preferencias ofrece las cuatro más parejas (`Zephyr`, `Leda`, `Iapetus`, `Achird`); si ya tenías otra, se conserva.
+- `voice.gemini_speed` (0.7 a 1.5) es la velocidad de la voz de Gemini; `voice.pitch` y `voice.speed` son solo de la voz local. `voice.gemini_pitch` ya no se usa.
 
 ## Escucha, charla y notch
 

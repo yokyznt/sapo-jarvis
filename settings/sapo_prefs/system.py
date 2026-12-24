@@ -8,6 +8,7 @@ from pathlib import Path
 from . import mic
 
 LOCAL_VOICES = ["ef_dora", "em_alex", "em_santa"]
+STEADY_VOICES = ["Zephyr", "Leda", "Iapetus", "Achird"]
 GEMINI_VOICES = ["Puck", "Zephyr", "Kore", "Charon", "Leda", "Aoede", "Fenrir", "Orus", "Callirrhoe", "Autonoe", "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Despina", "Enceladus", "Erinome", "Gacrux", "Iapetus", "Laomedeia", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zubenelgenubi"]
 
 

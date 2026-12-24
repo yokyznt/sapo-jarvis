@@ -372,17 +372,7 @@ select option { background: #18181b; color: var(--ink); }
 .group > .row:first-child { border-top: 0; }
 .row.top { border-top: 0; min-height: 34px; padding-top: 0; }
 .row.top h2 { padding: 0; }
-.try { padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: var(--deep); }
-.try .keyline { margin-top: 0; }
-.try .field { background: var(--card); }
-.try .btn.primary { min-width: 78px; }
-.moods { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.moods button { height: 26px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: var(--mute); font-size: 12.5px; font-weight: 500; transition: background 0.15s, color 0.15s, border-color 0.15s; }
-.moods button:hover { color: var(--ink); }
-.moods button[aria-pressed="true"] { background: var(--ctl); border-color: var(--leaf); color: var(--ink); }
-.vhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.vhead[hidden] { display: none; }
-.vgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 5px; margin-bottom: 8px; }
 .vgrid button { position: relative; display: grid; gap: 2px; min-width: 0; height: 40px; padding: 5px 9px; align-content: center; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: transparent; transition: background 0.15s; }
 .vgrid button:hover { background: var(--ctl); }
 .vgrid button[aria-checked="true"] { background: var(--ctl); box-shadow: inset 0 0 0 1.5px var(--leaf); }
@@ -391,10 +381,7 @@ select option { background: #18181b; color: var(--ink); }
 .vgrid i { position: absolute; right: 8px; bottom: 7px; width: 13px; height: 11px; opacity: 0; background: linear-gradient(var(--leaf), var(--leaf)) 0 100% / 3px 50% no-repeat, linear-gradient(var(--leaf), var(--leaf)) 50% 100% / 3px 100% no-repeat, linear-gradient(var(--leaf), var(--leaf)) 100% 100% / 3px 70% no-repeat; }
 .vgrid .play i { opacity: 1; animation: talk 0.7s ease-in-out infinite alternate; }
 @keyframes talk { to { background-size: 3px 100%, 3px 45%, 3px 90%; } }
-.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
-.duo .range, .duo select, .duo .pick { flex: 1; width: 0; min-width: 0; max-width: 260px; }
-.duo .range output { width: 42px; }
-@media (max-width: 920px) { .range, select, .field, .pick, .meter { width: 220px; } .skins { grid-template-columns: repeat(4, 1fr); } .studio { grid-template-columns: 200px 1fr; } .vgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 920px) { .range, select, .field, .pick, .meter { width: 220px; } .skins { grid-template-columns: repeat(4, 1fr); } .studio { grid-template-columns: 200px 1fr; } }
 @media (prefers-reduced-motion: reduce) { .vgrid .play i { animation: none; } }
 .nh { margin: 22px 0 10px; }
 .brand-l { display: flex; align-items: center; gap: 10px; }
