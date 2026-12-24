@@ -83,7 +83,7 @@ public partial class Frog : Node2D
     float _cfgTimer = 1f;
     float _argMenu;
 
-    bool CanTouch => !_calm && !_hidden && _napTimer <= 0f;
+    bool CanTouch => !_calm && !_hidden && _napTimer <= 0f && !_desk.GameRunning;
     bool Grounded => _state is State.Idle or State.Crouch or State.Tongue or State.Sleep or State.Dance;
     Rect2I _win;
     bool _lowered, _dormant;
@@ -742,7 +742,7 @@ public partial class Frog : Node2D
 
     bool TryTongueCursor()
     {
-        if (Win32.KeyDown(0x01) || Win32.KeyDown(0x02)) return false;
+        if (Win32.KeyDown(0x01) || Win32.KeyDown(0x02) || Win32.CursorHidden()) return false;
         float d = _cursor.DistanceTo(Mouth());
         if (d > R * 14f || d < R * 1.5f) return false;
         StartTongue(Grab.Cursor, _cursor, IntPtr.Zero);

@@ -318,7 +318,7 @@ public sealed partial class Notch
     string _text = "", _wrapKey = "";
     List<string> _lines = new();
     float _alpha = 1f, _time, _since, _topT, _hoverT, _leaveT;
-    bool _shown, _prevLmb, _hover, _detail, _pressFrog, _pressNotch, _moving, _gliding, _enabled;
+    bool _shown, _prevLmb, _hover, _detail, _pressFrog, _pressNotch, _moving, _gliding, _enabled, _through;
     Vector2 _pressAt, _grab, _glide;
     Vector2I _origin;
     Vector2I _winSize = new(W, H);
@@ -395,6 +395,7 @@ public sealed partial class Notch
         ex = (ex | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE) & ~Win32.WS_EX_APPWINDOW;
         Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowLongPtr(_hwnd, Win32.GWL_EXSTYLE, (IntPtr)ex);
+        Win32.Layer(_hwnd);
         Win32.NoFrame(_hwnd);
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, -16000, -16000, W, H, Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_NOOWNERZORDER);
         Font face = ResourceLoader.Exists("res://fonts/Figtree.ttf") ? GD.Load<Font>("res://fonts/Figtree.ttf") : new SystemFont { FontNames = new[] { "Figtree", "Segoe UI" }, FontWeight = 700 };
@@ -545,10 +546,17 @@ public sealed partial class Notch
             _origin = new Vector2I(Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Y));
             MoveWindow();
         }
+        bool through = !_moving && !_pressNotch && !_pressFrog && Taken(desk);
+        if (through != _through)
+        {
+            _through = through;
+            Win32.PassMouse(_hwnd, through);
+        }
         _topT -= dt;
         if (_topT <= 0f)
         {
             _topT = 0.2f;
+            Win32.PassMouse(_hwnd, _through);
             KeepOnTop();
             _hz = Mathf.Clamp(Mathf.RoundToInt(DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen(_w.GetWindowId()))), 60, 120);
         }
@@ -608,13 +616,15 @@ public sealed partial class Notch
         }
     }
 
+    bool Taken(Desktop desk) => Win32.CursorHidden() || desk.GameRunning && desk.GameMonitor == _mon && (desk.GameKnown || Win32.CursorCaged());
+
     void UpdateHover(float dt, Vector2 local, bool lmb, bool dragging)
     {
         bool zone;
         if (_open < 0.5f && Dot) zone = BarRect().Grow(12f).HasPoint(local);
         else if (_open < 0.5f) zone = local.Y >= (_bottom ? -8f : 0f) && local.Y < 18f && Mathf.Abs(local.X - BarRect().GetCenter().X) < 80f;
         else zone = (_bottom || local.Y >= 0f) && Shape(1f).Grow(14f).HasPoint(local);
-        if (dragging) zone = false;
+        if (dragging || _through) zone = false;
         if (_moving) zone = true;
         if (zone && lmb && !_hover && !_pressFrog && !_pressNotch && _hoverOpen) zone = false;
         _preGoal = zone && _openTarget <= 0f ? 1f : 0f;
@@ -907,6 +917,11 @@ public sealed partial class Notch
 
     void PollClick(Vector2 cur, Vector2 local, bool lmb)
     {
+        if (_through)
+        {
+            _prevLmb = lmb;
+            return;
+        }
         bool live = _open > 0.9f && _alpha > 0.5f;
         if (lmb && !_prevLmb)
         {
@@ -1009,8 +1024,9 @@ public sealed partial class Notch
         }
         var p = Shape(Mathf.Clamp(_open, 0f, 1f)).GetCenter() * _scale;
         var hit = Win32.WindowFromPoint(new Win32.POINT { X = _origin.X + (int)p.X, Y = _origin.Y + (int)(p.Y + _oy * _scale) });
-        if (hit == IntPtr.Zero || Win32.GetAncestor(hit, 2) == _hwnd) return;
-        Win32.Raise(_hwnd);
+        if (hit == IntPtr.Zero) return;
+        hit = Win32.GetAncestor(hit, 2);
+        if (hit != _hwnd && Win32.Above(hit, _hwnd)) Win32.Raise(_hwnd);
     }
 
     void Paint()
