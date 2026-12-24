@@ -62,6 +62,27 @@ def test_chat_is_never_recorded(clock, how):
     assert not i.typing and i.take()[0] == BITS[KEYS["W"]]
 
 
+def test_running_and_switching_weapons_is_not_chat(clock):
+    i = Inputs(lambda: True, clock)
+    i.key(KEYS["W"], 0, False, True)
+    i.key(KEYS["SHIFT"], 0, False, True)
+    clock.t += 1
+    tap(i, KEYS["7"])
+    tap(i, ord("H"))
+    tap(i, ord("M"))
+    assert not i.typing and i.take()[0] == BITS[KEYS["W"]] | BITS[KEYS["SHIFT"]] | BITS[KEYS["7"]]
+
+
+def test_walking_again_ends_the_chat_pause(clock):
+    i = Inputs(lambda: True, clock)
+    tap(i, 0xBD, 0x35)
+    i.key(KEYS["W"], 0, False, True)
+    clock.t += 0.2
+    assert i.take()[0] == 0 and i.typing
+    clock.t += 0.3
+    assert i.take()[0] == BITS[KEYS["W"]] and not i.typing
+
+
 def test_one_odd_letter_is_a_game_key_not_chat(clock):
     i = Inputs(lambda: True, clock)
     tap(i, ord("M"))

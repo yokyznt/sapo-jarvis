@@ -33,6 +33,8 @@ STEP = np.dtype([("t", "<f8"), ("at", "<u8"), ("size", "<u4"), ("keys", "<u8"), 
 ENTER, ESC, F8, SHIFT, SEVEN, SLASH = 0x0D, 0x1B, 0x77, 0x10, 0x37, 0x35
 LETTERS = {*range(0x41, 0x5B), 0xC0, 0xBC, 0xBE} - set(KEYS.values())
 TYPING_QUIET = 10.0
+WALK = 0.4
+MOVES = {KEYS[k] for k in "WASD"}
 PLACE = re.compile(r"Joining game '[^']*' place (\d+)")
 
 
@@ -41,6 +43,7 @@ class Inputs:
         self.focused, self.clock = focused, clock
         self.lock = threading.Lock()
         self.held: set[int] = set()
+        self.since: dict[int, float] = {}
         self.tapped: set[int] = set()
         self.dx = self.dy = self.wheel = 0
         self.typing = self.wipe = self.stop = False
@@ -53,6 +56,10 @@ class Inputs:
         self.typed = self.clock()
         self.held.clear()
         self.tapped.clear()
+        self.since.clear()
+
+    def walking(self) -> bool:
+        return any(self.clock() - t > WALK for t in self.since.values())
 
     def key(self, vk: int, scan: int, extended: bool, down: bool) -> None:
         with self.lock:
@@ -60,17 +67,22 @@ class Inputs:
             self.touched = now
             if not self.focused():
                 self.held.clear()
+                self.since.clear()
                 return
+            if vk in MOVES and down:
+                self.since.setdefault(vk, now)
+            elif vk in MOVES:
+                self.since.pop(vk, None)
             if down and vk == F8:
                 self.stop = True
             elif self.typing:
                 self.typed = now if down else self.typed
                 if down and vk in (ENTER, ESC):
                     self.typing = False
-            elif down and ((scan == SLASH and not extended) or (vk == SEVEN and SHIFT in self.held)):
+            elif down and ((scan == SLASH and not extended) or (vk == SEVEN and SHIFT in self.held and not self.walking())):
                 self.write()
             elif down and vk in LETTERS:
-                if now - self.odd < 1.5:
+                if now - self.odd < 1.5 and not self.walking():
                     self.write()
                 self.odd = now
             elif vk in BITS:
@@ -89,7 +101,7 @@ class Inputs:
             if not self.focused():
                 self.held.clear()
                 return
-            if buttons & 1:
+            if buttons & 5:
                 self.typing = False
             for bit, vk, down in ((1, 1, True), (2, 1, False), (4, 2, True), (8, 2, False)):
                 if buttons & bit:
@@ -104,6 +116,9 @@ class Inputs:
         with self.lock:
             if self.typing and self.clock() - self.typed > TYPING_QUIET:
                 self.typing = False
+            if self.typing and self.walking():
+                self.typing = False
+                self.held.update(self.since)
             mask = 0
             for vk in self.held | self.tapped:
                 mask |= BITS[vk]

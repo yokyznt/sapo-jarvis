@@ -4,7 +4,7 @@ import shutil
 import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +59,7 @@ class Recorder:
         self.crop = screen.crop(hwnd)
         self.image = b""
         self.closed = threading.Event()
+        self.lost: Counter[str] = Counter()
 
     def frame(self, data: np.ndarray) -> None:
         from PIL import Image
@@ -87,7 +88,9 @@ class Recorder:
         if self.inputs.wipe:
             self.inputs.wipe = False
             take.wipe()
-        if self.inputs.typing or not self.image or not self.inputs.focused():
+        why = "chat" if self.inputs.typing else "sin imagen" if not self.image else "" if self.inputs.focused() else "otra ventana"
+        if why:
+            self.lost[why] += 1
             return False
         take.add(now, self.image, (*action, *self.screen.cursor(self.hwnd)))
         return True
@@ -123,7 +126,7 @@ class Recorder:
         finally:
             total += take.close()
             control.stop()
-            say(estado="fin", motivo=why, minutos=round(total / FPS / 60, 1), juego=current)
+            say(estado="fin", motivo=why, minutos=round(total / FPS / 60, 1), juego=current, sin_grabar={k: round(v / FPS) for k, v in self.lost.items()})
         return why
 
 
