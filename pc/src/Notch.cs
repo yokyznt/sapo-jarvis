@@ -29,7 +29,7 @@ public sealed partial class Notch
     static readonly Vector2 LineSize = new(72, 6), DotSize = new(14, 14);
     const float ColW = 64f;
     float ColFoot => OnTop("ajustes") || OnTop("flecha") ? 34f : 6f;
-    const float BarY = 5f, Gap = 13f, Pad = 6f;
+    const float BarY = 0f, Gap = 13f, Pad = 6f;
     Color Red = new("d71921");
     static readonly Color Amber = new("ffb84d");
     static readonly Color Warn = new("ff5d5d");
@@ -891,7 +891,7 @@ public sealed partial class Notch
     {
         var s = BarSize + (Dot ? new Vector2(6f, 6f) : new Vector2(30f, 2f)) * _pre;
         float inset = Side ? 6f - _pre * 2f : 0f;
-        return new Rect2(new Vector2((W - s.X) * _ax + inset * (1f - 2f * _ax), BarY - _pre * (Dot ? 2f : 1.5f)), s);
+        return new Rect2(new Vector2((W - s.X) * _ax + inset * (1f - 2f * _ax), BarY), s);
     }
 
     Rect2 Open(Vector2 size) => new(new Vector2((W - size.X) * _ax, 0f), size);
@@ -1037,18 +1037,11 @@ public sealed partial class Notch
         if (atT) _box.BorderWidthTop = 0;
         if (atL) _box.BorderWidthLeft = 0;
         if (atR) _box.BorderWidthRight = 0;
-        _box.CornerRadiusTopLeft = Mathf.RoundToInt(atT || atL ? flat : full);
-        _box.CornerRadiusTopRight = Mathf.RoundToInt(atT || atR ? flat : full);
-        _box.CornerRadiusBottomLeft = Mathf.RoundToInt(atB || atL ? flat : full);
-        _box.CornerRadiusBottomRight = Mathf.RoundToInt(atB || atR ? flat : full);
-        if (ec < 0.5f)
-        {
-            _mini.SetCornerRadiusAll(Mathf.RoundToInt(full + 1.5f));
-            _mini.BgColor = new Color(0f, 0f, 0f, 0.55f * bar.A * (1f - ec * 2f));
-            _c.DrawStyleBox(_mini, r.Grow(1.5f));
-            _mini.SetCornerRadiusAll(7);
-        }
-        _c.DrawStyleBox(_box, r);
+        _box.CornerRadiusTopLeft = Mathf.RoundToInt(atT ? 0f : atL ? flat : full);
+        _box.CornerRadiusTopRight = Mathf.RoundToInt(atT ? 0f : atR ? flat : full);
+        _box.CornerRadiusBottomLeft = Mathf.RoundToInt(atB ? 0f : atL ? flat : full);
+        _box.CornerRadiusBottomRight = Mathf.RoundToInt(atB ? 0f : atR ? flat : full);
+        _c.DrawStyleBox(_box, r.GrowIndividual(0f, atT ? 2f : 0f, 0f, atB ? 2f : 0f));
         if (e < 0.6f) return;
         float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 90f, 0f, 1f);
         if (a <= 0.01f) return;
