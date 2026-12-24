@@ -20,6 +20,7 @@ from .energia import full_speed
 from .gemini import Gemini, GeminiError
 from .hardware import pick_profile
 from .llm import Groq, Ollama, Router
+from .mano import Hand, Motor
 from .memory import Memory
 from .pc import WindowsPC
 from .personality import Persona
@@ -195,6 +196,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
             tools.attach_agents(brain.agents)
         tools.attach_roblox(Player(router.glance, brain.game_notice, lambda h: tools.pc.window_do(h, "focus")), home_dir())
         brain.learner = aprende.build(brain.game_notice)
+        tools.hand = Hand(Motor(home_dir() / "cursor"), router.drive, tools.pc.open_app)
+        tools.hand.signal = hub.send
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)
@@ -232,6 +235,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         finally:
             if tools:
                 tools.player.stop()
+                await tools.hand.close()
             await whatsapp.stop()
             clipper.close()
             await link.stop()

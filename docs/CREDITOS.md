@@ -10,6 +10,7 @@ Sapo es MIT. Usa o distribuye estos componentes:
 | NVIDIA NeMo FastConformer CTC español (sherpa-onnx int8) | Reconocimiento de voz | CC-BY-4.0: © NVIDIA, modelo convertido por k2-fsa |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detección de voz | MIT |
 | [FFmpeg](https://ffmpeg.org) | Clips nativos (programa externo, no se distribuye) | LGPL/GPL según el build |
+| [Cua Driver](https://github.com/trycua/cua) 0.76.3 | Cursor propio del sapo y control de la PC (se descarga aparte) | MIT |
 | [OBS Studio](https://obsproject.com) | Clips en pantalla completa exclusiva (programa externo) | GPL-2.0 |
 | [Ollama](https://ollama.com) | IA local (programa externo) | MIT |
 | [pywebview](https://pywebview.flowrl.com) | Ventana de Preferencias | BSD-3-Clause |

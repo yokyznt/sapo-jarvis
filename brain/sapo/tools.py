@@ -329,6 +329,7 @@ class Toolbox:
         self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
         self.whatsapp: Any = None
         self.player: Any = None
+        self.hand: Any = None
         self.tools = {t.name: t for t in self.build()}
 
     def attach_clips(self, clips: Any) -> None:
@@ -592,7 +593,7 @@ class Toolbox:
             ),
             Tool(
                 "control_pc",
-                "Controla la compu viendo la pantalla (clics, escribir, teclas) para cumplir algo de varios pasos dentro de una app o ventana. app: en qué app o ventana; goal: qué lograr.",
+                "El sapo saca su propio cursor y maneja la compu solo, viendo la pantalla: abre apps y páginas, da clics, escribe, arrastra. Para lo que pida hacer en la compu que ninguna otra herramienta haga, o de varios pasos. goal: todo lo que pidió, completo; app: dónde empezar.",
                 {"goal": text("qué lograr, con detalle"), "app": text("app o ventana, si la dijo")},
                 ("goal",),
                 self.control_pc,
@@ -658,7 +659,7 @@ class Toolbox:
                 args = {}
         if not isinstance(args, dict):
             args = {}
-        if game and tool.desktop:
+        if game and tool.desktop and not (name == "control_pc" and self.hand is not None):
             return Result("bloqueado: el usuario está jugando", ok=False, blocked=True)
         self.in_game = game
         try:
@@ -1100,6 +1101,8 @@ class Toolbox:
         if not goal:
             raise ToolError("falta qué hacer")
         app = str(a.get("app") or "").strip()
+        if self.hand is not None:
+            return await self.use_hand(goal, app, ask)
         win = await self.call(self.find_window, app)
         if win is None and app:
             try:
@@ -1113,6 +1116,17 @@ class Toolbox:
         if not ok:
             raise ToolError(note)
         return f"ok: lo hice en {win.title or app}: {note}"
+
+    async def use_hand(self, goal: str, app: str, ask: Ask | None) -> str:
+        from .mano import MotorError, Refused
+
+        try:
+            ok, note = await self.hand.run(goal, app, ask, self.in_game)
+        except (MotorError, Refused) as e:
+            raise ToolError(str(e)) from e
+        if not ok:
+            raise ToolError(note)
+        return f"ok: {note or 'ya quedó'}"
 
     async def spotify_play(self, query: str) -> tuple[bool, str]:
         await self.call(self.pc.open_url, f"spotify:search:{quote(query)}")

@@ -164,6 +164,10 @@ class Brain:
             return
         elif kind == "chat":
             await self.on_chat(msg["text"])
+        elif kind == "hand":
+            hand = getattr(self.tools, "hand", None)
+            if hand is not None:
+                hand.at(msg["x"], msg["y"])
         elif kind == "event" and msg["name"] == "file_drop":
             await self.on_file_drop(msg["path"])
         elif kind == "event" and msg["name"] == "win":
@@ -1099,6 +1103,11 @@ class Brain:
             self.answer(bool(answer))
             if answer is not None:
                 return
+        hand = getattr(self.tools, "hand", None)
+        if hand is not None and hand.busy and roblox.stops(text):
+            hand.stop()
+            self.agent.cancelar()
+            return
         player = getattr(self.tools, "player", None)
         if player is not None and player.playing and roblox.stops(text):
             player.stop()

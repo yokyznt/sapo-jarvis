@@ -41,6 +41,11 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError("chat sin texto")
         return {"type": "chat", "text": text.strip()[:MAX_CHAT]}
+    if kind == "hand":
+        spot = (data.get("x"), data.get("y"))
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not -100000 < v < 100000 for v in spot):
+            raise ProtocolError("hand necesita x y y")
+        return {"type": "hand", "x": float(spot[0]), "y": float(spot[1])}
     if kind == "event":
         name = data.get("name")
         if not isinstance(name, str) or name not in EVENTS:

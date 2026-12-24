@@ -867,10 +867,33 @@ def intenta(f: Frase, ctx):
     return p, f
 
 
+MANDO = re.compile(
+    r"^\W*(?:(?:oye|ey|hey|sapo|sapito|bueno|pues|porfa|orale|a ver|por favor)\W+)*"
+    r"(?:(?:toma|agarra|ten)\s+(?:el\s+)?(?:control|mando)(?:\s+de\s+(?:la|mi)\s+(?:compu|computadora|pc))?(?!\s+de\b)"
+    r"|(?:controla|maneja|usa|agarra)\s+(?:la|mi)\s+(?:compu|computadora|pc)"
+    r"|(?:saca|usa|con)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton))\b(?:\W+(?:y|e|para|que|luego)\b)*\W*"
+)
+MANDO_FIN = re.compile(r"\s+(?:con|usando)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton)\W*$")
+
+
+def al_mando(texto: str) -> str:
+    llano = "".join(unicodedata.normalize("NFKD", c)[0] for c in texto).lower()
+    if len(llano) != len(texto):
+        return ""
+    m = MANDO.search(llano)
+    if m:
+        return texto[m.end() :].strip()
+    m = MANDO_FIN.search(llano)
+    return texto[: m.start()].strip() if m else ""
+
+
 def interpretar_reglas(texto: str, ctx: dict):
     n, o = tokens(texto)
     base = quitar_relleno(Frase(n, o))
     ctx = dict(ctx or {})
+    tarea = al_mando(texto)
+    if tarea:
+        return [paso("pantalla.tarea", app="", tarea=tarea)], False
     pasos, frases, llm = [], [], False
     pendiente = None
     for (tn, to), sep_n, sep_o in partir(base.n, base.o):

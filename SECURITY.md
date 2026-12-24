@@ -49,6 +49,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `mascota.json` | Hambre, energía y ánimo | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
 | `cuentas/` | Sesiones que crea el programa oficial de Claude | Las administra ese programa | `ia.py` |
+| `cursor/` | Motor del cursor propio (Cua Driver) y su dibujo | Descarga pública comprobada con SHA-256, sin datos tuyos | `mano.py` |
 | `models/` | Modelos de voz y avance de la descarga | Archivos públicos, sin datos tuyos | `models.py` |
 | `notch/` | Portada de la canción actual | Se reemplaza en cada canción | `notch.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
@@ -79,6 +80,10 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Usa teclado y mouse normales. No lee la memoria del juego ni lo modifica.
 - Suelta todo si tocas el teclado o el mouse, si cambias de ventana, con F8 o si dices «para».
 - Antes de cada clic revisa que no sea una compra con Robux. El filtro puede fallar: usa una cuenta secundaria sin Robux. Roblox podría sancionar una cuenta que juega sola.
+
+## Cursor propio
+
+- `mano.py` maneja la PC con un cursor propio cuando se lo pides. Manda a Gemini la imagen de la ventana donde trabaja, no toda la pantalla. No escribe contraseñas, pide permiso antes de comprar, borrar o cerrar sesión, y se detiene con F8 o diciendo «para». La telemetría de Cua Driver va apagada.
 
 ## Hermes y Claude Code
 

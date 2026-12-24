@@ -18,6 +18,8 @@ public partial class Frog
     static readonly Color Ear = new("38d9ff");
     string _sayId, _hushedId;
     float _thinkWait, _attentT;
+    bool _handOut;
+    Vector2 _handAt;
     string _confirmId, _confirmText;
     float _confirmT;
     const float ButtonH = 30f;
@@ -121,6 +123,17 @@ public partial class Frog
                 case "thinking":
                     _thinking = root.GetProperty("on").GetBoolean();
                     _thinkWait = 0f;
+                    break;
+                case "hand":
+                    bool held = _handOut;
+                    _handOut = root.GetProperty("on").GetBoolean();
+                    if (_handOut && root.TryGetProperty("x", out var hx) && root.TryGetProperty("y", out var hy)) _handAt = new Vector2(hx.GetSingle(), hy.GetSingle());
+                    else if (_handOut) _handAt = _pos;
+                    if (_handOut && !held)
+                    {
+                        Send(new Dictionary<string, object> { ["type"] = "hand", ["x"] = _pos.X, ["y"] = _pos.Y });
+                        if (Grounded) _hop.Vel += R * 5f;
+                    }
                     break;
                 case "listening":
                     bool was = _listening;

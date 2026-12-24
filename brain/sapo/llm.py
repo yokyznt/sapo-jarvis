@@ -21,6 +21,7 @@ log = logging.getLogger("sapo.llm")
 
 GAME_MODEL = "gemini-3.5-flash-lite"
 AGENT_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
+DRIVE_SECONDS = 8.0
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
@@ -628,6 +629,26 @@ class Router:
         if msg is not None:
             return msg["content"]
         return await self.see(image, prompt)
+
+    async def drive(self, image: bytes, prompt: str, schema: dict[str, Any], hard: bool = False) -> str:
+        message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
+        first = (*AGENT_MODELS, GAME_MODEL) if hard else (GAME_MODEL, *AGENT_MODELS)
+        now = self.clock()
+        models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: self.model_retry.get(m, 0.0) > now)
+
+        async def call(model: str) -> dict[str, Any]:
+            try:
+                return await asyncio.wait_for(self.gemini.generate(model, [message], schema=schema, temperature=0.1, max_tokens=900), DRIVE_SECONDS)
+            except TimeoutError:
+                raise GeminiError("gemini tardó demasiado") from None
+
+        msg = await self.try_gemini(call, models, force=self.game)
+        if msg is not None:
+            return msg["content"]
+        if self.game:
+            return ""
+        reply = await self.ollama.post_chat(self.model, [message], self.gpu, fmt=schema, num_predict=900, temperature=0.1)
+        return reply["content"]
 
     async def glance(self, image: bytes, prompt: str, schema: dict[str, Any]) -> dict[str, Any] | None:
         message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
