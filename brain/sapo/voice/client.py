@@ -44,6 +44,7 @@ TALK = 8.0
 OUT_LATENCY = 0.12
 OUT_TAIL = 0.35
 LEAD = 0.6
+ECHO_PEAK = 0.27
 LIMIT = 15.0
 FILLERS = frozenset("m mm mmm mhm eh ah oh uh um este".split())
 FAREWELLS = frozenset({
@@ -225,9 +226,13 @@ class Listener:
         follow, self.chatting = self.chatting, False
         return chat(command, follow)
 
-    def echoing(self) -> bool:
+    def echoing(self, segment: np.ndarray) -> bool:
         closed = getattr(self.vad, "closed", None)
-        return bool(self.echo) and closed is not None and closed[1] <= (LEAD + 0.15) * RATE
+        if not self.echo or closed is None or closed[0] > 0.2 * RATE or closed[1] > (LEAD + 0.4) * RATE:
+            return False
+        whole = segment[: segment.size // 512 * 512].reshape(-1, 512)
+        loudest = int(np.argmax(np.sum(whole**2, axis=1))) if whole.size else 0
+        return closed[0] + loudest * 512 + 256 < ECHO_PEAK * RATE
 
     def unecho(self, text: str) -> str:
         closed = getattr(self.vad, "closed", None)
@@ -618,7 +623,7 @@ class Listener:
             command = self.better(segment, hit.rest if hit.found else text, True)
             return self.finish(command, [])
         if self.armed:
-            if self.chatting and self.echoing():
+            if self.chatting and self.echoing(segment):
                 log.info("era mi propio eco")
                 return []
             text = self.unecho(self.transcribe(segment))

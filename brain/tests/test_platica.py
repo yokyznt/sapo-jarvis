@@ -188,6 +188,21 @@ def test_it_does_not_answer_its_own_echo():
     assert hear(ear, lis, (RATE, 2 * RATE)) == [listening(False), chat("otra", True)]
 
 
+def burst(at, seconds=0.9):
+    sound = np.full(int(seconds * RATE), 0.01, np.float32)
+    sound[int(at * RATE) : int((at + 0.1) * RATE)] = 0.3
+    return sound
+
+
+@pytest.mark.parametrize("loudest,answers", [(0.05, False), (0.15, False), (0.4, True), (0.6, True)])
+def test_a_quick_yes_is_not_taken_for_echo(loudest, answers):
+    ear, lis, _ = make("sí")
+    lis.converse("Ya la puse, ¿quieres otra?")
+    ear.closed = (0, int(0.9 * RATE))
+    ear.next = [burst(loudest)]
+    assert lis.feed(np.zeros(512, np.float32)) == ([listening(False), chat("sí", True)] if answers else [])
+
+
 def test_without_echo_a_quick_yes_counts():
     ear, lis, _ = make("sí")
     lis.converse()
