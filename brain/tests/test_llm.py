@@ -1,8 +1,12 @@
 import asyncio
 import json
+import subprocess
+from types import SimpleNamespace
 
 import httpx
+import pytest
 
+from sapo import hardware
 from sapo.config import Settings
 from sapo.hardware import pick_profile
 from sapo.llm import Ollama, Router
@@ -15,6 +19,18 @@ def test_profiles():
     cpu = pick_profile(s, vram=4096)
     assert (cpu.name, cpu.model, cpu.num_gpu) == ("cpu", "qwen3.5:2b", 0)
     assert pick_profile(s, vram=0).name == "cpu"
+
+
+def slow(*args, **kwargs):
+    raise subprocess.TimeoutExpired("nvidia-smi", 5)
+
+
+@pytest.mark.parametrize("run,profile", [(slow, "gpu"), (lambda *a, **k: SimpleNamespace(stdout=""), "gpu"), (lambda *a, **k: SimpleNamespace(stdout="4096\n"), "cpu")])
+def test_a_busy_pc_does_not_lose_the_gpu(monkeypatch, run, profile):
+    monkeypatch.setattr(hardware.shutil, "which", lambda name: name)
+    monkeypatch.setattr(hardware.subprocess, "run", run)
+    monkeypatch.setattr(hardware, "registry_mb", lambda: 8151)
+    assert pick_profile(Settings()).name == profile
 
 
 def fake_ollama(log):
