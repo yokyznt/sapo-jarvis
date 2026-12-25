@@ -87,22 +87,10 @@ def monitors() -> list[dict]:
 def audio_devices() -> dict:
     try:
         import sounddevice as sd
-        api = sd.default.hostapi
-        devs = [dict(d) for d in sd.query_devices()]
-        inputs = [d["name"] for d in mic.input_devices(sd)]
+
+        return {"inputs": [d["name"] for d in mic.input_devices(sd)]}
     except Exception:
-        return {"inputs": [], "outputs": []}
-    outputs = []
-    for d in devs:
-        if d.get("hostapi") != api:
-            continue
-        name = str(d.get("name", ""))
-        low = name.lower()
-        if not name.strip() or any(s in low for s in mic.SKIP):
-            continue
-        if d.get("max_output_channels", 0) > 0 and name not in outputs:
-            outputs.append(name)
-    return {"inputs": inputs, "outputs": outputs}
+        return {"inputs": []}
 
 
 def dark_mode() -> bool:

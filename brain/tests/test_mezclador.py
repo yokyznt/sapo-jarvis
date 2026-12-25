@@ -2,7 +2,8 @@ import pytest
 
 from sapo import mezclador
 from sapo.despacho import despachar
-from sapo.mezclador import Mixer, MixerError, labels, pick, short, stem, usual
+from sapo.mezclador import Mixer, MixerError, holder, labels, nice, pick, short, stem, usual
+from sapo.protocol import NOTCH_ACTIONS
 
 
 class Vol:
@@ -98,6 +99,56 @@ def test_only_apps_that_sound_now_are_listed():
 def test_the_frog_voice_is_part_of_the_frog():
     assert stem("sapo-voice.exe") == stem("Godot_v4.7.2-stable_mono_win64.exe") == "sapo"
     assert stem("sapos.exe") == "sapos"
+
+
+class Proc:
+    def __init__(self, name, *ups):
+        self.label, self.ups = name, ups
+
+    def name(self):
+        return self.label
+
+    def parents(self):
+        return [Proc(u) for u in self.ups]
+
+
+@pytest.mark.parametrize(
+    "chain,shown",
+    [
+        (("msedgewebview2.exe", "msedgewebview2.exe", "yokisfy.exe", "explorer.exe"), "Yokisfy"),
+        (("msedgewebview2.exe",), "WebView"),
+        (("python.exe", "python.exe", "sapo-voice.exe", "Godot_v4.7.2-stable_mono_win64.exe"), "Sapo"),
+        (("python.exe", "bash.exe", "explorer.exe"), "Python"),
+        (("Discord.exe", "Discord.exe", "explorer.exe"), "Discord"),
+    ],
+)
+def test_the_list_names_the_program_the_user_opened(chain, shown):
+    assert nice(holder(Proc(*chain))) == shown
+
+
+def windows(monkeypatch, pin, answers):
+    audio, asked = mezclador.WinAudio(), []
+    monkeypatch.setattr(audio, "policy", lambda: FakePolicy([], pins={mezclador.os.getpid(): pin}))
+    monkeypatch.setattr(mezclador, "ask_windows", lambda: asked.append(1) or answers.pop(0))
+    return audio, asked
+
+
+def test_the_default_is_the_one_of_windows_and_not_the_one_of_the_frog(monkeypatch):
+    audio, asked = windows(monkeypatch, "{b}", ["{a}", "{b}"])
+    live = {"{a}", "{b}"}
+    assert [audio.usual("{b}", live) for _ in range(3)] == ["{a}"] * 3 and len(asked) == 1
+    audio.asked -= mezclador.FRESH_S + 1
+    assert audio.usual("{b}", live) == "{b}" and len(asked) == 2
+
+
+@pytest.mark.parametrize("pin,answers,asks", [("", [], 0), ("{b}", [], 0), ("{a}", [""], 1), ("{a}", ["{gone}"], 1)])
+def test_without_a_better_answer_it_uses_what_it_sees(monkeypatch, pin, answers, asks):
+    audio, asked = windows(monkeypatch, pin, answers)
+    assert audio.usual("{a}", {"{a}", "{b}"}) == "{a}" and len(asked) == asks
+
+
+def test_the_notch_only_changes_the_output_of_one_program():
+    assert "app_output" in NOTCH_ACTIONS and "output" not in NOTCH_ACTIONS
 
 
 def test_volume_and_mute_reach_every_session():

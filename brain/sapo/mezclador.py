@@ -1,12 +1,15 @@
 import ctypes
 import hashlib
 import logging
+import os
 import re
+import subprocess
 import sys
 import threading
 import time
 import uuid
 from ctypes import wintypes
+from pathlib import Path
 from typing import Any
 
 from .ambient import fold
@@ -16,9 +19,11 @@ log = logging.getLogger("sapo.mezclador")
 MAX_APPS = 24
 SETTLE_S = 1.6
 HOLD_S = 8.0
+FRESH_S = 10.0
 PEAK = 0.0005
 USUAL = {"normal", "la normal", "predeterminada", "la predeterminada", "por defecto", "de windows", "la de windows", "la de siempre", "default", "automatica"}
 SILENT = {"audiodg", "svchost"}
+CARRIERS = {"msedgewebview2", "python", "pythonw"}
 NICE = {"msedge": "Edge", "msedgewebview2": "WebView", "chrome": "Chrome", "firefox": "Firefox", "vlc": "VLC", "obs64": "OBS", "steamwebhelper": "Steam"}
 KINDS = {
     "audifonos": ("audifono", "headphone", "headset", "auricular", "earbud", "buds", "cascos"),
@@ -50,6 +55,25 @@ def nice(process: str) -> str:
     if stem(process) == "sapo":
         return "Sapo"
     return NICE.get(base.lower()) or base[:1].upper() + base[1:]
+
+
+def ask_windows() -> str:
+    exe = Path(sys.base_prefix) / "pythonw.exe"
+    try:
+        done = subprocess.run([str(exe), "-I", "-S", str(Path(__file__).with_name("salida_real.py"))], capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        log.debug("sin salida de Windows: %r", e)
+        return ""
+    return done.stdout.strip()
+
+
+def holder(proc: Any) -> str:
+    name = proc.name()
+    kind = stem(name)
+    if kind not in CARRIERS:
+        return name
+    up = next((n for n in (p.name() for p in proc.parents()) if stem(n) != kind), "")
+    return up if up and (kind == "msedgewebview2" or stem(up) == "sapo") else name
 
 
 def labels(names: list[str]) -> list[str]:
@@ -133,6 +157,9 @@ class Policy:
 class WinAudio:
     def __init__(self) -> None:
         self.names: dict[str, str] = {}
+        self.owners: dict[tuple[int, float], str] = {}
+        self.known = ""
+        self.asked = 0.0
 
     def start(self) -> None:
         import comtypes
@@ -150,6 +177,33 @@ class WinAudio:
                 self.names[key] = str(AudioUtilities.CreateDevice(dev).properties.get(FRIENDLY) or "Salida")
         return self.names[key]
 
+    def owner(self, pid: int) -> str:
+        import psutil
+
+        proc = psutil.Process(pid)
+        key = (pid, proc.create_time())
+        if key not in self.owners:
+            self.owners[key] = holder(proc)
+        return self.owners[key]
+
+    def usual(self, seen: str, live: set[str]) -> str:
+        try:
+            policy = self.policy()
+        except (MixerError, OSError):
+            return seen
+        try:
+            pin = policy.get(os.getpid())
+        finally:
+            policy.close()
+        if pin != seen:
+            return seen
+        now = time.monotonic()
+        if self.known not in live or now - self.asked > FRESH_S:
+            self.asked = now
+            told = ask_windows()
+            self.known = told if told in live else seen
+        return self.known
+
     def devices(self) -> tuple[str, list[tuple[str, str, Any]]]:
         from pycaw.pycaw import AudioUtilities
 
@@ -160,7 +214,7 @@ class WinAudio:
             dev = found.Item(i)
             key = dev.GetId()
             out.append((key, self.name(dev, key), dev))
-        return (enum.GetDefaultAudioEndpoint(0, 1).GetId() if out else ""), out
+        return (self.usual(enum.GetDefaultAudioEndpoint(0, 1).GetId(), {k for k, _, _ in out}) if out else ""), out
 
     def sessions(self, dev: Any) -> list[tuple[int, str, bool, Any]]:
         import comtypes
@@ -181,7 +235,7 @@ class WinAudio:
             if not pid or state == 2:
                 continue
             try:
-                name = psutil.Process(pid).name()
+                name = self.owner(pid)
             except psutil.Error:
                 continue
             loud = False
@@ -198,6 +252,7 @@ class WinAudio:
         from pycaw.pycaw import AudioUtilities
 
         AudioUtilities.SetDefaultDevice(device, [ERole.eConsole, ERole.eMultimedia])
+        self.known = ""
 
     def policy(self) -> Policy:
         return Policy()

@@ -191,7 +191,6 @@ class VoiceConfig:
     live_timeout: float = 20.0
     live_model: str = "gemini-3.8-live"
     mic: str = ""
-    speaker: str = ""
     stt: str = "rapido"
     wake_engine: str = "texto"
     wake_model: str = "tools/wake/salida/oye_sapo.onnx"
@@ -210,9 +209,8 @@ class VoiceConfig:
             v = raw.get(key)
             if isinstance(v, str) and v.strip():
                 values[key] = v.strip()
-        for key in ("mic", "speaker"):
-            if isinstance(raw.get(key), str):
-                values[key] = raw[key]
+        if isinstance(raw.get("mic"), str):
+            values["mic"] = raw["mic"]
         stt = raw.get("stt")
         if isinstance(stt, str) and stt.strip().lower() in ("preciso", "rapido"):
             values["stt"] = stt.strip().lower()

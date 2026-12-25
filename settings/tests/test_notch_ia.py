@@ -88,6 +88,7 @@ def test_page_content():
     v = {"musica": ["reproductor", "g_cpu"], "ia": []}
     assert store.validate("pc", "notch_contenido", v) == v
     assert store.DEFAULTS["pc"]["notch_contenido"] == {}
+    assert store.validate("pc", "notch_contenido", {"volumen": ["salidas", "apps_audio"]}) == {"volumen": ["apps_audio"]}
     for bad in ([], {"inicio": []}, {"otra": []}, {"ia": ["a", "a"]}, {"ia": "x"}, {"ia": ["A!"]}, {"ia": [f"w{i}" for i in range(25)]}):
         with pytest.raises(ValueError):
             store.validate("pc", "notch_contenido", bad)

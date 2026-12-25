@@ -11,7 +11,7 @@ EVENTS = frozenset(
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
-NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "output", "hermes_open")
+NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "hermes_open")
 NOTICE_SOURCES = ("hermes", "permiso", "mensajes", "ia", "recordatorios", "bateria", "otras")
 CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024

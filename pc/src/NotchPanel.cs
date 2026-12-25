@@ -28,14 +28,14 @@ public sealed partial class Notch
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
         ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_calma"] = "herramienta",
-        ["lista_copiados"] = "copiados", ["salidas"] = "salidas", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
+        ["lista_copiados"] = "copiados", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
     };
     static readonly Dictionary<string, string[]> DefContent = new()
     {
         ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
         ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
         ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_calma" },
-        ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "salidas", "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
+        ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
     };
     const float CalW = 206f, CalH = 210f;
     static readonly string[] LongMonths = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
@@ -781,7 +781,6 @@ public sealed partial class Notch
         "" => false,
         "cancion" => NotchData.HasMusic,
         "baterias" => NotchData.Batteries.Count > 0,
-        "salidas" => NotchData.HasAudio && NotchData.Outs.Count > 0,
         "barra" => id != "b_bateria" || SysStats.Battery >= 0,
         "ia" => _ia.Count > 0,
         "dato" => StatOf(id, out _, out _, out _),
@@ -817,7 +816,6 @@ public sealed partial class Notch
         "grafica" => 72f,
         "barra" or "baterias" => 40f,
         "herramienta" => 66f,
-        "salidas" => OutRows * 34f - Pad,
         "juego" => GameH,
         _ => TileH,
     };
@@ -898,7 +896,6 @@ public sealed partial class Notch
                 case "baterias": PaintBatteries(x, y, rw, a); break;
                 case "herramienta": PaintTool(s.Id, r, a); break;
                 case "copiados": PageClips(x, y, rw, h, a); break;
-                case "salidas": PaintOuts(x, y, rw, a); break;
                 case "apps": PageVolume(x, y, rw, h, a); break;
                 case "juego": _arenaY = y; PageGame(x, y, rw, a); break;
                 case "cuentas": PageIa(x, y, rw, h, a); break;

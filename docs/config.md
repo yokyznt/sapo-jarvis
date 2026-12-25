@@ -43,8 +43,7 @@ Archivo: `%APPDATA%\Sapo\config.json` (o `%SAPO_HOME%\config.json`). JSON UTF-8,
     "gemini_speed": 1.0,
     "pitch": 2.5,
     "speed": 1.08,
-    "mic": "",
-    "speaker": ""
+    "mic": ""
   },
   "clips": {
     "enabled": false,

@@ -310,9 +310,7 @@ select option { background: #18181b; color: var(--ink); }
 .b-tool small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
 .b-batteries small { margin-right: -4px; }
 .b-batteries b + .wi { margin-left: 14px; }
-.b-outs, .b-outs:hover { padding: 0; gap: 6px; background: none; border-radius: 8px; }
-.b-outs em { flex: 1; height: 28px; }
-.w-block em.on { background: var(--acc); color: var(--on); }
+.b-apps em { flex: 0 0 84px; }
 .b-game { justify-content: space-between; align-items: flex-end; padding: 20px 28px; }
 .flies { flex: 1; display: flex; align-self: stretch; justify-content: space-around; }
 .flies .wi:nth-child(even) { margin-top: 60px; }

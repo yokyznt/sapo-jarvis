@@ -47,16 +47,14 @@ public sealed partial class Notch
     const float AppH = 44f, OutH = 38f;
     string _outFor = "";
 
-    static int OutRows => Mathf.Max(1, (NotchData.Outs.Count + 3) / 4);
-
     NotchApp Choosing => _outFor.Length == 0 ? null : NotchData.Apps.Find(p => p.Id == _outFor);
 
     float AppsTall()
     {
-        if (!NotchData.HasAudio || NotchData.Outs.Count == 0) return 84f;
+        if (!NotchData.HasAudio || NotchData.Outs.Count == 0 || NotchData.Apps.Count == 0) return 84f;
         if (Choosing != null) return AppH + (NotchData.Outs.Count + 2) / 2 * OutH - Pad;
         int n = NotchData.Apps.Count;
-        return Mathf.Max(1, Mathf.Min(AppRows, n)) * AppH - Pad + (n > AppRows ? 32f : 0f);
+        return Mathf.Min(AppRows, n) * AppH - Pad + (n > AppRows ? 32f : 0f);
     }
 
     void PageVolume(float x0, float y, float w, float h, float a)
@@ -70,8 +68,7 @@ public sealed partial class Notch
         var all = NotchData.Apps;
         if (all.Count == 0)
         {
-            Card(new Rect2(x0, y, w, 38f), a);
-            Mid(x0 + 14f, y + 19f, "Ninguna app está sonando", new Color(Soft, a), 12, true);
+            Empty(x0, y, w, a, "volume-2", "Nada está sonando", "Cuando suene un programa, aquí eliges por dónde sale.");
             return;
         }
         if (Choosing is { } one)
@@ -139,18 +136,6 @@ public sealed partial class Notch
         int at = NotchData.Apps.FindIndex(q => q.Id == p.Id);
         if (at >= 0) NotchData.Apps[at] = NotchData.Apps[at] with { Output = shown, Pinned = to.Length > 0, Own = false };
         _outFor = "";
-    }
-
-    void PaintOuts(float x0, float y, float w, float a)
-    {
-        var outs = NotchData.Outs;
-        int per = Mathf.CeilToInt(outs.Count / (float)OutRows);
-        float cw = (w - Pad * (per - 1)) / per;
-        for (int i = 0; i < outs.Count; i++)
-        {
-            var o = outs[i];
-            Chip(new Rect2(x0 + i % per * (cw + Pad), y + i / per * 34f, cw, 28f), Fit(o.Short, cw - 16f, 12), o.Default, a, () => { if (!o.Default) Tell("output", o.Id); });
-        }
     }
 
     void PaintBatteries(float x0, float y, float w, float a)

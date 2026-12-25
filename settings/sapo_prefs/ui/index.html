@@ -149,7 +149,6 @@
 <div id="talk-more">
 <div class="vgrid" id="voices" role="radiogroup" aria-label="Voz"></div>
 <div class="row"><div class="lbl"><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.gemini_speed" data-type="float" data-fmt="x" id="v-speed" aria-label="Velocidad"><output></output></div></div>
-<div class="row"><div class="lbl"><h3>Altavoz</h3></div><div class="pick"><select id="speaker" data-bind="voice.speaker" aria-label="Altavoz"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
 <details class="more"><summary>Más opciones</summary>
 <div class="row" id="accent-row"><div class="lbl"><h3>Acento</h3></div><select data-bind="brain.accent" data-static aria-label="Acento"><option value="mexicano">Mexicano</option><option value="argentino">Argentino</option><option value="espanol">Español</option><option value="colombiano">Colombiano</option><option value="chileno">Chileno</option><option value="neutro">Neutro</option></select></div>
 <div class="row"><div class="lbl"><h3>Motor</h3><p class="hint" id="motor-hint"></p></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>

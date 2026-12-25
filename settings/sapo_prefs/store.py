@@ -15,7 +15,7 @@ PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramien
 DEFAULTS = {
     "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_contenido": {}, "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "hermes": True, "clip_history": True, "ia_usage": True, "blacklist": BLACKLIST},
-    "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "gemini_speed": 1.0, "mic": "", "speaker": ""},
+    "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "gemini_speed": 1.0, "mic": ""},
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
@@ -37,7 +37,7 @@ def config_path() -> Path:
 ROOT_KEYS = {
     "pc": ("skin", "energy", "size", "monitor", "notch", "pin", "sounds", "volume"),
     "brain": ("provider", "personality", "persona", "chatty", "router", "comment_minutes", "ambient", "attention", "vision", "blacklist"),
-    "voice": ("listen", "wake", "wake_engine", "wake_threshold", "quiet_hours", "stt", "engine", "pitch", "speed", "gemini_speed", "mic", "speaker"),
+    "voice": ("listen", "wake", "wake_engine", "wake_threshold", "quiet_hours", "stt", "engine", "pitch", "speed", "gemini_speed", "mic"),
     "startup": ("autostart",),
 }
 KOKORO = re.compile(r"^[a-z]{2}_[a-z]+$")
@@ -196,7 +196,7 @@ def _accessory(v):
 
 
 ZONES = ("izq", "der", "abajo")
-RETIRED = {"cerebro", "encendida", "semana"}
+RETIRED = {"cerebro", "encendida", "semana", "salidas"}
 WIDGET_MAX = {"izq": 14, "der": 14, "abajo": 24}
 
 
@@ -237,7 +237,7 @@ def _notch_content(v):
     for items in v.values():
         if not isinstance(items, list) or len(items) > WIDGET_MAX["abajo"] or not all(_widget_id(i) for i in items) or len(set(items)) != len(items):
             raise ValueError("contenido inválido")
-    return {p: list(items) for p, items in v.items()}
+    return {p: [i for i in items if i not in RETIRED] for p, items in v.items()}
 
 
 LEGACY_KEYS = ("notch_puntos", "notch_pegar")
@@ -408,7 +408,6 @@ SCHEMA = {
         "speed": _number(0.5, 2),
         "gemini_speed": _number(0.5, 2),
         "mic": _text(200, strip=False),
-        "speaker": _text(200, strip=False),
     },
     "startup": {
         "autostart": _bool,

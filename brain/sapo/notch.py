@@ -29,7 +29,7 @@ def pc_config(home: Path | None = None) -> dict:
     return pc if isinstance(pc, dict) else {}
 
 
-BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("salidas", "apps_audio"), "clima": ("clima_horas",)}
+BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",)}
 
 
 def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
@@ -493,9 +493,9 @@ class NotchFeed:
                 self.poke.set()
             elif do.startswith("clip_") and self.clips is not None:
                 await self.clip(do, str(msg.get("id")))
-            elif do in ("app_volume", "app_mute", "app_output", "output") and self.mixer is not None:
-                act = {"app_volume": self.mixer.set_volume, "app_mute": self.mixer.set_mute, "app_output": self.mixer.route, "output": self.mixer.use}[do]
-                extra = {"app_volume": (int(msg.get("value", 0)),), "app_mute": (msg.get("value", 0) > 0,), "app_output": (msg.get("text", ""),), "output": ()}[do]
+            elif do in ("app_volume", "app_mute", "app_output") and self.mixer is not None:
+                act = {"app_volume": self.mixer.set_volume, "app_mute": self.mixer.set_mute, "app_output": self.mixer.route}[do]
+                extra = {"app_volume": (int(msg.get("value", 0)),), "app_mute": (msg.get("value", 0) > 0,), "app_output": (msg.get("text", ""),)}[do]
                 await asyncio.to_thread(act, str(msg.get("id")), *extra)
                 await self.step_audio()
         except MixerError as e:

@@ -41,6 +41,8 @@ TIGHT = 75
 MARKS = " ,.;:!¡?¿"
 REPLY_WINDOW = 60.0
 TALK = 8.0
+OUT_LATENCY = 0.12
+OUT_TAIL = 0.35
 LEAD = 0.6
 LIMIT = 15.0
 FILLERS = frozenset("m mm mmm mhm eh ah oh uh um este".split())
@@ -768,13 +770,64 @@ class Utterance:
             yield item
 
 
+class Output:
+    def __init__(self, sd: Any, rate: int, device: int | str | None, patience: float = 2.0) -> None:
+        self.limit = int(rate * OUT_LATENCY)
+        self.patience = patience
+        self.rest = np.zeros(0, dtype=np.float32)
+        self.open = True
+        self.room = threading.Condition()
+        self.out = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", device=device, latency=OUT_LATENCY, callback=self.feed)
+        self.out.start()
+
+    @property
+    def active(self) -> bool:
+        return self.open and self.out.active
+
+    def feed(self, data: np.ndarray, frames: int, when: Any, status: Any) -> None:
+        with self.room:
+            ready, self.rest = self.rest[:frames], self.rest[frames:]
+            self.room.notify_all()
+        data[: ready.size, 0] = ready
+        data[ready.size :] = 0
+
+    def write(self, block: np.ndarray) -> None:
+        samples = np.asarray(block, dtype=np.float32).ravel()
+        while samples.size:
+            with self.room:
+                if not self.room.wait_for(lambda: self.rest.size < self.limit or not self.open, self.patience):
+                    self.open = False
+                    raise OSError("la salida de audio dejó de responder")
+                if not self.open:
+                    return
+                take = self.limit - self.rest.size
+                self.rest = np.concatenate([self.rest, samples[:take]])
+            samples = samples[take:]
+
+    def shut(self) -> None:
+        with self.room:
+            self.open = False
+            self.rest = self.rest[:0]
+            self.room.notify_all()
+
+    def abort(self) -> None:
+        self.shut()
+        self.out.abort()
+
+    def close(self) -> None:
+        self.shut()
+        self.out.close()
+
+
+def movable(sd: Any) -> int | None:
+    return next((h["default_output_device"] for h in sd.query_hostapis() if "DirectSound" in h["name"] and h["default_output_device"] >= 0), None)
+
+
 def open_output(device: int | str | None) -> Callable[[int], Any]:
-    def make(rate: int):
+    def make(rate: int) -> Output:
         import sounddevice as sd
 
-        out = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", device=device, latency="high")
-        out.start()
-        return out
+        return Output(sd, rate, movable(sd) if device is None else device)
 
     return make
 
@@ -846,7 +899,7 @@ class Speaker:
                 return
             out.write(block.reshape(-1, 1).astype(np.float32))
             self.on_mouth(mouth(level))
-        out.write(np.zeros((int(rate * 0.25), 1), dtype=np.float32))
+        out.write(np.zeros((int(rate * OUT_TAIL), 1), dtype=np.float32))
 
     def say(self, text: str, gen: int | None = None) -> None:
         if gen is not None and gen != self.gen:
@@ -872,7 +925,7 @@ class Speaker:
         try:
             played = self.play_blocks(blocks, rate, gen)
             if played and self.gen == gen:
-                self.stream(rate).write(np.zeros((int(rate * 0.25), 1), dtype=np.float32))
+                self.stream(rate).write(np.zeros((int(rate * OUT_TAIL), 1), dtype=np.float32))
             return played
         finally:
             self.quiet()
@@ -927,7 +980,7 @@ class Speaker:
                     break
                 self.play_blocks(self.tuned(self.drain(phrase, gen)), GEMINI_RATE, gen)
             if self.talking and self.gen == gen:
-                self.stream(GEMINI_RATE).write(np.zeros((int(GEMINI_RATE * 0.25), 1), dtype=np.float32))
+                self.stream(GEMINI_RATE).write(np.zeros((int(GEMINI_RATE * OUT_TAIL), 1), dtype=np.float32))
         finally:
             self.quiet()
 

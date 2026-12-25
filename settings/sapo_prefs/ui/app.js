@@ -105,7 +105,6 @@ function render() {
   renderStage();
 
   fillSelect($("#mic"), [["", "Predeterminado de Windows"], ...S.devices.inputs.map(d => [d, d.trim()])], c.voice.mic);
-  fillSelect($("#speaker"), [["", "Predeterminado de Windows"], ...S.devices.outputs.map(d => [d, d.trim()])], c.voice.speaker);
 
   renderVoices();
   renderListen();
@@ -930,10 +929,10 @@ const PETS = ["energia", "animo", "hambre"], BAR_ONLY = ["sapo", "ajustes", "fle
 const KINDS = {
   reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip",
   reproductor: "player", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel",
-  g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", baterias: "batteries", lista_copiados: "clips", salidas: "outs", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
+  g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", baterias: "batteries", lista_copiados: "clips", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
 };
 const KIND_MAX = { card: 3, panel: 3, chip: 3, tile: 4, graph: 2, bar: 2, tool: 6 }, SIDE_MAX = { card: 2, panel: 2, tile: 2, tool: 4 };
-const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, outs: 28, apps: 126, game: 220, accounts: 110 };
+const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, apps: 126, game: 220, accounts: 110 };
 const KIND_MIN = { notices: 128, clips: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "apps", "game"], LOW_ROOM = 344;
 const kindOf = id => KINDS[id] || (id.startsWith("t_") ? "tool" : "tile");
 const groupOf = zone => zone === "izq" || zone === "der" ? "top" : zone;
@@ -1181,8 +1180,7 @@ const BLOCKS = {
   batteries: () => `${icon2("battery")}<small>Audífonos</small><b>80%</b>${icon2("battery")}<small>Control</small><b>60%</b>`,
   tool: id => icon(id) + `<small>${widgetName(id)}</small>`,
   clips: () => ["Texto que copiaste", "https://ejemplo.com", "Otra nota"].map(t => line(icon2("clipboard"), t, "")).join(""),
-  outs: () => '<em class="on">Bocinas</em><em>Audífonos</em>',
-  apps: () => [["Música", 70], ["Navegador", 45], ["Juego", 90]].map(([n, v]) => line(icon2("volume-2"), n, "", rail(v) + `<small>${v}%</small>`)).join(""),
+  apps: () => [["Música", 70, "Bocinas"], ["Navegador", 45, "Audífonos"], ["Juego", 90, "Audífonos"]].map(([n, v, o]) => line(icon2("volume-2"), n, "", rail(v) + `<small>${v}%</small><em>${o}</em>`)).join(""),
   game: () => `<span class="flies">${icon2("bug").repeat(4)}</span>${icon("sapo")}`,
   accounts: iaCards,
 };
