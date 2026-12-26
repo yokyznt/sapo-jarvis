@@ -59,14 +59,14 @@ def test_layout_accepts():
 
 
 def test_layout_drops_retired():
-    v = {"v": 2, "izq": ["reloj"], "der": ["semana"], "abajo": ["cerebro", "energia", "encendida"]}
-    assert store.validate("pc", "notch_layout", v) == {"v": 2, "izq": ["reloj"], "der": [], "abajo": ["energia"]}
+    v = {"v": 2, "izq": ["reloj"], "der": ["semana"], "abajo": ["cerebro", "energia", "gpu", "animo", "hambre", "encendida"]}
+    assert store.validate("pc", "notch_layout", v) == {"v": 2, "izq": ["reloj"], "der": [], "abajo": ["gpu"]}
 
 
 def test_old_layout_upgrades_once():
-    old = {"izq": ["sapo"], "der": ["cpu"], "abajo": ["energia", "ia", "gpu"]}
+    old = {"izq": ["sapo"], "der": ["cpu"], "abajo": ["disco", "ia", "gpu"]}
     new = store.migrate({"pc": {"notch_layout": old}})
-    assert new["pc"]["notch_layout"] == {"v": 2, "izq": ["sapo"], "der": ["cpu", "ajustes", "flecha"], "abajo": ["titulo", "reloj", "clima", "recordatorio", "musica", "ia", "energia", "gpu"]}
+    assert new["pc"]["notch_layout"] == {"v": 2, "izq": ["sapo"], "der": ["cpu", "ajustes", "flecha"], "abajo": ["titulo", "reloj", "clima", "recordatorio", "musica", "ia", "disco", "gpu"]}
     assert store.migrate(new) == new
 
 

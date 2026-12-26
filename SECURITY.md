@@ -47,7 +47,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `whatsapp/sesion.sello` | Sesión de WhatsApp con el Sapo cerrado | DPAPI | `whatsapp.py` |
 | `whatsapp/estado.json` | Estado de la conexión y QR temporal | QR con DPAPI | `whatsapp.py` |
 | `config.json` | Preferencias | Sin secretos | `store.py`, `Config.cs` |
-| `mascota.json` | Hambre, energía y ánimo | Sin secretos | `Pet.cs` |
+| `mascota.json` | Cuánto brilla su color | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
 | `cuentas/` | Sesiones que crea el programa oficial de Claude | Las administra ese programa | `ia.py` |
 | `cursor/` | Motor del cursor propio (Cua Driver) y su dibujo | Descarga pública comprobada con SHA-256, sin datos tuyos | `mano.py` |

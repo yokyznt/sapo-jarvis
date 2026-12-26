@@ -6,8 +6,9 @@ VERSION = 1
 MOODS = ("sarcastic", "happy", "annoyed", "sleepy", "curious", "angry", "sad", "laugh", "scared")
 ACTIONS = ("dance", "jump", "sleep", "look_around", "steal_cursor", "none")
 EVENTS = frozenset(
-    {"petted", "thrown", "ignored", "woke", "game_on", "game_off", "dancing", "stole_cursor", "moved_window", "file_drop", "win"}
+    {"petted", "thrown", "ignored", "woke", "game_on", "game_off", "dancing", "stole_cursor", "moved_window", "file_drop", "win", "fed"}
 )
+HUMORS = ("angry", "sad", "scared", "love")
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
@@ -164,6 +165,15 @@ def hush() -> dict[str, Any]:
 
 def action(name: str) -> dict[str, Any]:
     return {"type": "action", "name": name if name in ACTIONS else "none"}
+
+
+def feed() -> dict[str, Any]:
+    return {"type": "feed"}
+
+
+def humor(name: str, seconds: float = 0.0) -> dict[str, Any]:
+    known = name if name in HUMORS else ""
+    return {"type": "humor", "name": known, "seconds": round(max(0.0, seconds), 1) if known else 0.0}
 
 
 def thinking(on: bool) -> dict[str, Any]:

@@ -34,27 +34,26 @@ public static class Palette
     public static readonly Color Mouth = new("6a1f33");
     public static readonly Color Tongue = new("ff6f91");
 
-    public enum Mood { Base, NoBrain, Sleep, Listening, Speaking, Thinking, Angry, Sad, Happy, Game, Bored, Furious, Scared }
+    public enum Mood { Base, NoBrain, Sleep, Angry, Furious, Sad, Scared, Laugh, Love }
 
-    static readonly Color Starved = new("e2a23f"), Drowsy = new("7d8fb8"), Full = new("6fe06a");
+    static readonly Color Dull = new("62695c");
 
-    public static Color Feel(Color c, float hunger, float tired, float glad) =>
-        c.Lerp(Full, 0.5f * glad).Lerp(Drowsy, 0.38f * tired).Lerp(Starved, 0.62f * hunger);
+    public static Color Skin(float glow) => Body.Lerp(Dull, 0.88f * (1f - Mathf.Clamp(glow, 0f, 1f)));
 
-    public static Color For(Mood m) => m switch
+    public static Color Paint(Color skin, Mood m, float force = 1f)
     {
-        Mood.NoBrain => Body.Lerp(new Color("8c8c86"), 0.6f),
-        Mood.Sleep => Body.Lerp(new Color("2f5f8f"), 0.4f),
-        Mood.Listening => Body.Lerp(new Color("3fd6e0"), 0.35f),
-        Mood.Speaking => Body.Lightened(0.14f),
-        Mood.Thinking => Body.Lerp(new Color("f2d040"), 0.35f),
-        Mood.Angry => Body.Lerp(new Color("e2452e"), 0.4f),
-        Mood.Sad => Body.Lerp(new Color("4f7fcf"), 0.35f),
-        Mood.Happy => Body.Lerp(new Color("e8f040"), 0.25f),
-        Mood.Game => Body.Lerp(new Color("a066f0"), 0.3f),
-        Mood.Furious => Body.Lerp(new Color("e8261c"), 0.86f),
-        Mood.Scared => Body.Lerp(new Color("dfe9d8"), 0.55f),
-        Mood.Bored => Body.Lerp(new Color("a3a394"), 0.45f),
-        _ => Body,
-    };
+        var (ink, amount) = m switch
+        {
+            Mood.NoBrain => (new Color("8c8c86"), 0.6f),
+            Mood.Sleep => (new Color("15241a"), 0.28f),
+            Mood.Angry => (new Color("f0702c"), 0.7f),
+            Mood.Furious => (new Color("e8261c"), 0.88f),
+            Mood.Sad => (new Color("3f78dc"), 0.8f),
+            Mood.Scared => (new Color("dfe9d8"), 0.6f),
+            Mood.Laugh => (new Color("f2e23c"), 0.5f),
+            Mood.Love => (new Color("ff7fb0"), 0.68f),
+            _ => (skin, 0f),
+        };
+        return skin.Lerp(ink, amount * Mathf.Clamp(force, 0f, 1f));
+    }
 }

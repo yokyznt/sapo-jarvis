@@ -17,7 +17,6 @@ public struct NotchInput
     public bool Talking;
     public float Level;
     public bool Connected;
-    public float Energy, Mood, Hunger;
     public bool Asleep, Docked, Happy, Dragging, Calm, Hand, Game;
     public Color Body, Outline, WearColor;
     public string Wear;
@@ -33,13 +32,13 @@ public sealed partial class Notch
     Color Red = new("d71921");
     static readonly Color Amber = new("ffb84d");
     static readonly Color Warn = new("ff5d5d");
-    static readonly Color Bolt = new("f2c14e"), Love = new("ef7d95"), Tummy = new("7fd08a"), Spark = new("b9a3f5"), Tile = new(1f, 1f, 1f, 0.07f);
+    static readonly Color Tummy = new("7fd08a"), Spark = new("b9a3f5"), Tile = new(1f, 1f, 1f, 0.07f);
     static readonly Dictionary<string, Color> Accents = new()
     {
         ["rojo"] = new("d71921"), ["blanco"] = new("ededed"), ["verde"] = new("3ddc84"), ["azul"] = new("38a3ff"), ["ambar"] = new("ffb020"), ["morado"] = new("a970ff"),
     };
-    static readonly HashSet<string> Known = new() { "ajustes", "flecha", "titulo", "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "animo", "energia", "hambre", "musica", "clima", "avisos", "recordatorio", "red", "cronometro" };
-    static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha" }, DefAbajo = { "energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador" };
+    static readonly HashSet<string> Known = new() { "ajustes", "flecha", "titulo", "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "musica", "clima", "avisos", "recordatorio", "red", "cronometro" };
+    static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha" }, DefAbajo = { "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador" };
     bool _always = true, _hoverOpen = true, _secs, _h24, _autoHide, _border;
     string _rest = "mini", _fill = "negro", _miniKind = "hora", _layoutKey = "", _posKey = "auto", _place = "";
     float _scale = 1f, _opacity = 1f, _round = 1f, _px = 0.5f, _py;
@@ -685,9 +684,6 @@ public sealed partial class Notch
             case "avisos": name = "Avisos"; val = NotchData.Notices.Count.ToString(); if (NotchData.Notices.Count == 0) col = Soft; return true;
             case "recordatorio": if (NotchData.Reminders.Count == 0) return false; name = NotchData.Reminders[0].Text; val = When(NotchData.Reminders[0].Due); return true;
             case "red": if (SysStats.Down < 0) return false; name = "Red"; val = Rate(SysStats.Down); return true;
-            case "animo": name = "Ánimo"; val = Pct(Mathf.RoundToInt(_in.Mood * 100f)); if (_in.Mood < 0.25f) col = Warn; return true;
-            case "energia": name = "Energía"; val = Pct(Mathf.RoundToInt(_in.Energy * 100f)); if (_in.Energy < 0.25f) col = Warn; return true;
-            case "hambre": name = "Comida"; val = Pct(Mathf.RoundToInt((1f - _in.Hunger) * 100f)); if (_in.Hunger > 0.7f) col = Warn; return true;
             case "sapo": name = "Sapo"; val = _in.Docked ? "Aquí" : "Afuera"; return true;
             case "fecha": name = "Hoy"; val = DateText(now); return true;
             case "reloj": name = "Hora"; val = Clock(now); return true;
@@ -706,7 +702,7 @@ public sealed partial class Notch
             case "fecha": return Width(DateText(DateTime.Now), 12);
             case "reloj": return Width(Clock(DateTime.Now), 13);
             case "temporizador": return TimerOn ? 19f + Width(Remaining(), 13) : 13f;
-            case "sonido" or "animo" or "energia" or "hambre": return 15f;
+            case "sonido": return 15f;
             case "cronometro": return WatchOn || _watch > TimeSpan.Zero ? 19f + Width(WatchText(), 13) : 13f;
             case "ia": return IaTopWidth();
             case "red": return SysStats.Down < 0 ? 0f : 76f;
@@ -811,7 +807,7 @@ public sealed partial class Notch
             case "fecha": return now.Day + " " + Months[now.Month - 1];
             case "temporizador": return TimerOn ? Remaining() : "";
             case "cronometro": return WatchOn || _watch > TimeSpan.Zero ? WatchText() : "";
-            case "sapo" or "sonido" or "animo" or "energia" or "hambre" or "musica": return "";
+            case "sapo" or "sonido" or "musica": return "";
             case "red": return SysStats.Down < 1048576 ? SysStats.Down / 1024 + " K" : (SysStats.Down / 1048576.0).ToString("0.0") + " M";
         }
         return StatOf(id, out _, out var v, out col) ? v : "";
@@ -1101,7 +1097,6 @@ public sealed partial class Notch
                     if (TimerOn) Mid(x + 19f, cy, Remaining(), new Color(Colors.White, a), 13);
                     break;
                 case "sonido": Ico(_soundOn ? "volume-2" : "volume-x", new Vector2(x + 7.5f, cy), 15f, new Color(_soundOn ? Colors.White : Soft, a)); break;
-                case "animo" or "energia" or "hambre": Icon(it.Id, new Vector2(x + 7.5f, cy), 7.5f, a); break;
                 case "cronometro":
                     Ico("timer", new Vector2(x + 6.5f, cy), 14f, new Color(WatchOn ? Red : Soft, a));
                     if (WatchOn || _watch > TimeSpan.Zero) Mid(x + 19f, cy, WatchText(), new Color(Colors.White, a), 13);
@@ -1150,56 +1145,6 @@ public sealed partial class Notch
         return _fits[(s, w, size)] = t;
     }
 
-    static readonly Vector2[] BoltShape = { new(0.22f, -1f), new(-0.68f, 0.16f), new(-0.08f, 0.16f), new(-0.24f, 1f), new(0.68f, -0.24f), new(0.08f, -0.24f) };
-
-    static Vector2[] Place(Vector2[] unit, Vector2 c, float s)
-    {
-        var p = new Vector2[unit.Length];
-        for (int i = 0; i < p.Length; i++) p[i] = c + unit[i] * s;
-        return p;
-    }
-
-    static Vector2[] HeartShape(Vector2 c, float s)
-    {
-        var p = new Vector2[28];
-        for (int i = 0; i < p.Length; i++)
-        {
-            float t = Mathf.Tau * i / p.Length, n = Mathf.Sin(t);
-            p[i] = c + new Vector2(16f * n * n * n, -(13f * Mathf.Cos(t) - 5f * Mathf.Cos(2f * t) - 2f * Mathf.Cos(3f * t) - Mathf.Cos(4f * t)) - 2f) * (s / 15.5f);
-        }
-        return p;
-    }
-
-    static Vector2[] AppleShape(Vector2 c, float s)
-    {
-        var p = new Vector2[32];
-        for (int i = 0; i < p.Length; i++)
-        {
-            float t = Mathf.Tau * i / p.Length, x = Mathf.Sin(t), y = -Mathf.Cos(t);
-            float dip = Mathf.Exp(-x * x * 12f) * (y < 0f ? 0.26f : -0.1f);
-            p[i] = c + new Vector2(x * (0.88f - 0.1f * Mathf.Max(0f, y)), y * 0.8f + dip + 0.2f) * s;
-        }
-        return p;
-    }
-
-    static Vector2[] Leaning(Vector2 c, float rx, float ry, float rot)
-    {
-        var p = MiniOval(Vector2.Zero, rx, ry);
-        for (int i = 0; i < p.Length; i++) p[i] = c + p[i].Rotated(rot);
-        return p;
-    }
-
-    static Vector2[] Star4(Vector2 c, float s)
-    {
-        var p = new Vector2[8];
-        for (int i = 0; i < 8; i++)
-        {
-            float t = Mathf.Tau * i / 8f - Mathf.Pi * 0.5f;
-            p[i] = c + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * (i % 2 == 0 ? s : s * 0.4f);
-        }
-        return p;
-    }
-
     void Fill(Vector2[] p, Color c, float soft = 1.4f)
     {
         _c.DrawColoredPolygon(p, c);
@@ -1209,38 +1154,11 @@ public sealed partial class Notch
         _c.DrawPolyline(closed, c, soft, true);
     }
 
-    void Liquid(Vector2[][] parts, Vector2 c, float s, float level, Color col, float a)
-    {
-        foreach (var p in parts) Fill(p, new Color(col.Lerp(Colors.Black, 0.72f), a));
-        level = Mathf.Clamp(level, 0f, 1f);
-        if (level <= 0.01f) return;
-        float top = c.Y + s - 2f * s * level;
-        var water = new Vector2[11];
-        for (int i = 0; i < 9; i++)
-        {
-            float k = i / 8f;
-            water[i] = new Vector2(c.X + (k * 2f - 1f) * s * 1.4f, top + (level < 0.98f ? Mathf.Sin(k * 7f + _time * 2.4f) * s * 0.07f : -s));
-        }
-        water[9] = c + new Vector2(s * 1.4f, s * 1.4f);
-        water[10] = c + new Vector2(-s * 1.4f, s * 1.4f);
-        foreach (var p in parts)
-            foreach (var cut in Geometry2D.IntersectPolygons(p, water))
-                if (cut.Length > 2 && Geometry2D.TriangulatePolygon(cut).Length > 0) Fill(cut, new Color(col, a), 1f);
-    }
-
     void Icon(string id, Vector2 c, float s, float a)
     {
         var line = new Color(Soft, a);
         switch (id)
         {
-            case "energia": Liquid(new[] { Place(BoltShape, c, s) }, c, s, _in.Energy, _in.Energy < 0.25f ? Warn : Bolt, a); break;
-            case "animo":
-                Liquid(new[] { HeartShape(c, s) }, c, s, _in.Mood, _in.Mood < 0.25f ? Warn : Love, a);
-                break;
-            case "hambre":
-                Fill(Leaning(c + new Vector2(s * 0.28f, -s * 0.84f), s * 0.3f, s * 0.14f, -0.7f), new Color(_in.Hunger > 0.7f ? Warn : Tummy, a), 1f);
-                Liquid(new[] { AppleShape(c, s) }, c, s, 1f - _in.Hunger, _in.Hunger > 0.7f ? Warn : Tummy, a);
-                break;
             case "bateria":
                 {
                     var col = SysStats.Charging ? Tummy : SysStats.Battery is >= 0 and < 20 ? Warn : Soft;
@@ -1546,9 +1464,6 @@ public partial class Frog
         var input = new NotchInput
         {
             Connected = _wsOpen,
-            Energy = _pet?.Energy ?? 0.5f,
-            Mood = _pet?.Mood ?? 0.5f,
-            Hunger = _pet?.Hunger ?? 0.5f,
             Asleep = _state == State.Sleep,
             Level = _mouthLevel,
             Docked = _docked,
@@ -1603,7 +1518,7 @@ public partial class Frog
             case NotchEvent.Feed: AskFood(); break;
             case NotchEvent.AlertDone: _alertT = 0f; break;
             case NotchEvent.Game:
-                if (_notch.Caught > 0) _pet?.Feed(Mathf.Min(0.35f, _notch.Caught * 0.015f));
+                if (_notch.Caught > 0) Fed();
                 _boredom = 0f;
                 _happy = 1.6f;
                 _croakCd = 0f;

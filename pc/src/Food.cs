@@ -10,8 +10,6 @@ public static class FoodArt
 {
     static readonly Color Ink = new("15110f");
 
-    public static float Value(FoodKind k) => k switch { FoodKind.Mosca => 0.16f, FoodKind.Fresa => 0.18f, FoodKind.Galleta => 0.22f, FoodKind.Manzana => 0.26f, _ => 0.32f };
-
     static Vector2[] Oval(Vector2 c, float rx, float ry, float rot = 0f, int n = 28)
     {
         var p = new Vector2[n];
@@ -229,13 +227,12 @@ public partial class Frog
 {
     FoodView _food;
     FoodKind _bite;
-    float _biteValue = 0.35f, _foodIn = 45f, _huntT, _huntWait, _foodArg = -1f;
+    float _foodIn = 45f, _huntT, _huntWait, _foodArg = -1f;
     bool _foodAsk, _foodForced, _foodCarry, _foodLmb;
 
     bool FoodSeen => _food is { Active: true } && !_foodCarry;
     bool FoodNear => FoodSeen && _food.Monitor.HasPoint((Vector2I)_pos.Round());
-    float FoodAt => Config.GetString("food", "normal") switch { "apagada" => 2f, "poca" => 0.72f, "mucha" => 0.22f, _ => 0.45f };
-    float Starving => _pet == null ? 0f : Mathf.SmoothStep(0.4f, 0.95f, _pet.Hunger);
+    bool Snacks => Config.GetString("food", "normal") != "apagada";
 
     void ParseFoodArg(string a)
     {
@@ -247,6 +244,7 @@ public partial class Frog
     {
         if (_docked)
         {
+            _foodForced = true;
             Swallow(FoodKind.Fresa);
             return;
         }
@@ -315,7 +313,11 @@ public partial class Frog
         _foodIn = next;
     }
 
-    float NextFood() => _pet is { Hungry: true } ? _rng.RandfRange(50f, 120f) : _rng.RandfRange(180f, 420f);
+    float NextFood()
+    {
+        float hours = Config.GetString("food", "normal") switch { "poca" => 5f, "mucha" => 0.6f, _ => 2.5f };
+        return _rng.RandfRange(0.7f, 1.3f) * hours * 3600f;
+    }
 
     void UpdateFood(float dt)
     {
@@ -323,7 +325,7 @@ public partial class Frog
         bool blocked = _hidden || _docked || _userHidden || _desk.GameRunning;
         if (blocked || FoodSeen && _desk.FullscreenOn(_food.Monitor))
         {
-            if (_food is { Active: true } || _foodCarry) DropFood(60f);
+            if (_food is { Active: true } || _foodCarry) DropFood(Mathf.Max(_foodIn, 600f));
             _foodAsk = false;
             return;
         }
@@ -332,7 +334,7 @@ public partial class Frog
         {
             if (_foodCarry) return;
             _foodIn -= dt;
-            bool due = _foodIn <= 0f && !_calm && _eatT < 0f && _pet.Hunger >= FoodAt;
+            bool due = _foodIn <= 0f && !_calm && _eatT < 0f && Snacks;
             if ((_foodAsk || due) && !lmb && _state != State.Held)
             {
                 _foodForced = _foodAsk;
@@ -396,7 +398,7 @@ public partial class Frog
     void Swallow(FoodKind kind)
     {
         _bite = kind;
-        _biteValue = FoodArt.Value(kind);
+        _given = _foodForced;
         _treat = kind;
         _eatT = 0.35f;
         _napTimer = 0f;
@@ -414,23 +416,21 @@ public partial class Frog
     {
         if (_treat is not { } kind) return;
         _treat = null;
+        if (_given) Fed();
+        _given = false;
         switch (kind)
         {
             case FoodKind.Mosca:
                 _jumpTimer = 0f;
-                _pet?.Boost(0.03f, 0f);
                 break;
             case FoodKind.Fresa:
                 _happy = 1.6f;
-                _pet?.Boost(0f, 0.12f);
                 break;
             case FoodKind.Manzana:
                 _shineT = 1.8f;
-                _pet?.Boost(0.15f, 0.02f);
                 break;
             case FoodKind.Galleta:
                 if (!_docked) StartDance();
-                _pet?.Boost(0.05f, 0.06f);
                 break;
             case FoodKind.Sushi:
                 _hotT = 2.6f;
@@ -443,7 +443,11 @@ public partial class Frog
 
     void StepTreat(float dt)
     {
-        if (_treatIn > 0f && (_treatIn -= dt) <= 0f) Swallow(_treatArg);
+        if (_treatIn > 0f && (_treatIn -= dt) <= 0f)
+        {
+            _foodForced = true;
+            Swallow(_treatArg);
+        }
         bool hot = _hotT > 0f;
         _hotT = Mathf.Max(0f, _hotT - dt);
         _shineT = Mathf.Max(0f, _shineT - dt);

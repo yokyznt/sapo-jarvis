@@ -175,7 +175,7 @@ public partial class Frog
     void DrawEye(Transform2D xf, int side)
     {
         var (p, f) = EyeOnSphere(side);
-        float big = EyeScale * (1f + 0.1f * _eyeWide.V + 0.07f * _plead.V + 0.1f * _spark.V);
+        float big = EyeScale * (1f + 0.1f * _eyeWide.V + 0.1f * _spark.V);
         float w = R * 39f * Jelly.Unit * big, h = R * 57f * Jelly.Unit * big * (1f - 0.1f * _eyeSad.V);
         bool closed = _scare <= 0f && (_state == State.Sleep || _eyeOpen.V < 0.3f);
         bool happy = !closed && _scare <= 0f && _eatT < 0f && (_happy > 0f || _eyeJoy.V > 0.5f || (_state == State.Dance && DanceBounce > 0.5f));
@@ -196,11 +196,11 @@ public partial class Frog
         float cut = -h * 0.5f + h * lid;
         if (lid > 0.02f) DrawLidded(w, h, cut, -side * slant * w * 0.3f);
         else DrawCapsule(w, h, Ink);
-        float u = w / 30f, soft = Mathf.Max(_eyeSad.V, _plead.V);
+        float u = w / 30f, soft = _eyeSad.V;
         float top = Mathf.Max(-10.5f * u, cut + 9.5f * u + Mathf.Abs(slant) * w * 0.12f);
         if (_spark.V > 0.3f) DrawSpark(new Vector2(3.5f * u, top + 1.5f * u), 10.5f * u * _spark.V);
         else DrawCircle(new Vector2(4.5f * u, top), 6.8f * u * (_scare > 0f ? 1.4f : 1f) * (1f + 0.3f * soft), Colors.White, true, -1f, true);
-        if (_spark.V <= 0.3f && lid < 0.2f) DrawCircle(new Vector2(-2f * u, -2.5f * u + 5f * u * _plead.V), 2.2f * u, new Color(1f, 1f, 1f, 0.8f), true, -1f, true);
+        if (_spark.V <= 0.3f && lid < 0.2f) DrawCircle(new Vector2(-2f * u, -2.5f * u), 2.2f * u, new Color(1f, 1f, 1f, 0.8f), true, -1f, true);
         DrawCircle(new Vector2(-4.5f * u, h * 0.22f), 2.6f * u * (1f + 0.5f * soft), new Color(1f, 1f, 1f, 0.45f + 0.35f * soft), true, -1f, true);
         if (_flash > 0f) DrawCircle(new Vector2(-w * 0.1f, -h * 0.12f), h * 0.32f * (_flash / 0.55f), new Color(1f, 1f, 1f, _flash / 0.55f), true, -1f, true);
         DrawSetTransformMatrix(xf);
