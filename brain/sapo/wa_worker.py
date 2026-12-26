@@ -121,6 +121,10 @@ class Worker:
 
     def book(self) -> None:
         try:
+            self.emit("me", jid=bare_jid(self.client.get_me().JID))
+        except Exception as e:
+            self.emit("warn", text=type(e).__name__)
+        try:
             people = []
             for c in self.client.contact.get_all_contacts():
                 name = c.Info.FullName or c.Info.FirstName or c.Info.BusinessName or c.Info.PushName
