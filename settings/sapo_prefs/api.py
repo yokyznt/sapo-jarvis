@@ -3,7 +3,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import __version__, autostart, cable, carpetas, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, cable, carpetas, gemini, ia, mic, modelos, phone, redes, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -215,6 +215,13 @@ class Api:
             whatsapp.order(op)
         except (OSError, ValueError):
             return {"ok": False, "error": "No pude avisarle al Sapo."}
+        return {"ok": True}
+
+    def network_open(self, name: str) -> dict:
+        try:
+            redes.enter(name)
+        except (KeyError, TypeError, OSError):
+            return {"ok": False, "error": "No pude abrirla."}
         return {"ok": True}
 
     def phone_state(self) -> dict:

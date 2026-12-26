@@ -82,7 +82,6 @@ def ejecutar(frase):
     "frase",
     [
         "mándale un whatsapp a Juan que ya llegué",
-        "mándale a Juan por discord que entre a la llamada",
         "manda a la Paty que ya voy y ponme un recordatorio en 10 minutos",
     ],
 )

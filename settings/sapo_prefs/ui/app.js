@@ -701,6 +701,11 @@ async function winAct(action) {
 
 function bind() {
   $$("nav button").forEach(b => (b.onclick = () => showTab(b)));
+  $("#go-wa").onclick = () => showTab($('nav button[data-tab="whatsapp"]'));
+  $$("[data-net]").forEach(b => (b.onclick = async () => {
+    const r = await pywebview.api.network_open(b.dataset.net);
+    if (!r.ok) toast(r.error);
+  }));
 
   $$(".seg[data-bind]").forEach(seg => $$("button", seg).forEach(b => (b.onclick = async () => {
     const path = seg.dataset.bind;

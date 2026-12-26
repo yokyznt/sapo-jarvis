@@ -310,6 +310,23 @@ class PhoneConfig:
         return cls(enabled, name)
 
 
+@dataclass(frozen=True)
+class RedesConfig:
+    discord: bool = True
+    instagram: bool = False
+    telegram: bool = False
+    messenger: bool = False
+    x: bool = False
+
+    @classmethod
+    def parse(cls, raw: Any) -> "RedesConfig":
+        names = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in raw.items() if k in names and isinstance(v, bool)}) if isinstance(raw, dict) else cls()
+
+    def on(self) -> tuple[str, ...]:
+        return tuple(k for k in self.__dataclass_fields__ if getattr(self, k))
+
+
 MAX_MACROS = 20
 MAX_STEPS = 8
 APP_ACTIONS = ("callado", "sin_comentarios", "ocultar")
@@ -425,6 +442,7 @@ class LiveConfig:
         self.voice = VoiceConfig()
         self.clips = ClipsConfig()
         self.phone = PhoneConfig()
+        self.redes = RedesConfig()
         self.avisos = AvisosConfig()
         self.macros: tuple[Macro, ...] = ()
         self.apps: tuple[AppRule, ...] = ()
@@ -465,6 +483,7 @@ class LiveConfig:
         self.voice = voice
         self.clips = clips
         self.phone = phone
+        self.redes = RedesConfig.parse(section.get("redes"))
         self.macros = parse_macros(section.get("macros"))
         self.apps = parse_apps(section.get("apps"))
         self.avisos = AvisosConfig.parse(section.get("avisos"))

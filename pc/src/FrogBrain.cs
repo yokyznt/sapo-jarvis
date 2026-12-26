@@ -128,6 +128,10 @@ public partial class Frog
                     _thinking = root.GetProperty("on").GetBoolean();
                     _thinkWait = 0f;
                     break;
+                case "prefs":
+                    var tab = root.GetProperty("tab").GetString();
+                    if (tab is "whatsapp" or "redes") OpenPrefs(tab);
+                    break;
                 case "hand":
                     bool held = _handOut;
                     _handOut = root.GetProperty("on").GetBoolean();

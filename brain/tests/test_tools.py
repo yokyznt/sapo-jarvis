@@ -131,12 +131,12 @@ def yes(answer=True, log=None):
 def test_specs_are_valid(box):
     specs = box.specs()
     names = [s["function"]["name"] for s in specs]
-    assert len(names) == len(set(names)) == 38
+    assert len(names) == len(set(names)) == 39
     for s in specs:
         params = s["function"]["parameters"]
         assert s["type"] == "function" and params["type"] == "object"
         assert set(params["required"]) <= set(params["properties"])
-    assert {t.name for t in box.tools.values() if t.confirms} == {"close_window", "power", "delete_file", "file_move", "file_rename"}
+    assert {t.name for t in box.tools.values() if t.confirms} == {"close_window", "power", "delete_file", "file_move", "file_rename", "message_send"}
 
 
 def test_helpers():

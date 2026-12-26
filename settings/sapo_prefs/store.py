@@ -19,6 +19,7 @@ DEFAULTS = {
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
+    "redes": {"discord": True, "instagram": False, "telegram": False, "messenger": False, "x": False},
     "avisos": {"hermes": "voz", "permiso": "voz", "mensajes": "notch", "ia": "voz", "ia_limite": 80, "recordatorios": "voz", "bateria": "notch", "otras": "notch", "jugando": "voz", "segundos": 6, "silencio": []},
 }
 
@@ -423,6 +424,7 @@ SCHEMA = {
     "phone": {
         "enabled": _bool,
     },
+    "redes": dict.fromkeys(DEFAULTS["redes"], _bool),
     "avisos": {
         "hermes": _choice("voz", "notch", "no"),
         "permiso": _choice("voz", "notch", "no"),

@@ -30,7 +30,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 
 El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
 
-Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
+Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `discord.com`, `web.telegram.org`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
 
 `www.w3.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
 
@@ -66,6 +66,14 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
 - Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación.
 - Desvincular cierra la sesión y borra la carpeta.
+
+## Redes
+
+- El Sapo no pide ni guarda tus contraseñas: usa la sesión que ya abriste en la app o en tu navegador.
+- Discord (`redes.py`) se maneja con pasos fijos sobre tu app abierta. Lo que se ve ahí no se manda a ningún modelo de IA, y no usa tu token ni la API.
+- Instagram, Telegram, Messenger y X empiezan apagados. Si los enciendes, el cursor propio manda a Gemini la imagen y los textos de esa ventana para saber dónde dar clic.
+- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. En Discord el destinatario es el del chat que ya abrió.
+- Discord pasa al frente uno o dos segundos mientras escribe. Si lo escrito no coincide, lo borra y no lo manda.
 
 ## Avisos
 

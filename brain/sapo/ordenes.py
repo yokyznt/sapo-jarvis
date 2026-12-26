@@ -5,8 +5,8 @@ import unicodedata
 
 import numpy as np
 
-CONFIRMA = frozenset({"sistema.apagar", "sistema.reiniciar", "archivos.borrar", "archivos.mover", "archivos.renombrar", "whatsapp.enviar", "discord.enviar", "instalar"})
-LIBRES = frozenset({"whatsapp.enviar", "discord.enviar", "hermes.escribir", "notas.crear", "recordatorios.crear", "memoria.guardar", "memoria.buscar", "web.buscar", "archivos.buscar", "pantalla.tarea", "calcular", "memoria.olvidar"})
+CONFIRMA = frozenset({"sistema.apagar", "sistema.reiniciar", "archivos.borrar", "archivos.mover", "archivos.renombrar", "whatsapp.enviar", "discord.enviar", "redes.enviar", "instalar"})
+LIBRES = frozenset({"whatsapp.enviar", "discord.enviar", "redes.enviar", "hermes.escribir", "notas.crear", "recordatorios.crear", "memoria.guardar", "memoria.buscar", "web.buscar", "archivos.buscar", "pantalla.tarea", "calcular", "memoria.olvidar"})
 
 
 class Plan(dict):
@@ -247,21 +247,34 @@ def r_hermes(f, ctx):
     return None
 
 
-MSG_VERBO = re.compile(r"^(?:mandale|manda|mandales|enviale|envia|dile|diles|avisale|avisales|escribele|escribe|textea|textealea)\b(?: (?:un|una) (?:whatsapp|whats|mensaje|mensajito|msj|wa|discord|dm|texto))?(?: (?:de|por) (?:whatsapp|whats|wa|discord))?")
-MSG_CANAL = re.compile(r"\b(?:por|en|al|via) (?:el )?(whatsapp|whats|wa|discord|telegram)\b")
+CANALES = r"whatsapp|whats|wa|discord|telegram|instagram|insta|ig|messenger|facebook|face|twitter"
+RED = {"whats": "whatsapp", "wa": "whatsapp", "insta": "instagram", "ig": "instagram", "facebook": "messenger", "face": "messenger", "twitter": "x"}
+MSG_VERBO = re.compile(rf"^(?:mandale|manda|mandar|mandales|enviale|envia|enviar|dile|diles|avisale|avisales|escribele|escribe|textea|textealea)\b(?: (?:(?:un|una) )?(?P<que>whatsapp|whats|mensaje|mensajito|msj|msg|wa|discord|dm|texto))?(?: (?:de|por) (?P<por>{CANALES}))?(?= |$)")
+MSG_CANAL = re.compile(rf"\b(?P<prep>por|en|al|via) (?:el )?(?P<red>{CANALES})\b")
+MSG_ANTES = re.compile(rf"^(?:por|en) (?:el )?(?P<red>{CANALES}) (?=(?:mandale|manda|mandales|enviale|envia|dile|avisale|escribele) )")
+MSG_QUE = re.compile(r"\b(?:que|q|diciendo que|diciendole que|diciendo|:)\b")
 
 
 def r_mensaje(f, ctx):
+    canal = ""
+    antes = MSG_ANTES.match(f.s)
+    if antes:
+        canal, f = antes.group("red"), f.sin(*antes.span())
     m = MSG_VERBO.match(f.s)
     if not m:
         return None
     verbo = f.n[0]
-    canal = "discord" if "discord" in f.n else "whatsapp"
+    canal = canal or m.group("por") or (m.group("que") if m.group("que") in ("whatsapp", "whats", "wa", "discord") else "")
     resto = f.sin(0, m.end())
     c = MSG_CANAL.search(resto.s)
-    if c:
+    q = MSG_QUE.search(resto.s)
+    if c and (RED.get(c.group("red"), c.group("red")) in ("whatsapp", "discord") or not q or c.start() < q.start() or c.group("prep") in ("por", "via")):
+        canal = canal or c.group("red")
         resto = resto.sin(*c.span())
+    canal = RED.get(canal, canal) or ("discord" if "discord" in f.n else "")
     s = resto.s
+    if not s and canal:
+        return paso("redes.enviar", red=canal, contacto="", texto="")
     if not s.startswith("a ") and not (verbo in ("dile", "mandale", "escribele", "avisale", "enviale") and s):
         return None
     if verbo == "escribe" and not s.startswith("a "):
@@ -269,7 +282,7 @@ def r_mensaje(f, ctx):
     if s.startswith("a "):
         resto = resto.sub(1)
         s = resto.s
-    q = re.search(r"\b(?:que|diciendo que|diciendole que|diciendo|:)\b", s)
+    q = MSG_QUE.search(s)
     if q and q.start() > 0:
         contacto, texto = resto.orig(0, q.start()), resto.orig(q.end())
     else:
@@ -280,6 +293,8 @@ def r_mensaje(f, ctx):
         return None
     if canal == "discord":
         out = paso("discord.enviar", destino=contacto, texto=texto)
+    elif canal and canal != "whatsapp":
+        out = paso("redes.enviar", red=canal, contacto=contacto, texto=texto)
     else:
         out = paso("whatsapp.enviar", contacto=contacto, texto=texto)
     if not texto:
@@ -1053,6 +1068,7 @@ HERRAMIENTAS = {
     "hermes.estado": ("preguntar como va hermes", ["ya termino hermes", "que esta haciendo hermes"]),
     "whatsapp.enviar": ("mandar mensaje de whatsapp", ["mandale un mensaje a mi mama", "dile a pedro que ya voy", "escribele a ana por whatsapp"]),
     "discord.enviar": ("mandar mensaje por discord", ["mandale a luis por discord que se conecte", "escribe en discord que ya entro"]),
+    "redes.enviar": ("mandar mensaje por instagram telegram messenger o x", ["mandale a ana por instagram que ya voy", "escribele a luis por telegram que gracias"]),
     "memoria.guardar": ("recordar un dato del usuario", ["acuerdate que mi color favorito es el rojo", "recuerda que mi perro se llama max"]),
     "memoria.olvidar": ("olvidar un dato", ["olvida lo de mi perro", "borra de tu memoria lo del trabajo"]),
     "memoria.buscar": ("consultar lo que el usuario conto", ["que te dije de mi hermana", "donde deje el cargador", "te acuerdas de mi novia"]),

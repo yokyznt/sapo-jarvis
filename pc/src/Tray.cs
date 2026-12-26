@@ -94,21 +94,27 @@ public partial class Frog
             foreach (var id in _trayTest.Split(',')) RunTray(id);
     }
 
+    void OpenPrefs(string tab)
+    {
+        var prefs = Path.Combine(ExeDir, "SapoPreferencias.exe");
+        var src = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "settings"));
+        var py = Path.Combine(src, ".venv", "Scripts", "pythonw.exe");
+        ProcessStartInfo info = null;
+        if (File.Exists(prefs)) info = new ProcessStartInfo(prefs) { UseShellExecute = tab == "", WorkingDirectory = ExeDir };
+        else if (File.Exists(py) && File.Exists(Path.Combine(src, "run.py"))) info = new ProcessStartInfo(py, "run.py") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = src };
+        if (info == null) { GD.Print("bandeja: no encuentro " + prefs); return; }
+        if (tab != "") info.EnvironmentVariables["SAPO_PREFS_TAB"] = tab;
+        try { Process.Start(info); }
+        catch (Exception e) { GD.Print("bandeja: no pude abrir Preferencias: " + e.Message); }
+    }
+
     void RunTray(string id)
     {
         GD.Print("bandeja: elegí " + id);
         switch (id)
         {
             case "prefs":
-                var prefs = Path.Combine(ExeDir, "SapoPreferencias.exe");
-                var src = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "settings"));
-                var py = Path.Combine(src, ".venv", "Scripts", "pythonw.exe");
-                ProcessStartInfo info = null;
-                if (File.Exists(prefs)) info = new ProcessStartInfo(prefs) { UseShellExecute = true, WorkingDirectory = ExeDir };
-                else if (File.Exists(py) && File.Exists(Path.Combine(src, "run.py"))) info = new ProcessStartInfo(py, "run.py") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = src };
-                if (info == null) { GD.Print("bandeja: no encuentro " + prefs); break; }
-                try { Process.Start(info); }
-                catch (Exception e) { GD.Print("bandeja: no pude abrir Preferencias: " + e.Message); }
+                OpenPrefs("");
                 break;
             case "energy":
                 _energy = _energy == Energy.Zen ? Energy.Normal : Energy.Zen;

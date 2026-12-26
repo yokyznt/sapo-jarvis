@@ -199,6 +199,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         brain.learner = aprende.build(brain.game_notice)
         tools.hand = Hand(Motor(home_dir() / "cursor"), router.drive, tools.pc.open_app)
         tools.hand.signal = hub.send
+        tools.networks = lambda: config.redes.on()
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)

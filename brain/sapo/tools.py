@@ -206,6 +206,8 @@ class Result:
     ok: bool = True
     blocked: bool = False
 
+INCOMPLETE = "dime todo junto a quién y qué le pongo, así: «mándale a Juan por Discord que ya llegué»"
+
 
 @dataclass
 class Tool:
@@ -334,6 +336,7 @@ class Toolbox:
         self.whatsapp: Any = None
         self.player: Any = None
         self.hand: Any = None
+        self.networks: Callable[[], tuple[str, ...]] = lambda: ("discord",)
         self.tools = {t.name: t for t in self.build()}
 
     def attach_clips(self, clips: Any) -> None:
@@ -477,10 +480,7 @@ class Toolbox:
 
     def sync_whatsapp(self) -> None:
         for tool in self.whatsapp_tools():
-            if tool.name != "whatsapp_send" or self.whatsapp.linked:
-                self.tools[tool.name] = tool
-            else:
-                self.tools.pop(tool.name, None)
+            self.tools[tool.name] = tool
 
     def whatsapp_tools(self) -> list[Tool]:
         return [
@@ -510,13 +510,51 @@ class Toolbox:
     async def whatsapp_send(self, a, ask) -> str:
         body = str(a.get("text") or "").strip()[:MAX_WHATSAPP]
         if not body:
-            raise ToolError("falta el mensaje")
+            raise ToolError(INCOMPLETE)
+        if not self.whatsapp.linked:
+            await self.open_prefs("whatsapp")
+            raise ToolError("WhatsApp no está vinculado. Te abrí Preferencias: dale a Conectar, escanea el código con tu celular y me lo vuelves a pedir")
         jid, name = self.whatsapp.pick(str(a.get("to") or "").strip())
         body = body[0].upper() + body[1:]
         if not await self.confirmed(ask, f"¿Le mando a {name}: «{body}»?"):
             return "ok: no mandé nada"
         await self.whatsapp.send(jid, body)
         return f"ok: mandado a {name}"
+
+    async def open_prefs(self, tab: str) -> None:
+        if self.show is not None:
+            await self.show({"type": "prefs", "tab": tab})
+
+    async def message_send(self, a, ask) -> str:
+        from . import redes
+        from .mano import MotorError, Refused
+
+        net = redes.network(str(a.get("network") or ""))
+        who, body = str(a.get("to") or "").strip()[:80], redes.tidy(a.get("text"))
+        if not who or not body:
+            raise ToolError(INCOMPLETE)
+        if net == "whatsapp" and self.whatsapp is not None:
+            return await self.whatsapp_send({"to": who, "text": body}, ask)
+        site = redes.NETWORKS.get(net)
+        if site is None:
+            raise ToolError("por esa red no sé mandar; puedo por " + ", ".join(["WhatsApp", *(n.name for n in redes.NETWORKS.values())]))
+        if net not in self.networks():
+            await self.open_prefs("redes")
+            raise ToolError(f"{site.name} está apagado. Te abrí Preferencias, Redes: entra a tu cuenta, enciéndelo y me lo vuelves a pedir")
+        if len(body) > redes.MAX_TEXT:
+            raise ToolError("ese mensaje está muy largo")
+        if body.startswith("/"):
+            raise ToolError("eso sería un comando de la app, no un mensaje")
+        if self.hand is None:
+            raise ToolError("ahorita no tengo mi cursor a la mano")
+        body = body[0].upper() + body[1:]
+        try:
+            ok, note = await redes.deliver(self.hand, net, who, body, ask)
+        except (MotorError, Refused) as e:
+            raise ToolError(str(e)) from e
+        if not ok:
+            raise ToolError(note)
+        return f"ok: {note or 'mandado'}"
 
     def build(self) -> list[Tool]:
         return [
@@ -604,6 +642,16 @@ class Toolbox:
                 self.control_pc,
                 desktop=True,
             ),
+            Tool(
+                "message_send",
+                "Manda un mensaje a una persona por Discord, Instagram, Telegram, Messenger o X (pide confirmación). text: solo lo que hay que decir, tal cual. Si falta a quién o qué, mándalo vacío.",
+                {"network": {"type": "string", "enum": ["discord", "instagram", "telegram", "messenger", "x", "whatsapp"]}, "to": text("persona"), "text": text("mensaje")},
+                ("network", "to", "text"),
+                self.message_send,
+                desktop=True,
+                confirms=True,
+                private=True,
+            ),
             Tool("take_screenshot", "Toma una captura de pantalla y la GUARDA como imagen (cuando pide tomar, sacar o guardar una captura). No la describe.", {}, (), self.take_screenshot, desktop=True),
             Tool("screen", "Toma captura de pantalla y describe qué hay en la pantalla.", {"question": text("qué quiere saber de la pantalla")}, (), self.screen, desktop=True),
             Tool("lock_pc", "Bloquea la PC.", {}, (), self.lock_pc, desktop=True),
@@ -651,7 +699,7 @@ class Toolbox:
 
     def specs(self) -> list[dict[str, Any]]:
         hide = self.whatsapp is not None and not self.whatsapp.linked
-        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_"))]
+        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_") and t.name != "whatsapp_send")]
 
     async def run(self, name: str, args: Any, game: bool = False, ask: Ask | None = None) -> Result:
         tool = self.tools.get(name)

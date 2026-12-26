@@ -121,6 +121,7 @@ SCHEMA: dict[str, Any] = {
 
 Drive = Callable[[bytes, str, dict[str, Any], bool], Awaitable[str]]
 Ask = Callable[[str], Awaitable[bool]]
+Job = Callable[[], Awaitable[tuple[bool, str]]]
 
 
 VERDICT: dict[str, Any] = {
@@ -531,6 +532,7 @@ class Hand:
         self.firm = False
         self.fresh: View | None = None
         self.goal = ""
+        self.job: Job | None = None
         self.notes: list[str] = []
 
     def waiting(self) -> Asked | None:
@@ -561,6 +563,8 @@ class Hand:
         return old.goal, old.app
 
     def leave(self, goal: str, app: str) -> None:
+        if self.job is not None:
+            return
         self.left = Asked(goal, app, "", self.win.id if self.win else 0, self.notes, self.clock())
 
     @property
@@ -592,20 +596,21 @@ class Hand:
             await asyncio.sleep(0.05)
         self.stop()
 
-    async def run(self, goal: str, app: str = "", ask: Ask | None = None, gaming: bool = False) -> tuple[bool, str]:
+    async def run(self, goal: str, app: str = "", ask: Ask | None = None, gaming: bool = False, job: Job | None = None) -> tuple[bool, str]:
         if self.busy:
             return False, "ya ando haciendo otra cosa en la compu"
         self.past, self.resume = self.resume, None
         self.asked = self.left = None
         self.spoken = self.firm = False
         self.goal = goal
+        self.job = job
         self.notes = list(self.past.notes) if self.past else []
         if self.rest is not None:
             self.rest.cancel()
         self.halted = False
         self.may_front = not gaming
         self.ask = ask
-        self.task = asyncio.ensure_future(self.work(goal, app, gaming))
+        self.task = asyncio.ensure_future(self.work(goal, app, gaming) if job is None else self.lend(job))
         guard = asyncio.ensure_future(self.watch())
         try:
             ok, note = await asyncio.wait_for(asyncio.shield(self.task), self.seconds)
@@ -630,6 +635,16 @@ class Hand:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self.task
             await self.put_away()
+
+    async def lend(self, job: Job) -> tuple[bool, str]:
+        self.banned = set()
+        self.win = None
+        await self.take_out()
+        return await job()
+
+    async def unfolded(self) -> None:
+        if self.win is not None:
+            await asyncio.to_thread(unfold, self.win.id)
 
     async def take_out(self) -> None:
         self.arrived.clear()
