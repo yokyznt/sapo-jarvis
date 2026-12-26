@@ -1,8 +1,10 @@
+import asyncio
 import io
 import json
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -10,7 +12,7 @@ from PIL import Image
 from sapo.brain import pieces
 from sapo.mano import MotorError, Win
 from sapo.tools import SEEN, Toolbox
-from sapo.vista import Look, Vista, VistaError, due, read_rows, wants
+from sapo.vista import Look, Vista, VistaError, due, light, read_rows, wants
 
 from tests.conftest import FakeLLM
 
@@ -142,6 +144,28 @@ async def test_remembers_the_last_look_for_a_while(eyes):
     assert "contestaste: «Es 4.»" in eyes.asked[1].prompt
     eyes.clock.t = 999
     assert not eyes.v.fresh
+
+
+@pytest.mark.parametrize(
+    ("text", "easy"),
+    [
+        ("qué hay en mi pantalla", True),
+        ("qué está en mi pantalla", True),
+        ("qué ves en mi pantalla", True),
+        ("resume esta página", True),
+        ("de qué trata este video", True),
+        ("traduce este correo", True),
+        ("copia el texto de la imagen", True),
+        ("cuál es la respuesta", False),
+        ("qué significa este error", False),
+        ("qué respuesta es la de esta pantalla", False),
+        ("explícame esto", False),
+        ("qué muevo aquí", False),
+    ],
+)
+def test_describing_needs_less_thinking(text, easy):
+    look = wants(text)
+    assert look is not None and light(look) is easy
 
 
 async def test_doubt_gets_a_second_look_with_the_big_model(eyes):
@@ -315,3 +339,53 @@ async def test_reasoning_goes_in_the_request():
     await gem.generate("m", [{"role": "user", "content": "x"}], thinking="high")
     await gem.generate("m", [{"role": "user", "content": "x"}])
     assert seen[0]["thinkingConfig"] == {"thinkingLevel": "high"} and seen[1]["thinkingConfig"] == {"thinkingBudget": 0}
+
+
+async def test_a_stuck_model_does_not_hold_the_answer(monkeypatch):
+    from sapo import llm
+
+    asked, dropped = [], []
+
+    class Eyes:
+        def has_key(self):
+            return True
+
+        async def generate(self, model, messages, **more):
+            asked.append((model, more["thinking"]))
+            if len(asked) == 1:
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    dropped.append(model)
+                    raise
+            return {"content": '{"respuesta": "listo"}'}
+
+    monkeypatch.setattr(llm, "QUICK_GAP", 0.01)
+    router = llm.Router(MagicMock(), MagicMock(), gemini=Eyes())
+    assert await router.reason([b"x"], "p", {}, level="low") == {"respuesta": "listo"}
+    first, second = asked[0][0], asked[1][0]
+    assert first != second and dropped == [first] and asked[1][1] == "low"
+    await router.reason([b"x"], "p", {}, level="low")
+    assert asked[2][0] != first and len(asked) == 3
+
+
+async def test_a_busy_model_gets_another_try(monkeypatch):
+    from sapo import llm
+    from sapo.gemini import GeminiError
+
+    asked = []
+
+    class Eyes:
+        def has_key(self):
+            return True
+
+        async def generate(self, model, messages, **more):
+            asked.append(model)
+            if asked.count(model) == 1:
+                raise GeminiError("gemini caído (503)")
+            return {"content": '{"respuesta": "listo"}'}
+
+    monkeypatch.setattr(llm, "BUSY_REST", 0)
+    router = llm.Router(MagicMock(), MagicMock(), gemini=Eyes())
+    assert await router.reason([b"x"], "p", {}, local=False) == {"respuesta": "listo"}
+    assert len(asked) == len(set(asked)) + 1
