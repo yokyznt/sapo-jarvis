@@ -1151,9 +1151,11 @@ class Toolbox:
             ok, note = await self.hand.run(goal, app, ask, self.in_game)
         except (MotorError, Refused) as e:
             raise ToolError(str(e)) from e
+        if self.hand.halted:
+            return f"{EXACT}Va, ahí lo dejo. Si quieres que lo termine, dime «sigue»."
         if not ok:
             raise ToolError(note)
-        return f"ok: {note or 'ya quedó'}"
+        return f"{EXACT}{note}" if self.hand.spoken else f"ok: {note or 'ya quedó'}"
 
     async def spotify_play(self, query: str) -> tuple[bool, str]:
         await self.call(self.pc.open_url, f"spotify:search:{quote(query)}")

@@ -59,7 +59,7 @@ public partial class Frog : Node2D
     Platform? _platform;
     Vector2I _platformWinPos;
     float _boredom, _actionTimer = 2f, _crouchTimer, _refreshTimer, _time, _happy, _napTimer, _danceTimer, _danceT, _noteTimer;
-    bool _calm, _hidden, _prevS, _prevLmb, _pressedOnFrog, _hushPress, _wasGame, _ignored1, _ignored2;
+    bool _calm, _hidden, _prevS, _prevC, _prevLmb, _pressedOnFrog, _hushPress, _wasGame, _ignored1, _ignored2;
     Vector2 _cursor, _cursorVel, _grabOffset, _pressPos, _fpsCur;
     float _nearT;
     float _pressTime, _lastCursorMove = -10f;
@@ -304,10 +304,13 @@ public partial class Frog : Node2D
 
     void PollHotkeys()
     {
-        bool combo = Win32.KeyDown(0x11) && Win32.KeyDown(0x12);
+        bool combo = Win32.KeyDown(0x11) && Win32.KeyDown(0xA4) && !Win32.KeyDown(0xA5);
         bool s = combo && Win32.KeyDown(0x53);
         if (s && !_prevS) _calm = !_calm;
         _prevS = s;
+        bool c = combo && Win32.KeyDown(0x43);
+        if (c && !_prevC) CallCursor();
+        _prevC = c;
         if (combo && Win32.KeyDown(0x51)) GetTree().Quit();
     }
 

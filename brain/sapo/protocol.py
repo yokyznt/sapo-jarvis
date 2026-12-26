@@ -87,6 +87,8 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         return {"type": "try_voice", "text": " ".join(text.split())[:160]}
     if kind == "hush":
         return hush()
+    if kind == "cursor":
+        return {"type": "cursor"}
     if kind == "heard":
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
@@ -118,12 +120,14 @@ def confirm(cid: str, text: str) -> dict[str, Any]:
     return {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
 
 
-def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False) -> dict[str, Any]:
+def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False, listen: bool = False) -> dict[str, Any]:
     msg = {"type": "say", "text": text[:MAX_SAY], "mood": mood if mood in MOODS else "sarcastic"}
     if urgent:
         msg["urgent"] = True
     if private:
         msg["private"] = True
+    if listen:
+        msg["listen"] = True
     return msg
 
 

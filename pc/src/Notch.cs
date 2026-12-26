@@ -9,7 +9,7 @@ namespace Sapo;
 
 public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images }
 
-public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone, Feed, Game }
+public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Cursor, Calm, AlertDone, Feed, Game }
 
 public struct NotchInput
 {
@@ -18,7 +18,7 @@ public struct NotchInput
     public float Level;
     public bool Connected;
     public float Energy, Mood, Hunger;
-    public bool Asleep, Docked, Happy, Dragging, Calm, Game;
+    public bool Asleep, Docked, Happy, Dragging, Calm, Hand, Game;
     public Color Body, Outline, WearColor;
     public string Wear;
 }
@@ -1555,6 +1555,7 @@ public partial class Frog
             Happy = _happy > 0f,
             Dragging = dragging,
             Calm = _calm,
+            Hand = _handOut,
             Game = _desk.GameRunning,
             Body = Skin,
             Outline = Ink,
@@ -1597,6 +1598,7 @@ public partial class Frog
                 Say(_notch.DoneText);
                 break;
             case NotchEvent.Chat: RunMenu("talk"); break;
+            case NotchEvent.Cursor: CallCursor(); break;
             case NotchEvent.Calm: _calm = !_calm; break;
             case NotchEvent.Feed: AskFood(); break;
             case NotchEvent.AlertDone: _alertT = 0f; break;

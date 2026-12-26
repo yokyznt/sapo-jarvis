@@ -20,7 +20,7 @@ public sealed partial class Notch
     static readonly (string Id, string Icon, string Name)[] Tools =
     {
         ("captura", "camera", "Captura"), ("portapapeles", "clipboard", "Portapapeles"), ("silenciar", "volume-x", "Silenciar"), ("bajar", "chevron-down", "Bajar volumen"), ("subir", "chevron-up", "Subir volumen"), ("escritorio", "square", "Escritorio"),
-        ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("calma", "moon", "Calma"),
+        ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("cursor", "mouse-pointer-2", "Cursor"), ("calma", "moon", "Calma"),
     };
     static readonly Dictionary<string, string> Blocks = new()
     {
@@ -28,14 +28,14 @@ public sealed partial class Notch
         ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
-        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_calma"] = "herramienta",
+        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_cursor"] = "herramienta", ["t_calma"] = "herramienta",
         ["lista_copiados"] = "copiados", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
     };
     static readonly Dictionary<string, string[]> DefContent = new()
     {
         ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
         ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
-        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_calma" },
+        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma" },
         ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
     };
     const float CalW = 206f, CalH = 210f;
@@ -721,7 +721,7 @@ public sealed partial class Notch
     void PaintTool(string id, Rect2 r, float a)
     {
         var t = Array.Find(Tools, x => "t_" + x.Id == id);
-        bool lit = t.Id == "calma" && _in.Calm, off = _in.Game && t.Id is not "calma" || t.Id == "chat" && _in.Docked;
+        bool lit = t.Id == "calma" && _in.Calm || t.Id == "cursor" && _in.Hand, off = _in.Game && t.Id is not ("calma" or "cursor") || t.Id == "chat" && _in.Docked;
         Round(r, 12, lit ? new Color(Red, a) : new Color(Tile, Tile.A * a));
         Hit(r, () =>
         {
@@ -729,9 +729,10 @@ public sealed partial class Notch
             var clips = Where("portapapeles", "lista_copiados");
             if (t.Id == "chat") _event = NotchEvent.Chat;
             else if (t.Id == "calma") _event = NotchEvent.Calm;
+            else if (t.Id == "cursor") _event = NotchEvent.Cursor;
             else if (t.Id == "portapapeles" && Has(clips, "lista_copiados") && clips != _page && !NotchData.ClipsOff) { Go(clips); return; }
             else NotchTools.Run(t.Id, _hwnd);
-            if (t.Id is "captura" or "portapapeles" or "chat") { _hover = _detail = false; }
+            if (t.Id is "captura" or "portapapeles" or "chat" or "cursor") { _hover = _detail = false; }
         }, a, 12);
         var ink = lit ? OnAccent : off ? Dim : Colors.White;
         Ico(t.Icon, new Vector2(r.GetCenter().X, r.Position.Y + 25f), 20f, new Color(ink, a));

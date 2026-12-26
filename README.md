@@ -82,7 +82,8 @@ Actívalos en Preferencias → Clips.
 | Acción | Qué hace |
 |---|---|
 | Arrastrar / aventar | Lo mueves; rebota en las orillas |
-| Clic derecho en el sapo | Hablarle, Comida, Ajustes y Salir |
+| Clic derecho en el sapo | Hablarle, Cursor, Comida, Ajustes y Salir |
+| Ctrl+Alt+C | Llama a su cursor: te pregunta qué hacer; otra vez, lo detiene |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
 

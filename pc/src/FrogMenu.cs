@@ -139,6 +139,7 @@ public partial class Frog
         _menuT = 0f;
         _menuIdle = 0f;
         Add("talk", "Hablarle");
+        Add("cursor", _handOut ? "Detener" : "Cursor");
         Add("feed", "Comida");
         Add("prefs", "Ajustes");
         Add("quit", "Salir");
@@ -220,6 +221,9 @@ public partial class Frog
                 _calm = false;
                 OpenChat();
                 break;
+            case "cursor":
+                CallCursor();
+                break;
             case "feed":
                 AskFood();
                 break;
@@ -230,6 +234,18 @@ public partial class Frog
                 GetTree().Quit();
                 break;
         }
+    }
+
+    void CallCursor()
+    {
+        if (!_wsOpen)
+        {
+            Say("No tengo cerebro conectado para mover mi cursor.");
+            return;
+        }
+        GD.Print(_handOut ? "cursor: detener" : "cursor: llamar");
+        Send(new Dictionary<string, object> { ["type"] = "cursor" });
+        if (!_handOut && !_voiceLinked && !_desk.GameRunning) OpenChat("¿Qué hago con mi cursor?");
     }
 
     void AddMenuRegion(List<Vector2> pts)

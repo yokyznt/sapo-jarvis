@@ -1394,6 +1394,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 if talk is not None:
                     talk.end()
             elif kind == "say" and msg.get("text"):
+                if msg.get("listen") is True:
+                    state["asked"] = time.monotonic()
                 if barge is not None:
                     barge.said.append(msg["text"])
                 loud = not (msg.get("private") and speaker_in_cloud(conf)) and should_speak(state, conf, urgent=bool(msg.get("urgent")))

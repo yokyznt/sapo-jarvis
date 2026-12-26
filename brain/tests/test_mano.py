@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from sapo.mano import Hand, MotorError, Refused, Stop, combo, parse_plan
-from sapo.ordenes import al_mando, route
+from sapo.ordenes import al_mando, llama_cursor, route, sigue_cursor, suelta_cursor, te_toca
 from sapo.protocol import ProtocolError, decode
 from sapo.tools import Toolbox
 
@@ -268,6 +268,7 @@ async def test_the_quick_eye_goes_first_and_the_big_one_when_it_gets_hard(monkey
 
 class OneHand:
     busy = True
+    halted = spoken = False
 
     def __init__(self, out):
         self.out, self.runs, self.stopped = out, [], 0
@@ -313,3 +314,132 @@ async def test_saying_stop_reaches_the_hand(make_brain):
 )
 def test_taking_over_keeps_only_the_task(said, goal):
     assert al_mando(said) == goal
+
+
+@pytest.mark.parametrize("text", [
+    "dale clic en guardar", "sapo dale clic al botón azul", "haz doble clic en la carpeta", "presiona enter", "oprime el botón de enviar", "llena este formulario con mi nombre",
+    "baja la página", "marca la casilla de términos", "arrastra el archivo a la carpeta de fotos", "escribe hola en el buscador", "cierra el anuncio", "abre el primer resultado",
+    "quiero que me llenes este formulario", "¿me puedes dar clic en guardar", "abre youtube y dale clic al primer video", "usa tu cursor para abrir la calculadora",
+])
+def test_direct_orders_go_to_the_cursor(text):
+    assert al_mando(text)
+
+
+@pytest.mark.parametrize("text", [
+    "pon música", "baja el brillo", "cómo le doy clic derecho en una mac", "qué pasa si presiono enter", "ya le di clic y no jala", "no sé cómo llenar el formulario", "dale play",
+    "toca una canción", "pon la primera canción", "contesta la llamada", "completa la frase: el que madruga", "márcale a mi mamá", "se me borró la página", "abre spotify y pon música",
+])
+def test_everyday_talk_does_not_wake_the_cursor(text):
+    assert not al_mando(text) and not llama_cursor(text) and not sigue_cursor(text) and not te_toca(text)
+
+
+def test_short_words_for_the_cursor():
+    assert all(llama_cursor(t) for t in ("usa tu cursor", "Sapo, activa el cursor.", "modo cursor"))
+    assert all(sigue_cursor(t) for t in ("sigue", "Continúa.", "termínalo", "sigue con eso")) and not sigue_cursor("sigue la canción") and not sigue_cursor("hazlo")
+    assert all(te_toca(t) for t in ("hazlo tú", "mejor hazlo por mí"))
+    assert suelta_cursor("olvídalo", False) and suelta_cursor("no", True) and not suelta_cursor("no", False)
+
+
+ASKS = {**go(state="pregunta", note="hay dos"), "respuesta": "¿Cuál Luis, García o Pérez?"}
+NAMED = {**DONE, "respuesta": "Ya le escribí a Luis García."}
+
+
+def handy(make_brain, plans, **kw):
+    motor = FakeMotor([NOTES], [element(0, "Button", "Luis")])
+    box = Toolbox(MagicMock())
+    box.hand = hand(motor, plans, **kw)
+    return make_brain(None, tools=box, router=True), box.hand
+
+
+def said(outbox):
+    return [m for m in outbox if m["type"] == "say"]
+
+
+async def test_the_answer_goes_on_with_the_task(make_brain, outbox):
+    brain, h = handy(make_brain, [ASKS, NAMED])
+    await brain.on_chat("con tu cursor escríbele a luis")
+    assert said(outbox)[-1]["text"] == "¿Cuál Luis, García o Pérez?" and said(outbox)[-1]["listen"] is True
+    await brain.on_chat("García")
+    assert "escríbele a luis" in h.prompts[-1] and "García" in h.prompts[-1] and "¿Cuál Luis" in h.prompts[-1]
+    assert said(outbox)[-1]["text"] == "Ya le escribí a Luis García." and "listen" not in said(outbox)[-1]
+    assert h.waiting() is None
+
+
+async def test_another_order_or_a_chat_is_not_an_answer(make_brain):
+    brain, h = handy(make_brain, [ASKS])
+    await brain.on_chat("con tu cursor escríbele a luis")
+    assert [brain.steers(t) for t in ("pon música", "¿qué hora es?", "cómo estás", "el primero", "olvídalo")] == ["", "", "", "contesta", "suelta"]
+
+
+async def test_a_late_phrase_is_not_an_answer(make_brain):
+    now = [0.0]
+    brain, h = handy(make_brain, [ASKS], clock=lambda: now[0])
+    await brain.on_chat("con tu cursor escríbele a luis")
+    now[0] = 80.0
+    assert brain.steers("el primero") == "contesta"
+    now[0] = 100.0
+    assert brain.steers("el primero") == ""
+
+
+async def test_calling_the_cursor_asks_and_then_works(make_brain, outbox):
+    brain, h = handy(make_brain, [DONE])
+    await brain.handle(decode('{"type": "cursor"}'))
+    assert said(outbox)[-1]["text"] == "¿Qué hago con mi cursor?" and said(outbox)[-1]["listen"] is True
+    await brain.on_chat("ordena mis notas por fecha")
+    assert "ordena mis notas por fecha" in h.prompts[-1] and h.waiting() is None
+
+
+async def test_calling_it_and_regretting_it(make_brain, outbox):
+    brain, h = handy(make_brain, [DONE])
+    await brain.on_chat("usa tu cursor")
+    assert h.waiting() is not None
+    await brain.on_chat("no")
+    assert h.waiting() is None and not h.prompts and "guardo mi cursor" in said(outbox)[-1]["text"]
+
+
+async def test_calling_it_while_it_works_stops_it_and_it_can_go_on(make_brain, outbox):
+    brain, h = handy(make_brain, [{**go({"accion": "click", "n": 0}), "apunta": "folio 77"}, DONE])
+    seen, inner = asyncio.Event(), h.drive
+
+    async def slow(*a):
+        if not seen.is_set():
+            seen.set()
+            await asyncio.sleep(30)
+        return await inner(*a)
+
+    h.drive = slow
+    task = asyncio.create_task(brain.on_chat("con tu cursor ordena mis notas"))
+    await asyncio.wait_for(seen.wait(), 5)
+    await brain.handle({"type": "cursor"})
+    await asyncio.wait_for(task, 5)
+    assert not h.busy and "sigue" in said(outbox)[-1]["text"] and h.unfinished().goal == "ordena mis notas"
+    await brain.on_chat("sigue")
+    assert "ordena mis notas" in h.prompts[-1] and h.unfinished() is None
+
+
+async def test_do_it_yourself_takes_the_last_request(make_brain):
+    brain, h = handy(make_brain, [DONE])
+    brain.memory.add_message("user", "cómo pongo la compu en modo oscuro")
+    await brain.on_chat("hazlo tú")
+    assert "modo oscuro" in h.prompts[-1]
+
+
+async def test_the_window_you_were_using_comes_back():
+    front, back = [9], []
+    motor = FakeMotor([NOTES], [element(0, "Button", "Ok")], refuse={("click", ""): Refused("no se deja", "background_unavailable", "refused")})
+    inner = motor.call
+
+    async def call(name, /, **a):
+        if a.get("delivery_mode") == "foreground":
+            front[0] = 5
+        return await inner(name, **a)
+
+    motor.call = call
+
+    def give(window):
+        back.append(window)
+        front[0] = window
+
+    h = hand(motor, [go({"accion": "click", "n": 0}), DONE], front=lambda: front[0], back=give)
+    ok, _ = await h.run("dale ok", "notepad")
+    assert ok and back == [9] and front == [9]

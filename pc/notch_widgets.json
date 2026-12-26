@@ -307,6 +307,13 @@
     "icon": "message-square"
   },
   {
+    "id": "t_cursor",
+    "name": "Cursor",
+    "desc": "Pídele algo y lo hace en tu pantalla.",
+    "page": "herramientas",
+    "icon": "mouse-pointer-2"
+  },
+  {
     "id": "t_calma",
     "name": "Calma",
     "desc": "El sapo se queda quieto.",

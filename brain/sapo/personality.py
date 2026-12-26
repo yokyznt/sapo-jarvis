@@ -190,6 +190,7 @@ class Reply:
     action: str = "none"
     fact: str = ""
     private: bool = False
+    listen: bool = False
 
 
 def clip(text: str, limit: int = MAX_SAY) -> str:

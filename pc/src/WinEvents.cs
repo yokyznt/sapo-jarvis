@@ -587,13 +587,14 @@ public partial class Frog
         _chat.AddThemeFontSizeOverride("font_size", BubbleFontSize);
     }
 
-    void OpenChat()
+    void OpenChat(string hint = "Escríbele al sapo…")
     {
         if (_chatOpen || _hidden) return;
         CloseMenu();
         _chatOpen = true;
         _chatT = 0f;
         _chat.Text = "";
+        _chat.PlaceholderText = hint;
         StyleChat();
         LayoutChat();
         _chat.Visible = true;

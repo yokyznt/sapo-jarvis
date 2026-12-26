@@ -30,6 +30,7 @@ from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join
 from . import imagenes, linea, portapapeles, roblox
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
+from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
 from .sinrepetir import Once, once
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
@@ -45,6 +46,7 @@ SPONTANEOUS = {"ignored"}
 QUIET_CROAKS = {"petted": "feliz", "thrown": "sorpresa", "woke": "corto", "stole_cursor": "grunon", "moved_window": "doble"}
 URGENT_WIN = {"battery_low", "offline"}
 HERMES_WAIT = 40
+MOVES = ("contesta", "sigue", "toca")
 
 
 class Spoken:
@@ -170,6 +172,8 @@ class Brain:
             hand = getattr(self.tools, "hand", None)
             if hand is not None:
                 hand.at(msg["x"], msg["y"])
+        elif kind == "cursor":
+            await self.on_cursor()
         elif kind == "event" and msg["name"] == "file_drop":
             await self.on_file_drop(msg["path"])
         elif kind == "event" and msg["name"] == "win":
@@ -630,7 +634,54 @@ class Brain:
         asked = imagenes.wants(text)
         return None if asked is None else {"query": asked[0], "more": asked[1]}
 
+    def steers(self, text: str) -> str:
+        hand = getattr(self.tools, "hand", None)
+        if hand is None or hand.busy:
+            return ""
+        asked = hand.waiting()
+        if asked is not None:
+            if suelta_cursor(text, not asked.goal):
+                return "suelta"
+            if llama_cursor(text):
+                return "llama"
+            aside = "?" in text or es_platica(text) or asked.goal and (self.fast(text) is not None or self.pictures(text) is not None or bool(self.looks(text)))
+            if not aside:
+                return "contesta"
+        if hand.unfinished() is not None and sigue_cursor(text):
+            return "sigue"
+        if te_toca(text):
+            return "toca" if self.owed(text) else "llama"
+        return "llama" if llama_cursor(text) else ""
+
+    def owed(self, text: str) -> str:
+        return next((said for who, said in reversed(self.memory.recent_messages(6)) if who == "user" and said != text and not te_toca(said)), "")
+
+    async def steer(self, move: str, text: str) -> Done:
+        hand = self.tools.hand
+        goal, app = text, ""
+        if move == "contesta":
+            goal, app = hand.answered(al_mando(text) or text)
+        elif move == "sigue":
+            goal, app = hand.again() or (text, "")
+        elif move == "toca":
+            goal = f"{self.owed(text)} (te pide que lo hagas tú en su compu)"
+        return await self.agent.correr([{"function": {"name": "control_pc", "arguments": {"goal": goal, "app": app}}}])
+
+    async def on_cursor(self) -> None:
+        self.interacted()
+        hand = getattr(self.tools, "hand", None)
+        if hand is None:
+            await self.deliver(Reply("Ahorita no tengo mi cursor a la mano.", "annoyed"))
+            return
+        if hand.stop():
+            self.agent.cancelar()
+            return
+        self.last_heard_chat = self.clock()
+        await self.deliver(Reply(hand.wonder(), "curious", listen=True))
+
     def route(self, text: str) -> str:
+        if self.steers(text) in MOVES:
+            return "tools"
         if memo(text) or forget(text) or library_question(text):
             return "chat"
         if self.pictures(text) is not None:
@@ -662,6 +713,9 @@ class Brain:
     async def act(self, text: str) -> Done:
         assert self.tools is not None
         self.agent.motivo = None
+        move = self.steers(text)
+        if move in MOVES:
+            return await self.steer(move, text)
         shown = self.pictures(text)
         if shown is not None:
             return await self.agent.correr([{"function": {"name": "show_images", "arguments": shown}}])
@@ -734,7 +788,9 @@ class Brain:
         if any(r.blocked for _, r in done):
             return self.canned("game_block")
         if done and all(r.ok and r.text.startswith(EXACT) for _, r in done):
-            return Reply(clip(" ".join(r.text.removeprefix(EXACT) for _, r in done)), "happy")
+            hand = getattr(self.tools, "hand", None)
+            wonders = hand is not None and done[-1][0]["function"]["name"] == "control_pc" and hand.waiting() is not None
+            return Reply(clip(" ".join(r.text.removeprefix(EXACT) for _, r in done)), "curious" if wonders else "happy", listen=wonders)
         if done and not any(r.ok for _, r in done):
             reason = done[0][1].text.removeprefix("error: ").strip()
             return self.canned("tool_failed", motivo=reason or "algo falló")
@@ -901,7 +957,7 @@ class Brain:
             reply.say = once(self.giggle.text(reply.say)) or (self.persona.canned("funny", self.rng) if reply.say else "")
         self.remember(reply)
         if reply.say:
-            await self.send(say(reply.say, reply.mood, private=reply.private))
+            await self.send(say(reply.say, reply.mood, private=reply.private, listen=reply.listen))
         if reply.action != "none":
             await self.send(action(reply.action))
 
@@ -1131,6 +1187,19 @@ class Brain:
             hand.stop()
             self.agent.cancelar()
             return
+        move = self.steers(text)
+        if move in ("suelta", "llama"):
+            self.memory.add_message("user", text)
+            if move == "llama":
+                await self.on_cursor()
+                return
+            hand.forget()
+            await self.deliver(Reply("Va, guardo mi cursor.", "happy"))
+            return
+        if move:
+            self.last_heard_chat = self.clock()
+            await self.reply_to(text, follow)
+            return
         player = getattr(self.tools, "player", None)
         if player is not None and player.playing and roblox.stops(text):
             player.stop()
@@ -1179,6 +1248,9 @@ class Brain:
             self.memory.add_message("user", text)
             await self.deliver(reply)
             return
+        await self.reply_to(text, follow)
+
+    async def reply_to(self, text: str, follow: bool) -> None:
         if self.streams(text):
             await self.respond_stream(text, follow)
         else:

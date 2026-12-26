@@ -298,6 +298,12 @@ async def test_a_notice_after_the_answer_does_not_reopen_the_talk():
         assert not await until(lambda: got.count(SOFT) > 1, 60) and not lis.armed
 
 
+async def test_a_question_from_the_cursor_opens_the_ear():
+    async for got, _, until, lis, mic, _ in talk([{"type": "say", "text": "¿Cuál Luis?", "listen": True}], []):
+        assert await until(lambda: SOFT in got)
+        assert lis.chatting
+
+
 async def test_session_stays_closed_when_nobody_asked():
     async for got, _, until, lis, mic, out in talk([{"type": "say", "text": "Ya van dos horas."}], []):
         assert await until(lambda: {"type": "speaking", "on": False} in got and not mic.muted.is_set())

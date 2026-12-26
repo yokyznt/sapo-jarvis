@@ -867,24 +867,97 @@ def intenta(f: Frase, ctx):
     return p, f
 
 
+INICIO = r"^\W*(?:(?:oye|ey|hey|sapo|sapito|bueno|pues|porfa|orale|a ver|por favor|ahora|y)\W+)*"
 MANDO = re.compile(
-    r"^\W*(?:(?:oye|ey|hey|sapo|sapito|bueno|pues|porfa|orale|a ver|por favor)\W+)*"
+    INICIO +
     r"(?:(?:toma|agarra|ten)\s+(?:el\s+)?(?:control|mando)(?:\s+de\s+(?:la|mi)\s+(?:compu|computadora|pc))?(?!\s+de\b)"
     r"|(?:controla|maneja|usa|agarra)\s+(?:la|mi)\s+(?:compu|computadora|pc)"
-    r"|(?:saca|usa|con)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton))\b(?:\W+(?:y|e|para|que|luego)\b)*\W*"
+    r"|(?:saca|usa|con|activa|prende|enciende|despierta|trae|agarra)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton)"
+    r"|(?:saca|usa|activa|prende|enciende)\s+el\s+cursor|modo\s+cursor)\b(?:\W+(?:y|e|para|que|luego)\b)*\W*"
 )
 MANDO_FIN = re.compile(r"\s+(?:con|usando)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton)\W*$")
 
 
+UNO = r"(?:la|el|los|las|este|esta|estos|estas|ese|esa|esos|esas|mi|mis|un|una|al|a la|a ese|a este|en la|en el)"
+SUELTO = (
+    r"(?:(?:dale|darle|dar|da|des|haz|hazle|hacer|hagas|pon|ponle)\s+(?:un\s+|doble\s+|dos\s+)*cli(?:c|ck|k)s?\b"
+    r"|(?:clickea|cliquea|clickear|cliquear|clickees|cliquees)\b"
+    r"|(?:presiona|presionar|presiones|oprime|oprimir|oprimas|pulsa|pulsar|pulses|teclea|teclear|teclees)\s+\w"
+    rf"|(?:toca|tocar|toques|pica|picale|picarle|piques|aprieta|apretar|apretale|aprietes|dale|darle|des)\s+(?:{UNO}\s+)?(?:\w+\s+)?(?:boton|botones|enlace|link|icono|tecla|casilla|menu|pestana|enter|escape)\b"
+    rf"|(?:llena|llenar|llename|llenes|rellena|rellenar|rellename|rellenes|completa|completar|completes|contesta|contestar|contestes)\s+{UNO}\s+(?:\w+\s+)?(?:formularios?|formato|registro|encuesta|solicitud|datos|campos|cuestionario|planilla)\b"
+    rf"|(?:haz|hacer|hazle|hagas)\s+scroll\b|(?:baja|bajar|bajale|bajes|sube|subir|subele|subas|desliza|recorre)\s+(?:un\s+poco\s+)?{UNO}\s+(?:pagina|pantalla|lista)\b"
+    r"|(?:arrastra|arrastrar|arrastres)\s+\w"
+    rf"|(?:selecciona|seleccionar|selecciones|marca|marcar|marques|desmarca|desmarcar|palomea|elige|elegir|elijas|escoge|escojas)\s+{UNO}\s+(?:\w+\s+)?(?:casillas?|opcion|opciones|cuadros?|recuadros?)\b"
+    r"|(?:escribe|escribir|escribas|pon|pongas)\s+.+\s+en\s+(?:el|la|ese|esa|este|esta)\s+(?:buscador|campo|barra|caja|cuadro|celda|formulario)\b"
+    r"|(?:cierra|cerrar|cierres|quita|quitar|quites)\s+(?:el|la|ese|esa|este|esta|los)\s+(?:anuncios?|popup|cartel|recuadro|ventanita)\b"
+    r"|(?:pon|poner|pongas|cambia|cambiar|cambies|traduce|traducir|traduzcas|pasa)\s+(?:la|esta|esa)\s+pagina\b"
+    r"|(?:abre|abrir|abras|elige|elegir|elijas|escoge|selecciona|pon|ponle|pongas|dale)\s+(?:la|el|al|a la)\s+(?:primer|primera|segundo|segunda|tercer|tercera|cuarto|cuarta|ultimo|ultima)\s+(?:opcion|resultado|video|enlace|link|correo|mensaje|pestana|producto|publicacion|post)\b"
+    r"|(?:contesta|contestar|contestes|responde|responder|respondas)\s+(?:a\s+)?(?:este|ese)\s+(?:correo|mensaje|comentario)\b)"
+)
+PIDE = r"(?:(?:me|le)\s+)?(?:(?:puedes|podrias|quiero\s+que|necesito\s+que|ocupo\s+que|ayudame\s+a)\s+)?(?:(?:me|le)\s+)?"
+SOLTAR = re.compile(INICIO + PIDE + SUELTO)
+DESPUES = re.compile(r"(?:,|\by|\be|\bluego|\bdespues|\bentonces)\s+(?:(?:luego|despues|ahi|entonces)\s+)?" + SUELTO)
+ARRANQUE = re.compile(INICIO)
+SEGUIR = re.compile(
+    r"(?:(?:sigue|siguele|continua|continuale|termina|terminalo|terminala|acaba|acabalo|acabala|intenta|intentalo)"
+    r"|(?:hazlo|vuelve a intentarlo))(?: (?:tu|con|lo|eso|ahi|ya|otra|vez|de|nuevo|donde|te|quedaste|que|estabas|haciendo|el|tu|cursor))*"
+)
+SOLO_HAZLO = re.compile(r"(?:hazlo|hacelo|haz eso)(?: ya)?")
+SOLTARLO = frozenset({"nada", "ya no", "olvidalo", "dejalo", "dejalo asi", "asi dejalo", "mejor no", "ya nada", "no gracias", "no nada", "cancela", "cancelalo", "ya", "para", "detente", "alto", "guarda tu cursor", "guarda el cursor"})
+NI_ESO = frozenset({"no", "ninguno", "ninguna"})
+TE_TOCA = re.compile(r"(?:mejor )?(?:hazlo|haz eso|hazmelo)(?: (?:tu|mismo|sapo|solo|por mi|en la compu|en mi compu|con tu cursor|mejor))+")
+
+PLATICA = re.compile(
+    INICIO + r"(?:como (?:estas|andas|te|le|se)|que (?:onda|tal|haces|opinas|piensas|crees|bonit\w+|padre|risa|flojera)|jaj\w*|gracias|hola|buen(?:os|as) \w+|te (?:quiero|amo|odio|extrano|ves)"
+    r"|cuentame|estoy|ando|tengo (?:hambre|sueno|frio|calor|sed|flojera)|me (?:siento|duele|aburro|gusta\w*|cae\w*)|ya (?:llegue|me voy|vine|termine|comi|regrese))\b"
+)
+
+
+def llanito(texto: str) -> str:
+    return "".join(unicodedata.normalize("NFKD", c)[0] for c in texto).lower()
+
+
+def en_corto(texto: str) -> str:
+    return " ".join(p for p in re.sub(r"[^a-z0-9]+", " ", llanito(texto)).split() if p not in ("sapo", "sapito", "oye", "porfa", "pues", "bueno"))
+
+
+def llama_cursor(texto: str) -> bool:
+    m = MANDO.search(llanito(texto))
+    return m is not None and not texto[m.end() :].strip(" .!¡¿?")
+
+
+def es_platica(texto: str) -> bool:
+    return PLATICA.match(llanito(texto)) is not None
+
+
+def suelta_cursor(texto: str, sin_tarea: bool) -> bool:
+    t = en_corto(texto)
+    return t in SOLTARLO or sin_tarea and t in NI_ESO
+
+
+def sigue_cursor(texto: str) -> bool:
+    t = en_corto(texto)
+    return SEGUIR.fullmatch(t) is not None and SOLO_HAZLO.fullmatch(t) is None
+
+
+def te_toca(texto: str) -> bool:
+    return TE_TOCA.fullmatch(en_corto(texto)) is not None
+
+
 def al_mando(texto: str) -> str:
-    llano = "".join(unicodedata.normalize("NFKD", c)[0] for c in texto).lower()
+    llano = llanito(texto)
     if len(llano) != len(texto):
         return ""
     m = MANDO.search(llano)
     if m:
         return texto[m.end() :].strip()
     m = MANDO_FIN.search(llano)
-    return texto[: m.start()].strip() if m else ""
+    if m:
+        return "" if te_toca(texto) else texto[: m.start()].strip()
+    if SOLTAR.search(llano) or DESPUES.search(llano) and "?" not in texto:
+        m = ARRANQUE.search(llano)
+        return texto[m.end() if m else 0 :].strip()
+    return ""
 
 
 def interpretar_reglas(texto: str, ctx: dict):
