@@ -108,3 +108,4 @@ La voz con Parakeet ocupa 1,290 MB con todo cargado: 33 son Python y el resto mo
 - Despertar tarda unos 2.4 s; mientras, las órdenes claras salen con el modelo rápido.
 - Whisper no se suelta: volver tarda 5 s.
 - Pausa de 0.35 y 0.6 s tras el verbo, 20 casos: Parakeet pasa de 7 a 16 bien y Whisper de 7 a 17. 16 frases sin "sapo": ninguna orden falsa.
+- Los tres que fallaban ("abre… Discord", "cierra… Spotify", "abre YouTube… en Chrome") con pausas de 0.3 a 1.2 s: 12 de 12 en los dos oídos. Si el nombre no tiene sentido, se vuelve a oír pegado a su verbo; si la página ya se abrió, "en Chrome" la abre también ahí.

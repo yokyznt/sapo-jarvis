@@ -10,6 +10,7 @@ Sapo es MIT. Usa o distribuye estos componentes:
 | NVIDIA NeMo FastConformer CTC español (sherpa-onnx int8) | Reconocimiento de voz | CC-BY-4.0: © NVIDIA, modelo convertido por k2-fsa |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Detección de voz | MIT |
 | [FFmpeg](https://ffmpeg.org) | Clips nativos (programa externo, no se distribuye) | LGPL/GPL según el build |
+| [Cua Driver](https://github.com/trycua/cua) 0.76.3 | Cursor propio del sapo y control de la PC (se descarga aparte) | MIT |
 | [OBS Studio](https://obsproject.com) | Clips en pantalla completa exclusiva (programa externo) | GPL-2.0 |
 | [Ollama](https://ollama.com) | IA local (programa externo) | MIT |
 | [pywebview](https://pywebview.flowrl.com) | Ventana de Preferencias | BSD-3-Clause |
@@ -22,5 +23,7 @@ Sapo es MIT. Usa o distribuye estos componentes:
 | [pypdf](https://github.com/py-pdf/pypdf) | Leer PDFs soltados | BSD-3-Clause |
 | [PyInstaller](https://pyinstaller.org) | Empaquetado | GPL-2.0 con excepción de bootloader (permite distribuir) |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | Instalador | Licencia Inno Setup (gratis) |
+
+Las consultas usan datos de [Frankfurter](https://frankfurter.dev), [ExchangeRate-API](https://www.exchangerate-api.com), [CoinGecko](https://www.coingecko.com), Bing, Google Noticias y [Wikipedia](https://es.wikipedia.org) (CC BY-SA 4.0).
 
 Gemini es un servicio de Google con sus propios [términos](https://ai.google.dev/gemini-api/terms). Los croacs son sintetizados por el propio sapo; no hay audios de terceros.

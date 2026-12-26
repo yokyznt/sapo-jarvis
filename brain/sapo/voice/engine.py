@@ -31,48 +31,127 @@ def normalize(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]+", " ", text).split())
 
 
+SOUNDS = (
+    ("ch", "x"),
+    ("qu", "k"),
+    ("g(?=[ei])", "j"),
+    ("gu(?=[ei])", "g"),
+    ("c(?=[ei])", "s"),
+    ("ll|y", "i"),
+    ("z", "s"),
+    ("v", "b"),
+    ("c", "k"),
+    ("h", ""),
+    (r"(.)\1+", r"\1"),
+)
+MENTIONS = frozenset("el un al del ese este aquel mi tu su nuestro otro cada ningun algun mismo pobre de a con para por sin como que".split())
+ATTENTION = frozenset("oye oiga oyeme ey hey eh ei ay ah a ver bueno mira ok okay oh y pues este hoy".split())
+
+
+def sound(word: str) -> str:
+    for old, new in SOUNDS:
+        word = re.sub(old, new, word)
+    return word
+
+
+def little(phrase: str) -> str:
+    return "" if phrase[-1:] not in ("o", "a") or phrase[-3:] in ("ito", "ita") else f"{phrase[:-1]}it{phrase[-1]}"
+
+
+def hails(text: str) -> bool:
+    return bool(re.match(r".{0,2}o[ie]", "".join(sound(w) for w in normalize(text).split()[:2])))
+
+
+def one_off(a: str, b: str) -> bool:
+    short = min(len(a), len(b))
+    head = 0
+    while head < short and a[head] == b[head]:
+        head += 1
+    tail = 0
+    while tail < short - head and a[-1 - tail] == b[-1 - tail]:
+        tail += 1
+    return max(len(a), len(b)) - head - tail <= 1
+
+
 @dataclass
 class Wake:
     found: bool
     rest: str = ""
     score: float = 0.0
+    kind: str = ""
+    before: str = ""
+    last: bool = False
 
 
 class WakeMatcher:
-    def __init__(self, phrase: str = WAKE, threshold: float = 0.75) -> None:
-        options = [normalize(p) for p in re.split(r"[,;/|]| o ", phrase) if normalize(p)]
-        self.others = [WakeMatcher(p, threshold) for p in options[1:]]
+    def __init__(self, phrase: str = WAKE) -> None:
+        options = [normalize(p) for p in re.split(r"[,;/|]| o ", phrase) if normalize(p)] or [normalize(WAKE)]
+        options += [p for p in map(little, options) if p and p not in options]
+        self.others = [WakeMatcher(p) for p in options[1:]]
         self.source = phrase
-        self.phrase = options[0] if options else normalize(WAKE)
+        self.phrase = options[0]
         self.joined = self.phrase.replace(" ", "")
         self.size = len(self.phrase.split())
-        self.threshold = threshold
+        self.sounds = "".join(sound(w) for w in self.phrase.split())
+        self.name = sound(self.phrase.split()[-1])
 
     def score(self, window: str) -> float:
         spaced = difflib.SequenceMatcher(None, window, self.phrase).ratio()
         joined = difflib.SequenceMatcher(None, window.replace(" ", ""), self.joined).ratio()
         return max(spaced, joined)
 
+    def close(self, text: str) -> float:
+        words = normalize(text).split()
+        sizes = {max(1, self.size - 1), self.size, self.size + 1}
+        mine = [self.score(" ".join(words[i : i + n])) for n in sizes for i in range(len(words) - n + 1)]
+        return max([0.0, *mine, *(m.close(text) for m in self.others)])
+
+    def near(self, text: str) -> bool:
+        names = [m.name for m in (self, *self.others)]
+        return any(one_off(sound(w), name) for w in normalize(text).split() for name in names)
+
     def match(self, text: str) -> Wake:
-        best = self.match_one(text)
-        for other in self.others:
-            hit = other.match_one(text)
-            if hit.score > best.score:
-                best = hit
-        return best
+        hits = [m.match_one(text) for m in (self, *self.others)]
+        return max(hits, key=lambda h: (h.found, bool(h.kind)))
+
+    def level(self, window: list[str]) -> int:
+        heard = "".join(sound(w) for w in window)
+        if heard == self.sounds:
+            return 2 if self.size > 1 or len(window) == 1 else 1
+        if len(self.sounds) < 4 or not one_off(heard, self.sounds):
+            return 0
+        return 2 if self.size > 1 and sound(window[-1]) == self.name else 1
 
     def match_one(self, text: str) -> Wake:
         raw = re.sub(r"[.,;:!?¡¿]", " ", text).split()
         words = [normalize(w) for w in raw]
-        best = Wake(False)
-        for size in sorted({max(1, self.size - 1), self.size, self.size + 1}):
-            for i in range(len(words) - size + 1):
-                window = " ".join(w for w in words[i : i + size] if w)
-                score = self.score(window)
-                if score > best.score:
-                    rest = " ".join(raw[i + size :]).strip(" ,.;:!¡?¿")
-                    best = Wake(score >= self.threshold, rest, score)
-        return best
+        hits: list[tuple[int, int, int, bool]] = []
+        for start in range(len(words)):
+            for end in {start + self.size - 1, start + self.size, start + self.size + 1}:
+                window = words[start:end]
+                if end <= start or end > len(words) or not all(window):
+                    continue
+                level = self.level(window)
+                if level:
+                    hits.append((level, start, end, self.size == 1 and start > 0 and words[start - 1] in MENTIONS))
+        calls = [h for h in hits if h[0] == 2 and not h[3]]
+        if not calls:
+            spoken = [h for h in hits if h[0] == 2] or [h for h in hits if not h[3]]
+            if not spoken:
+                return Wake(False)
+            level, start, end, _ = spoken[0]
+            return Wake(False, " ".join(raw[end:]), 0.0, "mencion" if level == 2 else "quiza", " ".join(raw[:start]), end == len(raw))
+        _, start, end, _ = calls[0]
+        stop = len(raw)
+        for _, begin, finish, _ in calls[1:]:
+            if begin == end:
+                end = finish
+            elif finish == stop:
+                stop = begin
+        lead = start
+        while lead and words[lead - 1] in ATTENTION:
+            lead -= 1
+        return Wake(True, " ".join(raw[end:stop]), 1.0, "", " ".join(raw[:lead]), end == len(raw))
 
 
 def threads() -> int:
@@ -384,6 +463,9 @@ class PreciseStt(Sleeper):
             self.used = time.monotonic()
             return stream.result.text.strip()
 
+    def confirm(self, samples: np.ndarray) -> str:
+        return self.transcribe(samples)
+
 
 WHISPER = "large-v3-turbo"
 VOCAB = "Sapo, Spotify, Discord, WhatsApp, YouTube, Chrome, Claude, Gemini, Godot, Steam, OBS."
@@ -439,6 +521,15 @@ class WhisperStt(PreciseStt):
     def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
         if self.rec is None:
             return self.backup.transcribe(samples, rate) if self.backup is not None else ""
+        return clean_whisper(self.listen(samples))
+
+    def confirm(self, samples: np.ndarray) -> str:
+        if self.rec is None:
+            return self.transcribe(samples)
+        text = self.listen(samples)
+        return text if normalize(text) == normalize(VOCAB).split()[0] else clean_whisper(text)
+
+    def listen(self, samples: np.ndarray) -> str:
         with self.lock:
             segments, _ = self.rec.transcribe(
                 samples.astype(np.float32),
@@ -450,7 +541,7 @@ class WhisperStt(PreciseStt):
                 without_timestamps=True,
             )
             parts = [s.text.strip() for s in segments if s.no_speech_prob < 0.6 and s.avg_logprob > -0.6]
-        return clean_whisper(" ".join(p for p in parts if p))
+        return " ".join(p for p in parts if p)
 
 
 def clean_whisper(text: str) -> str:

@@ -115,7 +115,7 @@ def test_listener_arms_on_kws():
     assert lis.armed
     assert lis.feed(np.zeros(1600, np.float32)) == []
     t[0] = 100.0
-    assert lis.feed(np.zeros(1600, np.float32)) == [{"type": "listening", "on": False}]
+    assert lis.feed(np.zeros(1600, np.float32)) == [{"type": "listening", "on": False, "soft": True}]
 
 
 def test_listener_survives_kws_error():

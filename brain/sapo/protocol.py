@@ -11,7 +11,7 @@ EVENTS = frozenset(
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
-NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "output", "hermes_open")
+NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "hermes_open")
 NOTICE_SOURCES = ("hermes", "permiso", "mensajes", "ia", "recordatorios", "bateria", "otras")
 CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024
@@ -40,7 +40,13 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError("chat sin texto")
-        return {"type": "chat", "text": text.strip()[:MAX_CHAT]}
+        said = {"type": "chat", "text": text.strip()[:MAX_CHAT]}
+        return {**said, "follow": True} if data.get("follow") is True else said
+    if kind == "hand":
+        spot = (data.get("x"), data.get("y"))
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not -100000 < v < 100000 for v in spot):
+            raise ProtocolError("hand necesita x y y")
+        return {"type": "hand", "x": float(spot[0]), "y": float(spot[1])}
     if kind == "event":
         name = data.get("name")
         if not isinstance(name, str) or name not in EVENTS:
@@ -78,9 +84,11 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError("try_voice sin texto")
-        return {"type": "try_voice", "text": " ".join(text.split())[:160], "mood": data["mood"] if data.get("mood") in MOODS else "sarcastic"}
+        return {"type": "try_voice", "text": " ".join(text.split())[:160]}
     if kind == "hush":
         return hush()
+    if kind == "cursor":
+        return {"type": "cursor"}
     if kind == "heard":
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():
@@ -112,12 +120,14 @@ def confirm(cid: str, text: str) -> dict[str, Any]:
     return {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
 
 
-def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False) -> dict[str, Any]:
+def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False, listen: bool = False) -> dict[str, Any]:
     msg = {"type": "say", "text": text[:MAX_SAY], "mood": mood if mood in MOODS else "sarcastic"}
     if urgent:
         msg["urgent"] = True
     if private:
         msg["private"] = True
+    if listen:
+        msg["listen"] = True
     return msg
 
 
@@ -171,7 +181,7 @@ def clip(state: str, path: str | None = None, seconds: float | None = None) -> d
 
 QUIET_REASONS = ("game", "call", "fullscreen")
 CROAKS = ("corto", "doble", "grunon", "feliz", "sueno", "sorpresa", "aterrizaje", "plop")
-RELAYED = frozenset({"listening", "speaking", "mouth", "quiet", "croak", "hush"})
+RELAYED = frozenset({"listening", "speaking", "mouth", "quiet", "croak", "hush", "caption"})
 
 
 def quiet(on: bool, reason: str) -> dict[str, Any]:
@@ -190,10 +200,16 @@ def mouth(level: float) -> dict[str, Any]:
     return {"type": "mouth", "level": round(float(min(1.0, max(0.0, level))), 3)}
 
 
+def caption(text: str, seconds: float) -> dict[str, Any]:
+    return {"type": "caption", "text": " ".join(str(text).split())[:MAX_SAY], "seconds": round(float(min(120.0, max(0.0, seconds))), 2)}
+
+
 def relayed(data: Any) -> dict[str, Any] | None:
     if not isinstance(data, dict) or not isinstance(data.get("type"), str) or data["type"] not in RELAYED:
         return None
     kind = data["type"]
+    if kind == "listening" and data.get("soft") is True:
+        return {"type": kind, "on": bool(data.get("on")), "soft": True}
     if kind in ("listening", "speaking"):
         return {"type": kind, "on": bool(data.get("on"))}
     if kind == "mouth":
@@ -205,6 +221,11 @@ def relayed(data: Any) -> dict[str, Any] | None:
         return quiet(bool(data.get("on")), str(data.get("reason")))
     if kind == "hush":
         return hush()
+    if kind == "caption":
+        text, seconds = data.get("text"), data.get("seconds")
+        if not isinstance(text, str) or not text.strip() or isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds != seconds:
+            return None
+        return caption(text, seconds)
     return croak(str(data.get("kind")))
 
 

@@ -307,6 +307,13 @@
     "icon": "message-square"
   },
   {
+    "id": "t_cursor",
+    "name": "Cursor",
+    "desc": "Pídele algo y lo hace en tu pantalla.",
+    "page": "herramientas",
+    "icon": "mouse-pointer-2"
+  },
+  {
     "id": "t_calma",
     "name": "Calma",
     "desc": "El sapo se queda quieto.",
@@ -321,16 +328,9 @@
     "icon": "clipboard"
   },
   {
-    "id": "salidas",
-    "name": "Salida de audio",
-    "desc": "Bocinas o audífonos.",
-    "page": "volumen",
-    "icon": "volume-2"
-  },
-  {
     "id": "apps_audio",
-    "name": "Volumen por app",
-    "desc": "Una barra por programa.",
+    "name": "Audio por programa",
+    "desc": "Volumen y salida de lo que suena.",
     "page": "volumen",
     "icon": "volume-2"
   },

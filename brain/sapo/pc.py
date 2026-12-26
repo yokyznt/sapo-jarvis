@@ -24,7 +24,7 @@ class Window:
 class PC(Protocol):
     def open_app(self, name: str) -> str: ...
 
-    def open_url(self, url: str) -> None: ...
+    def open_url(self, url: str, browser: str = "") -> None: ...
 
     def open_path(self, path: Path) -> None: ...
 
@@ -103,6 +103,28 @@ def best_match(query: str, names: list[str]) -> str | None:
     if close:
         return next(original for n, original in normed if n == close[0])
     return None
+
+
+def browser_exe(name: str) -> str:
+    import winreg
+
+    base = r"SOFTWARE\Clients\StartMenuInternet"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, base) as k:
+                keys = [winreg.EnumKey(k, i) for i in range(winreg.QueryInfoKey(k)[0])]
+        except OSError:
+            continue
+        for key in keys:
+            if norm(name) not in norm(key):
+                continue
+            try:
+                exe = winreg.QueryValue(root, rf"{base}\{key}\shell\open\command").strip().strip('"')
+            except OSError:
+                continue
+            if Path(exe).is_file():
+                return exe
+    raise LookupError(name)
 
 
 ALIASES = {
@@ -225,8 +247,11 @@ class WindowsPC:
             return hit
         raise LookupError(name)
 
-    def open_url(self, url: str) -> None:
-        os.startfile(url)
+    def open_url(self, url: str, browser: str = "") -> None:
+        if browser:
+            subprocess.Popen([browser_exe(browser), url], creationflags=NO_WINDOW)
+        else:
+            os.startfile(url)
 
     def open_path(self, path: Path) -> None:
         os.startfile(str(path))

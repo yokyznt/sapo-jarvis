@@ -57,6 +57,7 @@ public partial class Frog
     {
         yield return ("prefs", "Preferencias…");
         yield return ("energy", _energy == Energy.Zen ? "Energía normal" : "Calmar");
+        yield return ("cursor", _handOut ? "Detener el cursor" : "Usar el cursor");
         yield return ("clip", "Clipear");
         yield return ("hide", _userHidden ? "Mostrar" : "Ocultar");
         yield return ("quit", "Salir");
@@ -93,26 +94,35 @@ public partial class Frog
             foreach (var id in _trayTest.Split(',')) RunTray(id);
     }
 
+    void OpenPrefs(string tab)
+    {
+        var prefs = Path.Combine(ExeDir, "SapoPreferencias.exe");
+        var src = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "settings"));
+        var py = Path.Combine(src, ".venv", "Scripts", "pythonw.exe");
+        ProcessStartInfo info = null;
+        if (File.Exists(prefs)) info = new ProcessStartInfo(prefs) { UseShellExecute = tab == "", WorkingDirectory = ExeDir };
+        else if (File.Exists(py) && File.Exists(Path.Combine(src, "run.py"))) info = new ProcessStartInfo(py, "run.py") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = src };
+        if (info == null) { GD.Print("bandeja: no encuentro " + prefs); return; }
+        if (tab != "") info.EnvironmentVariables["SAPO_PREFS_TAB"] = tab;
+        try { Process.Start(info); }
+        catch (Exception e) { GD.Print("bandeja: no pude abrir Preferencias: " + e.Message); }
+    }
+
     void RunTray(string id)
     {
         GD.Print("bandeja: elegí " + id);
         switch (id)
         {
             case "prefs":
-                var prefs = Path.Combine(ExeDir, "SapoPreferencias.exe");
-                var src = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "settings"));
-                var py = Path.Combine(src, ".venv", "Scripts", "pythonw.exe");
-                ProcessStartInfo info = null;
-                if (File.Exists(prefs)) info = new ProcessStartInfo(prefs) { UseShellExecute = true, WorkingDirectory = ExeDir };
-                else if (File.Exists(py) && File.Exists(Path.Combine(src, "run.py"))) info = new ProcessStartInfo(py, "run.py") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = src };
-                if (info == null) { GD.Print("bandeja: no encuentro " + prefs); break; }
-                try { Process.Start(info); }
-                catch (Exception e) { GD.Print("bandeja: no pude abrir Preferencias: " + e.Message); }
+                OpenPrefs("");
                 break;
             case "energy":
                 _energy = _energy == Energy.Zen ? Energy.Normal : Energy.Zen;
                 Config.Set("energy", JsonValue.Create(_energy.ToString()));
                 ResetJumpTimer();
+                break;
+            case "cursor":
+                CallCursor();
                 break;
             case "clip":
                 if (!_wsOpen) { Say("No tengo cerebro conectado para clipear."); break; }
@@ -137,6 +147,7 @@ public partial class Frog
         _bubble = text;
         _bubbleT = 0f;
         _bubbleLife = Mathf.Clamp(2.5f + text.Length * 0.06f, 3f, 9f);
+        _notch?.Caption(text, 0f);
     }
 
     void StopCore()

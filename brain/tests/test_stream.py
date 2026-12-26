@@ -150,13 +150,13 @@ async def test_relevant_old_fact_reaches_prompt(make_brain, memory):
 
 
 async def test_overused_words_are_banned_in_prompt(make_brain, memory):
-    for line in ("Ya llevas rato en Paint, wey.", "Es tarde, ya. Escribes chueco, wey", "Despierta, ya, wey", "Está chido, ya, wey"):
+    for line in ("Ya llevas rato en Paint, neta.", "Es tarde, ya. Escribes chueco, neta", "Despierta, ya, neta", "Está chido, ya, neta"):
         memory.add_message("sapo", line)
     llm = StreamLLM(["[happy] Va."])
     brain = make_brain(llm)
     await brain.handle({"type": "chat", "text": "hola"})
     system = llm.streams[0][0]["content"]
-    assert "evítalo: ya, wey" in system or "evítalo: wey, ya" in system
+    assert "evítalo: ya, neta" in system or "evítalo: neta, ya" in system
 
 
 async def test_stream_history_is_plain_text_and_verified_kept(make_brain, memory):

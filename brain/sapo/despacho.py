@@ -121,11 +121,16 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return None
     if h == "whatsapp.enviar" and a.get("contacto") and a.get("texto"):
         return "whatsapp_send", {"to": a["contacto"], "text": a["texto"]}
+    if h == "discord.enviar" and a.get("destino") and a.get("texto"):
+        return "message_send", {"network": "discord", "to": a["destino"], "text": a["texto"]}
+    if h == "redes.enviar" and a.get("red"):
+        return "message_send", {"network": a["red"], "to": a.get("contacto") or "", "text": a.get("texto") or ""}
+    browser = {"browser": a["navegador"]} if a.get("navegador") else {}
     if h == "web.abrir" and a.get("url"):
         url = a["url"] if "://" in a["url"] else "https://" + a["url"]
-        return "open_url", {"url": url}
+        return "open_url", {"url": url, **browser}
     if h == "web.buscar" and a.get("consulta"):
-        return "web_search", {"query": a["consulta"]}
+        return "web_search", {"query": a["consulta"], **browser}
     return None
 
 

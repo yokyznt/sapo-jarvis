@@ -108,8 +108,11 @@ uv run sapo-voice --dispositivos
 
 ## Voz Gemini y boca
 
-- `voice.engine`: `gemini` (voz `voice.gemini_voice`, modelo `voice.tts_model`) o `local` (Kokoro). Sin key, sin red o con error usa Kokoro sin avisar y reintenta Gemini después.
-- Caché de frases en `%APPDATA%\Sapo\cache\tts` (máx. 200 MB).
+- `voice.engine`: `gemini` (voz `voice.voice`, modelo `voice.live_model`) o `local` (Kokoro). Sin key siempre usa Kokoro.
+- La voz nunca cambia sola: un modelo, una voz, temperatura 0 y las mismas instrucciones en cada frase. El ánimo mueve al sapo, no a su voz; cambiar de modelo o pedir emociones la hacía sonar a otra persona.
+- Si Gemini no contesta, reintenta con la misma voz hasta 8 s. Si no puede, se queda callado y la respuesta queda en el globo.
+- `acting.Level` deja cada frase al mismo volumen y redondea los picos.
+- La caché de frases vive en memoria (máx. 48 MB).
 - Mientras habla manda `speaking` y `mouth` (~30 por segundo) para mover la boca del sapo.
 - Con `quiet` (juego, llamada, pantalla completa) solo habla si le preguntaste en el último minuto.
 

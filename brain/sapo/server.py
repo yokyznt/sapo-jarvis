@@ -20,6 +20,7 @@ from .energia import full_speed
 from .gemini import Gemini, GeminiError
 from .hardware import pick_profile
 from .llm import Groq, Ollama, Router
+from .mano import Hand, Motor
 from .memory import Memory
 from .pc import WindowsPC
 from .personality import Persona
@@ -27,7 +28,7 @@ from .phone import PhoneLink, StyleStore
 from .protocol import RELAYED, ProtocolError, decode, encode, hush, relayed, say
 from .spotify import Spotify
 from .tools import Toolbox
-from . import ia_usage, mezclador
+from . import aprende, ia_usage, mezclador
 from .notch import NotchFeed
 from .reminders import Reminders
 from .roblox import Player
@@ -110,7 +111,7 @@ def make_handler(brain: Brain, hub: Hub, feed: NotchFeed | None = None):
                     continue
                 if msg["type"] == "try_voice":
                     await hub.send(hush())
-                    await hub.send(say(msg["text"], msg["mood"], urgent=True))
+                    await hub.send(say(msg["text"], "happy", urgent=True))
                     continue
                 if msg["type"] == "notch":
                     if feed:
@@ -188,12 +189,17 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     whatsapp = WhatsApp()
     if tools:
         tools.reminders = reminders
+        tools.show = hub.send
         tools.attach_whatsapp(whatsapp)
         brain.clips = Clips(tools.pc, read_foreground, lambda: config.brain.blacklist, lambda: config.brain.clip_history)
         tools.attach_clips(brain.clips)
         if config.brain.hermes:
             tools.attach_agents(brain.agents)
         tools.attach_roblox(Player(router.glance, brain.game_notice, lambda h: tools.pc.window_do(h, "focus")), home_dir())
+        brain.learner = aprende.build(brain.game_notice)
+        tools.hand = Hand(Motor(home_dir() / "cursor"), router.drive, tools.pc.open_app)
+        tools.hand.signal = hub.send
+        tools.networks = lambda: config.redes.on()
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)
@@ -231,6 +237,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         finally:
             if tools:
                 tools.player.stop()
+                await tools.hand.close()
             await whatsapp.stop()
             clipper.close()
             await link.stop()

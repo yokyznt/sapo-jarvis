@@ -47,13 +47,15 @@ def test_continues_only_after_a_link():
     ("sube el volumen.", "al cincuenta por ciento", "sube el volumen al cincuenta por ciento"),
     ("baja el brillo", "al treinta", "baja el brillo al treinta"),
     ("pon música", "de Luis Miguel", "pon música de Luis Miguel"),
+    ("abre YouTube", "en Chrome", "abre YouTube en Chrome"),
 ])
 def test_late_detail_joins_the_order(before, late, whole):
     assert completes(before, late) == whole
 
 
 @pytest.mark.parametrize(("before", "late"), [
-    ("abre YouTube", "en Chrome"),
+    ("abre YouTube", "en la cocina"),
+    ("abre Discord", "en Chrome"),
     ("qué hora es", "en la cocina"),
     ("sube el volumen", "de la tele de la sala"),
     ("sube el volumen", "mañana comemos"),

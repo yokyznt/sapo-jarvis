@@ -89,10 +89,21 @@ def ensure_ws_server(path: Path) -> tuple[int, str | None]:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    swap(tmp, path)
     log.info("activé el servidor WebSocket de OBS en el puerto %s", port)
     _, port, password = ws_settings(data)
     return port, password
+
+
+def swap(tmp: Path, path: Path, tries: int = 30, pause: float = 0.1) -> None:
+    for left in range(tries, 0, -1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if left == 1:
+                raise
+            time.sleep(pause)
 
 
 def auth_string(password: str, salt: str, challenge: str) -> str:
@@ -109,7 +120,7 @@ def read_ini(path: Path) -> tuple[list[str], bool]:
 def write_ini(path: Path, lines: list[str], bom: bool) -> None:
     tmp = path.with_name(path.name + ".sapo.tmp")
     tmp.write_bytes((b"\xef\xbb\xbf" if bom else b"") + ("\n".join(lines) + "\n").encode("utf-8"))
-    os.replace(tmp, path)
+    swap(tmp, path)
 
 
 def ini_get(lines: list[str], section: str, key: str) -> str | None:

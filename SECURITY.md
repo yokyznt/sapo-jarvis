@@ -19,15 +19,18 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `generativelanguage.googleapis.com` | Cerebro o voz en Gemini | Lo que le pides, el contexto de la plática y el texto que lee. Una captura si le pides ver la pantalla o si la visión está activa |
 | `api.groq.com` | Solo si pones `GROQ_API_KEY` | El texto de la plática, como respaldo |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Clima | Ciudad o coordenadas aproximadas |
+| `api.frankfurter.dev`, `open.er-api.com`, `api.coingecko.com` | Preguntas de cambio de moneda o cripto | Solo las monedas |
+| `www.bing.com`, `es.wikipedia.org`, `news.google.com` | Preguntas que hay que consultar en internet | Las palabras de esa pregunta. También se leen hasta tres páginas de los resultados, que ven tu IP |
+| `www.bing.com`, `es.wikipedia.org`, `api.openverse.org`, `commons.wikimedia.org` | Cuando pides imágenes de algo | Las palabras de lo que buscas, con el filtro para adultos activo. Las miniaturas se bajan de esos servicios, no de la página original; esa solo se abre si haces clic en la imagen |
 | `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
 | `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
 | `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |
 | `huggingface.co` | Solo si corres el código fuente con transcripción precisa y tarjeta NVIDIA; el instalador no lo usa | Nada personal. Descarga el modelo Whisper |
 | Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
 
-El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
+El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
 
-Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
+Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `discord.com`, `web.telegram.org`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
 
 `www.w3.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
 
@@ -47,8 +50,10 @@ Todo está en `%APPDATA%\Sapo`.
 | `mascota.json` | Hambre, energía y ánimo | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
 | `cuentas/` | Sesiones que crea el programa oficial de Claude | Las administra ese programa | `ia.py` |
+| `cursor/` | Motor del cursor propio (Cua Driver) y su dibujo | Descarga pública comprobada con SHA-256, sin datos tuyos | `mano.py` |
 | `models/` | Modelos de voz y avance de la descarga | Archivos públicos, sin datos tuyos | `models.py` |
 | `notch/` | Portada de la canción actual | Se reemplaza en cada canción | `notch.py` |
+| `cache/imagenes/` | Miniaturas de la última búsqueda de imágenes | Se reemplazan en cada búsqueda | `imagenes.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
 
 Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py`) y el perfil de OBS para grabarlos (`obs.py`). `brain.py` guarda si el oído ambiental está apagado.
@@ -61,6 +66,14 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
 - Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación.
 - Desvincular cierra la sesión y borra la carpeta.
+
+## Redes
+
+- El Sapo no pide ni guarda tus contraseñas: usa la sesión que ya abriste en la app o en tu navegador.
+- Discord (`redes.py`) se maneja con pasos fijos sobre tu app abierta. Lo que se ve ahí no se manda a ningún modelo de IA, y no usa tu token ni la API.
+- Instagram, Telegram, Messenger y X empiezan apagados. Si los enciendes, el cursor propio manda a Gemini la imagen y los textos de esa ventana para saber dónde dar clic.
+- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. En Discord el destinatario es el del chat que ya abrió.
+- Discord pasa al frente uno o dos segundos mientras escribe. Si lo escrito no coincide, lo borra y no lo manda.
 
 ## Avisos
 
@@ -77,6 +90,10 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Usa teclado y mouse normales. No lee la memoria del juego ni lo modifica.
 - Suelta todo si tocas el teclado o el mouse, si cambias de ventana, con F8 o si dices «para».
 - Antes de cada clic revisa que no sea una compra con Robux. El filtro puede fallar: usa una cuenta secundaria sin Robux. Roblox podría sancionar una cuenta que juega sola.
+
+## Cursor propio
+
+- `mano.py` maneja la PC con un cursor propio cuando se lo pides. Manda a Gemini la imagen de la ventana donde trabaja, no toda la pantalla. No escribe contraseñas, pide permiso antes de comprar, borrar o cerrar sesión, y se detiene con F8 o diciendo «para». La telemetría de Cua Driver va apagada.
 
 ## Hermes y Claude Code
 

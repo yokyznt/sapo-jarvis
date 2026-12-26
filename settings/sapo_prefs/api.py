@@ -3,7 +3,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import __version__, autostart, cable, carpetas, gemini, ia, mic, modelos, phone, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, cable, carpetas, gemini, ia, mic, modelos, phone, redes, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -34,7 +34,7 @@ class Api:
             "clip_folders": self._clip_folders(),
             "monitors": system.monitors(),
             "devices": system.audio_devices(),
-            "voices": {"local": system.LOCAL_VOICES, "gemini": system.GEMINI_VOICES},
+            "voices": {"local": system.LOCAL_VOICES, "gemini": system.STEADY_VOICES},
             "has_key": secrets.has_key(),
             "env_key": bool(os.environ.get("GEMINI_API_KEY")),
             "startup": self._startup(cfg),
@@ -217,6 +217,13 @@ class Api:
             return {"ok": False, "error": "No pude avisarle al Sapo."}
         return {"ok": True}
 
+    def network_open(self, name: str) -> dict:
+        try:
+            redes.enter(name)
+        except (KeyError, TypeError, OSError):
+            return {"ok": False, "error": "No pude abrirla."}
+        return {"ok": True}
+
     def phone_state(self) -> dict:
         return phone.state()
 
@@ -255,8 +262,8 @@ class Api:
         self._meter.stop()
         return {"ok": True}
 
-    def test_voice(self, voice: str | None = None, text: str | None = None, mood: str | None = None) -> dict:
-        return self._voice_test.start(voice if isinstance(voice, str) else None, text, mood)
+    def test_voice(self) -> dict:
+        return self._voice_test.start()
 
     def test_voice_stop(self) -> dict:
         return self._voice_test.stop()

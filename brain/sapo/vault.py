@@ -122,6 +122,7 @@ class KeyStore:
         self.env = env
         self.path = path or secrets_path()
         self.stamp: tuple[int, int] | None = None
+        self.bad: tuple[int, int] | None = None
         self.cached: str | None = None
 
     def __repr__(self) -> str:
@@ -133,21 +134,28 @@ class KeyStore:
             return from_env
         try:
             st = self.path.stat()
-        except OSError:
+        except FileNotFoundError:
             self.stamp, self.cached = None, None
             return None
+        except OSError:
+            return self.cached
         stamp = (st.st_mtime_ns, st.st_size)
         if stamp != self.stamp:
-            self.stamp = stamp
-            self.cached = self.read()
+            for _ in range(1 if stamp == self.bad else 5):
+                try:
+                    self.cached = self.read()
+                    self.stamp, self.bad = stamp, None
+                    break
+                except (OSError, ValueError) as e:
+                    if stamp != self.bad:
+                        log.warning("no pude descifrar %s en %s (%s)", self.name, self.path, type(e).__name__)
+                    self.bad = stamp
+                    time.sleep(0.02)
         return self.cached
 
     def read(self) -> str | None:
-        try:
-            blob = json.loads(self.path.read_text(encoding="utf-8-sig")).get(self.name)
-            if not isinstance(blob, str) or not blob:
-                return None
-            return unprotect(blob).strip() or None
-        except (OSError, ValueError, AttributeError) as e:
-            log.warning("no pude descifrar %s en %s (%s)", self.name, self.path, type(e).__name__)
+        data = json.loads(self.path.read_text(encoding="utf-8-sig"))
+        blob = data.get(self.name) if isinstance(data, dict) else None
+        if not isinstance(blob, str) or not blob:
             return None
+        return unprotect(blob).strip() or None

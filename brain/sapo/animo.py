@@ -32,6 +32,11 @@ BLUE = re.compile(
     r"\b(?:se murio|murio|fallecio) mi\b|\bmi \w+ (?:se murio|murio|fallecio)\b|\b(?:me corto|me termino|me dejo) mi (?:novi[oa]|pareja|espos[oa])\b|"
     r"\b(?:termine|cortamos|corte) con mi (?:novi[oa]|pareja|espos[oa])\b|\breprobe\b|\bme corrieron\b|\btengo ganas de llorar\b|\bestoy llorando\b|\btuve un (?:mal|pesimo) dia\b"
 )
+TEASE = re.compile(r"\b(?:a?(?:ja){2,}j?a*|(?:js){2,}j?|xd+|es broma|cotorreo)\b")
+HAHA = r"(?:a?(?:ja){2,}j?a*|(?:je){2,}j?e*|(?:ji){2,}j?i*|a?(?:ha){2,}h?|(?:js){2,}j?|ja(?:[\s,]+ja)+)"
+LAUGH = re.compile(rf"[¡\s]*\b{HAHA}\b[\s,.!…]*", re.I)
+GAG = re.compile(rf"[\s,;]*¡?\b(?:{HAHA}|x+d+)\b[\s,.!…]*", re.I)
+SERIOUS = ("insult", "insult_again", "hurt", "grudge", "threat", "blue")
 FUNNY = re.compile(r"\b(?:a?(?:ja){3,}j?a*|xd+|me muero de risa|que risa)\b")
 
 
@@ -49,7 +54,7 @@ def insulted(text: str) -> bool:
 def hears(text: str) -> str:
     t = flat(text)
     if insulted(text):
-        return "insult"
+        return "funny" if TEASE.search(t) else "insult"
     if THREAT.search(t):
         return "threat"
     if SORRY.search(t):
@@ -63,6 +68,101 @@ def hears(text: str) -> str:
     return ""
 
 
+def unlaugh(text: str) -> str:
+    def swap(m: re.Match[str]) -> str:
+        before, after = text[: m.start()].rstrip(), text[m.end() :].strip()
+        if not before:
+            return ""
+        if re.search(r"[.!…]", m.group(0)):
+            return " " if before[-1] in ".!?…" else ". "
+        return ", " if after and "," in m.group(0) else " "
+
+    if not GAG.search(text):
+        return text
+    out = " ".join(GAG.sub(swap, text).split())
+    out = re.sub(r"\s+([,.!?…;:])", r"\1", out)
+    out = re.sub(r"[,;](?=[.!?…])|(?<=[.!?…])[,;]", "", out)
+    out = re.sub(r"^[\s,.;:!?…]+", "", out)
+    if not re.search(r"\w", out):
+        return ""
+    return out[:1].upper() + out[1:] if text.lstrip("¡¿ ")[:1].isupper() else out
+
+
+def calm(text: str, keep: bool = False) -> tuple[str, bool]:
+    found = LAUGH.search(text) if keep else None
+    if found is None:
+        return unlaugh(text), False
+    laugh = re.sub(r"\w{7,}", lambda m: m.group(0)[:6], found.group(0).strip())
+    bits = (unlaugh(text[: found.start()]), laugh, unlaugh(text[found.end() :]))
+    return " ".join(b for b in bits if b), True
+
+
+TIC = re.compile(r",\s*(?:carnal|compa|bro)\b(?=\s*(?:[,.;:!?…]|$))", re.IGNORECASE)
+TAG = re.compile(r",\s*ya(?=\s*(?:[.;!?…]|$))", re.IGNORECASE)
+WEY = re.compile(r"(?:\b(?P<noun>este?|ese|est[ao]s|es[ao]s|un|unos|el|los|al|del|otro|otros|cada|ning[uú]n|alg[uú]n|cu[aá]l|muy|bien|tan|m[aá]s|qu[eé]|seas|eres|soy|es|pinche|pobre)\s+)?\b(?:w[eé]y|g[üu]ey)(?:e?s)?\b", re.IGNORECASE)
+
+
+def unwey(text: str) -> str:
+    if not WEY.search(text):
+        return text
+    out = WEY.sub(lambda m: m.group(0) if m.group("noun") else "\0", text)
+    if "\0" not in out:
+        return text
+    out = re.sub(r"(?:\s*,)?\s*\0(?=\s*[,.;:!?…]|\s*$)", "", out)
+    out = re.sub(r"\0\s*", "", out)
+    out = re.sub(r"^([\s¡¿]*)[,.;:…]+\s*", r"\1", " ".join(out.split()))
+    out = re.sub(r"([.!?…])\s*[,;:]\s*", r"\1 ", out)
+    out = re.sub(r"([¡¿])\s*[,;:]\s*", r"\1", out)
+    out = re.sub(r"[¡¿]\s*[!?]+", "", out).strip()
+    if not re.search(r"\w", out):
+        return ""
+    if text.lstrip("¡¿ ")[:1].isupper():
+        i = next(i for i, c in enumerate(out) if c.isalnum())
+        out = out[:i] + out[i].upper() + out[i + 1 :]
+    return re.sub(r"([.!?…]\s+[¡¿]*)([a-záéíóúñ])", lambda m: m.group(1) + m.group(2).upper(), out)
+
+
+class Giggle:
+    def __init__(self, gap: int = 6, close: int = 2, tics: int = 4) -> None:
+        self.tics = tics
+        self.quiet = tics
+        self.gap = gap
+        self.close = close
+        self.since = gap
+        self.open = False
+        self.done = False
+
+    def start(self, heard: str = "") -> None:
+        self.since += 1
+        self.quiet += 1
+        self.done = False
+        self.open = heard not in SERIOUS and self.since > (self.close if heard == "funny" else self.gap)
+
+    def shut(self) -> None:
+        self.open = False
+
+    def mood(self, mood: str) -> str:
+        if mood != "laugh":
+            return mood
+        if not self.open:
+            return "happy"
+        self.since = 0
+        return mood
+
+    def text(self, text: str) -> str:
+        out, laughed = calm(re.sub(r"^\s*[-–—_*#]{2,}\s*", "", text), self.open and not self.done)
+        if laughed:
+            self.done = True
+            self.since = 0
+        return TIC.sub(self.tic, TAG.sub("", unwey(out)))
+
+    def tic(self, m: re.Match[str]) -> str:
+        if self.quiet <= self.tics:
+            return ""
+        self.quiet = 0
+        return m.group(0)
+
+
 @dataclass(frozen=True)
 class Feeling:
     key: str = ""
@@ -71,7 +171,7 @@ class Feeling:
 
 
 class Temper:
-    def __init__(self, clock: Callable[[], float] = time.monotonic, lasts: float = 300.0, turns: int = 3) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic, lasts: float = 180.0, turns: int = 2) -> None:
         self.clock = clock
         self.lasts = lasts
         self.turns = turns
@@ -109,5 +209,5 @@ class Temper:
             self.left -= 1
             return Feeling("grudge", "annoyed", self.insults)
         if heard == "funny":
-            return Feeling("funny", "laugh")
+            return Feeling("funny", "happy")
         return Feeling()

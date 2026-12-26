@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
@@ -182,18 +183,14 @@ class VoiceConfig:
     enabled: bool = True
     wake: str = "oye sapo"
     engine: str = "gemini"
-    gemini_voice: str = "Puck"
+    gemini_voice: str = "Zephyr"
     voice: str = "ef_dora"
     pitch: float = 2.5
     speed: float = 1.08
-    gemini_pitch: float = 0.0
     gemini_speed: float = 1.0
-    live: bool = True
     live_timeout: float = 20.0
-    tts_model: str = "gemini-3.8-flash-tts"
     live_model: str = "gemini-3.8-live"
     mic: str = ""
-    speaker: str = ""
     stt: str = "rapido"
     wake_engine: str = "texto"
     wake_model: str = "tools/wake/salida/oye_sapo.onnx"
@@ -208,13 +205,12 @@ class VoiceConfig:
         if not isinstance(raw, dict):
             return d
         values: dict[str, Any] = {}
-        for key in ("wake", "voice", "tts_model", "live_model", "wake_model"):
+        for key in ("wake", "voice", "live_model", "wake_model"):
             v = raw.get(key)
             if isinstance(v, str) and v.strip():
                 values[key] = v.strip()
-        for key in ("mic", "speaker"):
-            if isinstance(raw.get(key), str):
-                values[key] = raw[key]
+        if isinstance(raw.get("mic"), str):
+            values["mic"] = raw["mic"]
         stt = raw.get("stt")
         if isinstance(stt, str) and stt.strip().lower() in ("preciso", "rapido"):
             values["stt"] = stt.strip().lower()
@@ -235,10 +231,9 @@ class VoiceConfig:
             if isinstance(v, str) and v.strip().lower() in names:
                 values["gemini_voice"] = names[v.strip().lower()]
                 break
-        for key in ("enabled", "live"):
-            if isinstance(raw.get(key), bool):
-                values[key] = raw[key]
-        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("gemini_pitch", -12, 12), ("gemini_speed", 0.5, 2), ("live_timeout", 5, 120), ("wake_threshold", 0.05, 1)):
+        if isinstance(raw.get("enabled"), bool):
+            values["enabled"] = raw["enabled"]
+        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("gemini_speed", 0.5, 2), ("live_timeout", 5, 120), ("wake_threshold", 0.05, 1)):
             v = raw.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high:
                 values[key] = float(v)
@@ -313,6 +308,23 @@ class PhoneConfig:
         name = raw.get("name")
         name = " ".join(name.split())[:40] if isinstance(name, str) else ""
         return cls(enabled, name)
+
+
+@dataclass(frozen=True)
+class RedesConfig:
+    discord: bool = True
+    instagram: bool = False
+    telegram: bool = False
+    messenger: bool = False
+    x: bool = False
+
+    @classmethod
+    def parse(cls, raw: Any) -> "RedesConfig":
+        names = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in raw.items() if k in names and isinstance(v, bool)}) if isinstance(raw, dict) else cls()
+
+    def on(self) -> tuple[str, ...]:
+        return tuple(k for k in self.__dataclass_fields__ if getattr(self, k))
 
 
 MAX_MACROS = 20
@@ -424,35 +436,44 @@ class LiveConfig:
     def __init__(self, path: Path | None = None):
         self.path = path or config_path()
         self.stamp: tuple[int, int] | None = None
+        self.sure = False
+        self.blind: Any = None
         self.brain = BrainConfig()
         self.voice = VoiceConfig()
         self.clips = ClipsConfig()
         self.phone = PhoneConfig()
+        self.redes = RedesConfig()
         self.avisos = AvisosConfig()
         self.macros: tuple[Macro, ...] = ()
         self.apps: tuple[AppRule, ...] = ()
         self.listeners: list[Callable[[BrainConfig], None]] = []
         self.poll()
+        for wait in (0.02, 0.05, 0.1, 0.2, 0.4):
+            if self.sure:
+                break
+            time.sleep(wait)
+            self.poll()
 
-    def current(self) -> tuple[int, int] | None:
+    def read(self) -> tuple[tuple[int, int] | None, Any]:
         try:
             st = self.path.stat()
-        except OSError:
-            return None
-        return st.st_mtime_ns, st.st_size
+        except (FileNotFoundError, NotADirectoryError):
+            return None, {}
+        stamp = st.st_mtime_ns, st.st_size
+        return stamp, None if stamp == self.stamp else json.loads(self.path.read_text(encoding="utf-8-sig"))
 
     def poll(self) -> bool:
-        stamp = self.current()
+        try:
+            stamp, raw = self.read()
+        except (OSError, ValueError) as e:
+            if self.blind != str(e):
+                self.blind = str(e)
+                log.warning("config.json ilegible (%s), sigo con la anterior", e)
+            return False
+        self.sure, self.blind = True, None
         if stamp == self.stamp:
             return False
         self.stamp = stamp
-        raw: Any = {}
-        if stamp is not None:
-            try:
-                raw = json.loads(self.path.read_text(encoding="utf-8-sig"))
-            except (OSError, ValueError) as e:
-                log.warning("config.json ilegible (%s), sigo con la anterior", e)
-                return False
         section = raw if isinstance(raw, dict) else {}
         new = BrainConfig.parse(section.get("brain"))
         voice = VoiceConfig.parse(section.get("voice"))
@@ -462,6 +483,7 @@ class LiveConfig:
         self.voice = voice
         self.clips = clips
         self.phone = phone
+        self.redes = RedesConfig.parse(section.get("redes"))
         self.macros = parse_macros(section.get("macros"))
         self.apps = parse_apps(section.get("apps"))
         self.avisos = AvisosConfig.parse(section.get("avisos"))

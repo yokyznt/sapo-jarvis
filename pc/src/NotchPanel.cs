@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 
@@ -19,7 +20,7 @@ public sealed partial class Notch
     static readonly (string Id, string Icon, string Name)[] Tools =
     {
         ("captura", "camera", "Captura"), ("portapapeles", "clipboard", "Portapapeles"), ("silenciar", "volume-x", "Silenciar"), ("bajar", "chevron-down", "Bajar volumen"), ("subir", "chevron-up", "Subir volumen"), ("escritorio", "square", "Escritorio"),
-        ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("calma", "moon", "Calma"),
+        ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("cursor", "mouse-pointer-2", "Cursor"), ("calma", "moon", "Calma"),
     };
     static readonly Dictionary<string, string> Blocks = new()
     {
@@ -27,15 +28,15 @@ public sealed partial class Notch
         ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
-        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_calma"] = "herramienta",
-        ["lista_copiados"] = "copiados", ["salidas"] = "salidas", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
+        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_cursor"] = "herramienta", ["t_calma"] = "herramienta",
+        ["lista_copiados"] = "copiados", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
     };
     static readonly Dictionary<string, string[]> DefContent = new()
     {
         ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
         ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
-        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_calma" },
-        ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "salidas", "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
+        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma" },
+        ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
     };
     const float CalW = 206f, CalH = 210f;
     static readonly string[] LongMonths = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
@@ -51,7 +52,7 @@ public sealed partial class Notch
 
     readonly List<HitBox> _hits = new();
     Action _pending;
-    int _hot = -1, _diskFree, _calShift, _noticeAt, _clipAt, _pomo;
+    int _hot = -1, _diskFree, _calShift, _noticeAt, _clipAt, _appAt, _pomo;
     float _oy, _pageT = 1f, _tabX = -1f, _tabV, _tabGoal, _slide;
     bool _bottom, _useClaude = true, _useCodex = true;
     string _page = "inicio", _pagesKey = "?";
@@ -110,6 +111,8 @@ public sealed partial class Notch
             _pageT = 0f;
             _noticeAt = 0;
             _clipAt = 0;
+            _appAt = 0;
+            _outFor = "";
             _calShift = 0;
         }
         _detail = true;
@@ -117,6 +120,7 @@ public sealed partial class Notch
 
     void StepPage(float dt)
     {
+        if (_kind != NotchKind.Detail) _outFor = "";
         _pageT = Mathf.Min(1f, _pageT + dt / 0.18f);
         _tabGoal = Mathf.Max(0, _pages.IndexOf(_page)) * 34f;
         if (_tabX < 0f || _kind != NotchKind.Detail) { _tabX = _tabGoal; _tabV = 0f; }
@@ -169,13 +173,19 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images" };
 
     public void DemoStep(string id)
     {
         _detail = Array.IndexOf(AllPages, id) >= 0;
         if (_detail) Go(id);
+        if (id == "elegir")
+        {
+            Go("volumen");
+            _outFor = "juego";
+        }
         if (id == "juego") StartGame();
+        if (id == "Images" && System.Environment.GetEnvironmentVariable("SAPO_IMAGENES") is { Length: > 0 } sample) ShowPictures(JsonDocument.Parse(sample).RootElement);
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
         if (_ia.Count > 0) return;
         _ia.Add(new IaRow("Claude Code", "claude", 38f, 61f, DateTimeOffset.Now.AddMinutes(134)));
@@ -307,7 +317,7 @@ public sealed partial class Notch
     void PaintAlert(Rect2 r, float a)
     {
         bool rem = _alertKind == "reminder";
-        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
+        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "audio" => ("volume-2", Where("volumen", "apps_audio")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
         Hit(r.Grow(-3f), () =>
         {
             if (_alertKind is "hermes" or "ask")
@@ -711,7 +721,7 @@ public sealed partial class Notch
     void PaintTool(string id, Rect2 r, float a)
     {
         var t = Array.Find(Tools, x => "t_" + x.Id == id);
-        bool lit = t.Id == "calma" && _in.Calm, off = _in.Game && t.Id is not "calma" || t.Id == "chat" && _in.Docked;
+        bool lit = t.Id == "calma" && _in.Calm || t.Id == "cursor" && _in.Hand, off = _in.Game && t.Id is not ("calma" or "cursor") || t.Id == "chat" && _in.Docked;
         Round(r, 12, lit ? new Color(Red, a) : new Color(Tile, Tile.A * a));
         Hit(r, () =>
         {
@@ -719,9 +729,10 @@ public sealed partial class Notch
             var clips = Where("portapapeles", "lista_copiados");
             if (t.Id == "chat") _event = NotchEvent.Chat;
             else if (t.Id == "calma") _event = NotchEvent.Calm;
+            else if (t.Id == "cursor") _event = NotchEvent.Cursor;
             else if (t.Id == "portapapeles" && Has(clips, "lista_copiados") && clips != _page && !NotchData.ClipsOff) { Go(clips); return; }
             else NotchTools.Run(t.Id, _hwnd);
-            if (t.Id is "captura" or "portapapeles" or "chat") { _hover = _detail = false; }
+            if (t.Id is "captura" or "portapapeles" or "chat" or "cursor") { _hover = _detail = false; }
         }, a, 12);
         var ink = lit ? OnAccent : off ? Dim : Colors.White;
         Ico(t.Icon, new Vector2(r.GetCenter().X, r.Position.Y + 25f), 20f, new Color(ink, a));
@@ -773,7 +784,6 @@ public sealed partial class Notch
         "" => false,
         "cancion" => NotchData.HasMusic,
         "baterias" => NotchData.Batteries.Count > 0,
-        "salidas" => NotchData.HasAudio && NotchData.Outs.Count > 0,
         "barra" => id != "b_bateria" || SysStats.Battery >= 0,
         "ia" => _ia.Count > 0,
         "dato" => StatOf(id, out _, out _, out _),
@@ -800,7 +810,7 @@ public sealed partial class Notch
         "reproductor" => NotchData.HasMusic ? 124f : 84f,
         "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
         "copiados" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
-        "apps" => !NotchData.HasAudio || NotchData.Outs.Count == 0 ? 84f : Mathf.Max(1, Mathf.Min(AppRows, NotchData.Apps.Count)) * 44f - Pad,
+        "apps" => AppsTall(),
         "cuentas" => _ia.Count == 0 ? 84f : Mathf.Min(6, _ia.Count) * IaRowH - Pad,
         "calendario" => CalH,
         "horas" => 96f,
@@ -809,7 +819,6 @@ public sealed partial class Notch
         "grafica" => 72f,
         "barra" or "baterias" => 40f,
         "herramienta" => 66f,
-        "salidas" => 28f,
         "juego" => GameH,
         _ => TileH,
     };
@@ -834,7 +843,9 @@ public sealed partial class Notch
         {
             var kind = KindOf(ids[at]);
             if (narrow && (kind is "calendario" or "apps" or "juego")) break;
-            int n = 1, most = Most(kind, narrow), start = at;
+            int n = 1, most = Most(kind, narrow), start = at, run = 1;
+            while (at + run < ids.Count && KindOf(ids[at + run]) == kind) run++;
+            if (kind == "herramienta") most = Mathf.CeilToInt(run / Mathf.Ceil(run / (float)most));
             while (n < most && at + n < ids.Count && KindOf(ids[at + n]) == kind) n++;
             float want = Tall(kind), tall = Mathf.Min(want, Least(kind)), next = used + (rows.Count > 0 ? Pad : 0f) + tall;
             if (next > room) break;
@@ -890,7 +901,6 @@ public sealed partial class Notch
                 case "baterias": PaintBatteries(x, y, rw, a); break;
                 case "herramienta": PaintTool(s.Id, r, a); break;
                 case "copiados": PageClips(x, y, rw, h, a); break;
-                case "salidas": PaintOuts(x, y, rw, a); break;
                 case "apps": PageVolume(x, y, rw, h, a); break;
                 case "juego": _arenaY = y; PageGame(x, y, rw, a); break;
                 case "cuentas": PageIa(x, y, rw, h, a); break;

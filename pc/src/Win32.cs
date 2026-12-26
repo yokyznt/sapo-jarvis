@@ -22,6 +22,8 @@ public static class Win32
     public const long WS_EX_TOOLWINDOW = 0x80;
     public const long WS_EX_APPWINDOW = 0x40000;
     public const long WS_EX_NOACTIVATE = 0x08000000;
+    public const long WS_EX_LAYERED = 0x80000;
+    public const long WS_EX_TRANSPARENT = 0x20;
     public const uint SWP_NOSIZE = 0x1;
     public const uint SWP_NOZORDER = 0x4;
     public const uint SWP_NOACTIVATE = 0x10;
@@ -99,4 +101,43 @@ public static class Win32
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
 
     public static bool KeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct CURSORINFO { public int Size, Flags; public IntPtr Cursor; public POINT At; }
+
+    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO info);
+    [DllImport("user32.dll")] static extern bool GetClipCursor(out RECT r);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint key, byte alpha, uint flags);
+
+    public static bool CursorHidden()
+    {
+        var info = new CURSORINFO { Size = Marshal.SizeOf<CURSORINFO>() };
+        return GetCursorInfo(ref info) && info.Flags == 0;
+    }
+
+    public static bool CursorCaged() => GetClipCursor(out var r) && (r.Right - r.Left < GetSystemMetrics(78) || r.Bottom - r.Top < GetSystemMetrics(79));
+
+    public static void Layer(IntPtr h)
+    {
+        SetWindowLongPtr(h, GWL_EXSTYLE, (IntPtr)((long)GetWindowLongPtr(h, GWL_EXSTYLE) | WS_EX_LAYERED));
+        SetLayeredWindowAttributes(h, 0, 255, 2);
+    }
+
+    public static void PassMouse(IntPtr h, bool on)
+    {
+        long was = (long)GetWindowLongPtr(h, GWL_EXSTYLE);
+        if ((was & WS_EX_LAYERED) == 0) Layer(h);
+        long ex = (was | WS_EX_LAYERED) & ~WS_EX_TRANSPARENT | (on ? WS_EX_TRANSPARENT : 0);
+        if (ex != was) SetWindowLongPtr(h, GWL_EXSTYLE, (IntPtr)ex);
+    }
+
+    public static bool Above(IntPtr a, IntPtr b)
+    {
+        int left = 2000;
+        for (var h = GetWindow(b, 3); h != IntPtr.Zero && left-- > 0; h = GetWindow(h, 3))
+            if (h == a) return true;
+        return false;
+    }
 }

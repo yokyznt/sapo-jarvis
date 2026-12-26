@@ -117,7 +117,7 @@ def test_listener_two_steps_and_timeout():
     vad.segments = [np.zeros(10)]
     assert lis.feed(np.zeros(10)) == [listening(True)]
     now[0] = 6
-    assert lis.feed(np.zeros(10)) == [listening(False)]
+    assert lis.feed(np.zeros(10)) == [listening(False, True)]
     assert not lis.armed
 
 
@@ -290,11 +290,13 @@ async def test_voice_client_end_to_end(engines):
                 await asyncio.sleep(0.05)
             task.cancel()
     kinds = [m["type"] for _, m in received]
-    assert kinds[:3] == ["listening", "listening", "chat"]
-    assert normalize(received[2][1]["text"]) == "que hora es"
+    first = kinds.index("chat")
+    heard = [m["on"] for _, m in received[:first]]
+    assert set(kinds[:first]) == {"listening"} and heard[0] is True and heard[-1] is False
+    assert normalize(received[first][1]["text"]) == "que hora es"
     assert speaker.played and all(speaker.mic.muted_while_playing)
     assert not mic.muted.is_set()
-    print(f"\nchat enviado {received[2][0] - end_of_speech:.2f}s tras encolar el audio | tts primer audio {speaker.last_first_audio * 1000:.0f} ms")
+    print(f"\nchat enviado {received[first][0] - end_of_speech:.2f}s tras encolar el audio | tts primer audio {speaker.last_first_audio * 1000:.0f} ms")
 
 
 def speech_like(seconds, fade=0.3, seed=0):

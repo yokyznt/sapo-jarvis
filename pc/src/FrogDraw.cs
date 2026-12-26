@@ -47,6 +47,7 @@ public partial class Frog
         var toCursor = Toward(_cursor);
         if (_tonguePhase >= 0) _gazeTarget = Toward(_tip);
         else if (_state == State.Air) _gazeTarget = new Vector2(Mathf.Sign(_vel.X) * 0.6f, _vel.Y > 0 ? 0.6f : -0.5f);
+        else if (_handOut) _gazeTarget = Toward(_handAt);
         else if (_attentT > 0f) _gazeTarget = Vector2.Zero;
         else if (ReactGaze(dt)) { }
         else if (AnimGaze(out var ag)) _gazeTarget = ag;

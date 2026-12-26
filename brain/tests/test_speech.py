@@ -1,27 +1,14 @@
-import base64
 import json
-import time
+from types import SimpleNamespace
 
-import httpx
 import numpy as np
 import pytest
 
-from sapo.config import LiveConfig
+from sapo.config import LiveConfig, VoiceConfig
 from sapo.protocol import mouth, quiet, relayed
-from sapo.voice.client import Speaker, should_speak
-from sapo.voice.speech import GeminiTts, LiveTts, TtsCache, TtsError, Voice, mouth_levels, similar
-
-KEY = "FAKE-key-para-pruebas-0000"
-
-
-def pcm_response(seconds=0.5, rate=24000):
-    t = np.arange(int(rate * seconds)) / rate
-    pcm = (np.sin(2 * np.pi * 220 * t) * 0.5 * 32767).astype("<i2").tobytes()
-    return {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": f"audio/L16;codec=pcm;rate={rate}", "data": base64.b64encode(pcm).decode()}}]}}]}
-
-
-def client_with(handler):
-    return httpx.Client(transport=httpx.MockTransport(handler))
+from sapo.voice.acting import LOUD, RATE, Level, loudness, soft
+from sapo.voice.client import Speaker, build_voice, should_speak
+from sapo.voice.speech import LIVE_READER, TtsCache, Voice, calm, live_setup, mouth_levels, reader
 
 
 class FakeLocal:
@@ -35,121 +22,23 @@ class FakeLocal:
         return np.zeros(2400, dtype=np.float32), self.rate
 
 
-def test_gemini_tts_request_and_audio():
-    seen = {}
+def test_local_voice_does_not_read_tags():
+    class Reads(FakeLocal):
+        def synth(self, text):
+            self.text = text
+            return super().synth(text)
 
-    def handler(req):
-        seen["url"] = str(req.url)
-        seen["key"] = req.headers.get("x-goog-api-key")
-        seen["body"] = json.loads(req.content)
-        return httpx.Response(200, json=pcm_response())
-
-    tts = GeminiTts(lambda: KEY, "gemini-3.8-flash-lite-tts", "Puck", client=client_with(handler))
-    samples, rate = tts.synth("hola")
-    assert rate == 24000 and samples.size == 12000 and 0.4 < np.max(np.abs(samples)) <= 0.51
-    assert KEY not in seen["url"] and seen["key"] == KEY
-    assert seen["url"].endswith("/models/gemini-3.8-flash-lite-tts:generateContent")
-    cfg = seen["body"]["generationConfig"]
-    assert cfg["responseModalities"] == ["AUDIO"]
-    assert cfg["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Puck"
-    assert seen["body"]["contents"][0]["parts"][0]["text"] == "hola"
+    local = Reads()
+    Voice(local, lambda: "local").synth("[laughing] Hola, sapo.")
+    assert local.text == "Hola, sapo." and local.calls == 1
 
 
-@pytest.mark.parametrize("status", [400, 403, 429, 500])
-def test_gemini_tts_errors_never_leak_key(status):
-    tts = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(lambda r: httpx.Response(status, text=KEY)), fallbacks=())
-    with pytest.raises(TtsError) as e:
-        tts.synth("hola")
-    assert KEY not in str(e.value)
-    assert not tts.available()
-
-
-def test_gemini_network_error_backoff():
-    def boom(req):
-        raise httpx.ConnectError("sin red")
-
-    tts = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(boom))
-    with pytest.raises(TtsError):
-        tts.synth("hola")
-    assert tts.down_until - time.monotonic() > 20
-
-
-def test_voice_falls_back_to_local_without_key():
-    local = FakeLocal()
-    v = Voice(local, GeminiTts(lambda: None, "m", "Puck", client=client_with(lambda r: httpx.Response(200))), TtsCache(), lambda: "gemini")
-    v.synth("hola")
-    assert local.calls == 1 and v.last_engine == "local"
-
-
-def test_voice_rotates_models_and_never_uses_robot():
-    seen = []
-
-    def handler(req):
-        model = req.url.path.rsplit("/", 1)[-1].split(":")[0]
-        seen.append(model)
-        return httpx.Response(429) if model == "lite" else httpx.Response(200, json=pcm_response())
-
-    local = FakeLocal()
-    g = GeminiTts(lambda: KEY, "lite", "Puck", client=client_with(handler), fallbacks=("flash", "otro"))
-    v = Voice(local, g, TtsCache(), lambda: "gemini")
-    v.synth("hola")
-    assert v.last_engine == "gemini" and g.used == "flash" and local.calls == 0
-    v.synth("adiós")
-    assert seen == ["lite", "flash", "flash"]
-    v.synth("Hola ")
-    assert v.last_engine == "gemini-cache" and len(seen) == 3
-
-
-def test_voice_waits_for_cooldown_then_speaks():
-    now = {"t": 0.0}
-    state = {"busy": True}
-
-    def handler(req):
-        return httpx.Response(429) if state["busy"] else httpx.Response(200, json=pcm_response())
-
-    def sleep(sec):
-        now["t"] += sec
-        state["busy"] = False
-
-    local = FakeLocal()
-    g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(handler), fallbacks=(), clock=lambda: now["t"])
-    g.rest = lambda model, base: g.model_down.__setitem__(model, now["t"] + 5.0)
-    v = Voice(local, g, TtsCache(), lambda: "gemini", patience=12.0, sleep=sleep)
-    v.synth("hola")
-    assert v.last_engine == "gemini" and local.calls == 0 and now["t"] == 5.0
-
-
-def test_voice_silent_instead_of_robot_when_all_down():
-    now = {"t": 0.0}
-
-    def sleep(sec):
-        now["t"] += sec
-
-    local = FakeLocal()
-    g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(lambda r: httpx.Response(503)), fallbacks=("n",), clock=lambda: now["t"])
-    v = Voice(local, g, TtsCache(), lambda: "gemini", patience=12.0, sleep=sleep)
-    with pytest.raises(TtsError):
-        v.synth("hola")
-    assert local.calls == 0 and v.last_engine == "silencio" and now["t"] <= 12.0
-
-
-def test_voice_offline_is_silent_fast():
-    def boom(req):
-        raise httpx.ConnectError("sin red")
-
-    slept = []
-    local = FakeLocal()
-    v = Voice(local, GeminiTts(lambda: KEY, "m", "Puck", client=client_with(boom)), TtsCache(), lambda: "gemini", sleep=slept.append)
-    with pytest.raises(TtsError):
-        v.synth("hola")
-    assert local.calls == 0 and slept == []
-
-
-def test_voice_local_engine_skips_gemini():
-    local = FakeLocal()
-    g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(lambda r: pytest.fail("no debía llamar")))
-    Voice(local, g, TtsCache(), lambda: "local").synth("hola")
-    assert local.calls == 1
+def test_the_voice_is_always_asked_the_same_way():
+    setup = live_setup("m", "Zephyr", reader("mexicano"))["setup"]
+    assert setup["generationConfig"]["temperature"] == 0.0
+    assert setup["systemInstruction"]["parts"][0]["text"] == LIVE_READER
+    assert "el mismo tono, el mismo volumen" in LIVE_READER
+    assert VoiceConfig().gemini_voice == "Zephyr"
 
 
 def test_cache_roundtrip_and_limit():
@@ -217,116 +106,89 @@ def test_smooth_edges_no_jump_at_ends():
     assert out[1200] == pytest.approx(0.8)
 
 
-def test_gemini_wav_with_metadata_is_trimmed():
-    import struct
-    from sapo.voice.speech import decode_audio
-    pcm = (np.sin(np.arange(2400) / 5) * 8000).astype("<i2").tobytes()
-    meta = b"caBX" + b"\xa3c2pa.trainedAlgorithmicMedia" * 20
-    fmt = struct.pack("<HHIIHH", 1, 1, 24000, 48000, 2, 16)
-    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(pcm)) + pcm + b"C2PA" + struct.pack("<I", len(meta)) + meta
-    raw = b"RIFF" + struct.pack("<I", len(body)) + body
-    out, rate = decode_audio(raw, "audio/wav")
-    assert rate == 24000 and out == pcm
+@pytest.mark.parametrize("text,said", [
+    ("¡Ay, qué miedo! ¿Qué fue ese ruido?", "Ay, qué miedo. ¿Qué fue ese ruido?"),
+    ("¡¡Gol!!", "Gol."),
+    ("¡Uy!... ya ni modo.", "Uy. ya ni modo."),
+    ("¿¡Qué!? No.", "¿Qué? No."),
+    ("¡Hola!, ¿cómo estás?", "Hola, ¿cómo estás?"),
+    ("Son las 8:15, ya vete.", "Son las 8:15, ya vete."),
+])
+def test_shouts_are_read_calmly(text, said):
+    assert calm(text) == said
 
 
-def test_gemini_tts_wav_response_decodes():
-    import struct
-    pcm = (np.sin(np.arange(4800) / 5) * 8000).astype("<i2").tobytes()
-    fmt = struct.pack("<HHIIHH", 1, 1, 24000, 48000, 2, 16)
-    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(pcm)) + pcm + b"C2PA" + struct.pack("<I", 8) + b"x" * 8
-    raw = b"RIFF" + struct.pack("<I", len(body)) + body
-    resp = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(raw).decode()}}]}}]}
-    seen = {}
-    def handler(req):
-        seen["body"] = json.loads(req.content)
-        return httpx.Response(200, json=resp)
-    s, rate = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(handler)).synth("hola")
-    assert rate == 24000 and len(s) == 4800 and np.abs(s).max() < 0.3
-    assert seen["body"]["contents"][0]["parts"][0]["text"] == "hola"
+def test_without_key_the_voice_is_always_the_local_one():
+    key = {"v": None}
+    voice = build_voice(SimpleNamespace(voz="ef_dora"), SimpleNamespace(voice=VoiceConfig()), lambda: key["v"])
+    assert voice.engine() == "local"
+    key["v"] = "k"
+    assert voice.engine() == "gemini"
 
 
-class FakeLiveWs:
-    def __init__(self, said, pcm_len=24000, setup=True):
-        self.said = said
-        self.pcm_len = pcm_len
-        self.setup = setup
-        self.sent = []
-        self.out = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def send(self, raw):
-        msg = json.loads(raw)
-        self.sent.append(msg)
-        if "setup" in msg:
-            self.out = [json.dumps({"setupComplete": {}} if self.setup else {"nope": 1})]
-        else:
-            audio = base64.b64encode((np.ones(self.pcm_len, dtype="<i2") * 1000).tobytes()).decode()
-            self.out += [
-                json.dumps({"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": audio}}]}}}),
-                json.dumps({"serverContent": {"outputTranscription": {"text": self.said}}}),
-                json.dumps({"serverContent": {"turnComplete": True}}),
-            ]
-
-    def recv(self, timeout=None):
-        return self.out.pop(0)
+def speech(seconds, level, hz=180.0):
+    t = np.arange(int(RATE * seconds)) / RATE
+    return (np.sin(2 * np.pi * hz * t) * (0.55 + 0.45 * np.sin(6 * np.pi * t)) * level).astype(np.float32)
 
 
-def test_live_reads_exact_text():
-    socks = []
-
-    def connect(url, key):
-        socks.append(FakeLiveWs("¡Órale! Ya son las cinco."))
-        return socks[-1]
-
-    live = LiveTts(lambda: KEY, "gemini-3.8-live", "Aoede", connect=connect)
-    samples, rate = live.synth("Órale, ya son las cinco")
-    assert rate == 24000 and samples.size == 24000
-    setup = socks[0].sent[0]["setup"]
-    assert setup["model"] == "models/gemini-3.8-live"
-    assert setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
-    assert socks[0].sent[1] == {"realtimeInput": {"text": "Órale, ya son las cinco"}}
+def leveled(samples, block=1920):
+    return np.concatenate(list(Level().run(samples[i : i + block] for i in range(0, samples.size, block))))
 
 
-def test_live_rejects_paraphrase():
-    live = LiveTts(lambda: KEY, "m", "Aoede", connect=lambda u, k: FakeLiveWs("Claro, con gusto te ayudo con lo que necesites hoy"))
-    with pytest.raises(TtsError):
-        live.synth("ya son las cinco")
-    assert not live.available()
+@pytest.mark.parametrize("level", [0.15, 0.3, 0.6, 0.95])
+def test_every_phrase_is_equally_loud(level):
+    out = leveled(speech(2.0, level))
+    assert out.size == 2 * RATE
+    assert 20 * np.log10(loudness(out) / LOUD) == pytest.approx(0.0, abs=1.0)
 
 
-def test_similar_ignores_accents_and_punctuation():
-    assert similar("¡Órale! Ya son las 5.", "orale ya son las 5") == 1.0
-    assert similar("hola", "") == 0.0
+def test_level_never_jumps_inside_a_phrase():
+    x = np.concatenate([np.full(RATE, 0.1), np.full(RATE * 2, 0.4)]).astype(np.float32)
+    db = 20 * np.log10(leveled(x) / x)[::480]
+    assert np.abs(np.diff(db)).max() < 0.07 and db[0] - db[-1] > 3
 
 
-def test_voice_uses_live_when_tts_quota_is_gone():
-    local = FakeLocal()
-    g = GeminiTts(lambda: KEY, "m", "Aoede", client=client_with(lambda r: httpx.Response(429)), fallbacks=())
-    live = LiveTts(lambda: KEY, "live", "Aoede", connect=lambda u, k: FakeLiveWs("hola sapito"))
-    v = Voice(local, g, TtsCache(), lambda: "gemini", live=live, sleep=lambda s: None)
-    samples, rate = v.synth("hola sapito")
-    assert v.last_engine == "live" and local.calls == 0 and rate == 24000
-    v.synth("hola sapito")
-    assert v.last_engine == "gemini-cache"
+def test_peaks_are_rounded_instead_of_cut():
+    x = np.array([0.0, 0.5, -0.7, 1.2, 3.0, -3.0], dtype=np.float32)
+    out = soft(x)
+    assert np.array_equal(out[:3], x[:3])
+    assert 0.8 < out[3] < out[4] < 0.98 and out[5] == -out[4]
 
 
-def test_accent_changes_cache_key_but_never_the_spoken_text():
-    sent = []
+@pytest.mark.parametrize("size", [0, 1, 479, 500, 30000])
+def test_level_keeps_every_sample(size):
+    assert sum(o.size for o in Level().run([np.zeros(size, dtype=np.float32)])) == size
 
-    def handler(request):
-        sent.append(json.loads(request.content))
-        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;rate=24000", "data": base64.b64encode(b"\x10\x00" * 4800).decode()}}]}}]})
 
-    g = GeminiTts(lambda: KEY, "m", "Puck", client=client_with(handler), fallbacks=())
-    cache = TtsCache()
-    v = Voice(None, g, cache, lambda: "gemini")
-    v.synth("hola")
-    g.style = "argentino"
-    v.synth("hola")
-    assert len(sent) == 2 and all(b["contents"][0]["parts"][0]["text"] == "hola" and "systemInstruction" not in b for b in sent)
-    assert g.cache_voice() == "Puck|argentino" and len(cache.items) == 2
+def test_half_written_config_does_not_change_the_voice(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    good = json.dumps({"voice": {"gemini_voice": "Leda"}})
+    path.write_text(good[:12], encoding="utf-8")
+    naps = []
+
+    def nap(seconds):
+        naps.append(seconds)
+        if len(naps) == 2:
+            path.write_text(good, encoding="utf-8")
+
+    monkeypatch.setattr("sapo.config.time", SimpleNamespace(sleep=nap))
+    conf = LiveConfig(path)
+    assert conf.voice.gemini_voice == "Leda" and len(naps) == 2
+    path.write_text("", encoding="utf-8")
+    assert not conf.poll() and conf.voice.gemini_voice == "Leda"
+    path.write_text(json.dumps({"voice": {"gemini_voice": "Iapetus"}}), encoding="utf-8")
+    assert conf.poll() and conf.voice.gemini_voice == "Iapetus"
+
+
+def test_locked_config_is_read_again(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"voice": {"gemini_voice": "Leda"}}), encoding="utf-8")
+    read, fails = type(path).read_text, [PermissionError("ocupado"), PermissionError("ocupado")]
+
+    def locked(self, *args, **kw):
+        if self == path and fails:
+            raise fails.pop()
+        return read(self, *args, **kw)
+
+    monkeypatch.setattr(type(path), "read_text", locked)
+    assert LiveConfig(path).voice.gemini_voice == "Leda" and not fails

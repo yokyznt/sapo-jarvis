@@ -31,6 +31,7 @@
 <button role="tab" data-tab="clips"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/></svg>Clips</button>
 <button role="tab" data-tab="celular"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>Celular</button>
 <button role="tab" data-tab="whatsapp"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8.2 18.8z"/><path d="M9 10h6M9 13h4"/></svg>WhatsApp</button>
+<button role="tab" data-tab="redes"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="17" cy="6" r="2.6"/><circle cx="17" cy="18" r="2.6"/><path d="M8.4 10.8l6.3-3.5M8.4 13.2l6.3 3.5"/></svg>Redes</button>
 <button role="tab" data-tab="general"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg>General</button>
 </nav>
 <p class="saved" id="saved" aria-live="polite"><i></i><span>Guardado</span></p>
@@ -102,7 +103,7 @@
 <div class="group">
 <h2>Comportamiento</h2>
 <div class="row"><div class="lbl"><h3>Animación</h3></div><div class="seg" data-bind="pc.notch_anim"><button data-v="suave">Suave</button><button data-v="rebote">Rebote</button><button data-v="rapida">Rápida</button></div></div>
-<div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Encima de los juegos</h3><p class="hint">También en videos y pantalla completa. Mientras juegas solo se ve: el mouse lo atraviesa.</p></div><label class="switch"><input type="checkbox" data-bind="pc.notch_siempre" aria-label="Encima de los juegos"><span></span></label></div>
 <div class="row"><div class="lbl"><h3>Segundos en el reloj</h3></div><label class="switch"><input type="checkbox" data-bind="pc.notch_segundos" aria-label="Segundos"><span></span></label></div>
 </div>
 </section>
@@ -145,22 +146,14 @@
 <section id="tab-voz" class="tab" role="tabpanel" hidden>
 <header class="head"><h1>Voz y oído</h1><p>Cómo suena y cuándo te escucha.</p></header>
 <div class="group" id="his-voice">
-<div class="row top"><div class="lbl"><h2>Su voz</h2><p class="hint" id="voice-hint" aria-live="polite"></p></div><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
+<div class="row top"><div class="lbl"><h2>Su voz</h2><p class="hint" id="voice-hint" aria-live="polite"></p></div><button class="btn small" id="voice-test">Probar</button><label class="switch"><input type="checkbox" data-bind="voice.enabled" aria-label="Hablar en voz alta"><span></span></label></div>
 <div id="talk-more">
-<div class="try">
-<div class="keyline"><input type="text" id="try-text" class="field" maxlength="160" spellcheck="false" aria-label="Frase de prueba"><button class="btn primary" id="voice-test">Probar</button></div>
-<div class="moods" id="try-mood" role="group" aria-label="Ánimo de la prueba"></div>
-</div>
-<div class="vhead"><div class="seg" id="voice-filter"><button data-v="">Todas</button><button data-v="f">Agudas</button><button data-v="m">Graves</button></div><button class="btn small" id="voice-lucky">Sorpréndeme</button></div>
 <div class="vgrid" id="voices" role="radiogroup" aria-label="Voz"></div>
-<div class="row"><div class="lbl"><h3>Estilo</h3></div><div class="seg" id="voice-style"></div></div>
-<div class="duo">
-<div class="row"><h3>Tono</h3><div class="range"><input type="range" min="-6" max="8" step="0.5" data-bind="voice.gemini_pitch" data-type="float" data-fmt="st" id="v-pitch" aria-label="Tono"><output></output></div></div>
-<div class="row"><h3>Velocidad</h3><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.gemini_speed" data-type="float" data-fmt="x" id="v-speed" aria-label="Velocidad"><output></output></div></div>
-<div class="row" id="accent-row"><h3>Acento</h3><select data-bind="brain.accent" data-static aria-label="Acento"><option value="mexicano">Mexicano</option><option value="argentino">Argentino</option><option value="espanol">Español</option><option value="colombiano">Colombiano</option><option value="chileno">Chileno</option><option value="neutro">Neutro</option></select></div>
-<div class="row"><h3>Altavoz</h3><div class="pick"><select id="speaker" data-bind="voice.speaker" aria-label="Altavoz"></select><button class="btn icon" data-refresh aria-label="Volver a buscar dispositivos" title="Volver a buscar dispositivos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></div>
-</div>
+<div class="row"><div class="lbl"><h3>Velocidad</h3></div><div class="range"><input type="range" min="0.7" max="1.5" step="0.01" data-bind="voice.gemini_speed" data-type="float" data-fmt="x" id="v-speed" aria-label="Velocidad"><output></output></div></div>
+<details class="more"><summary>Más opciones</summary>
+<div class="row" id="accent-row"><div class="lbl"><h3>Acento</h3></div><select data-bind="brain.accent" data-static aria-label="Acento"><option value="mexicano">Mexicano</option><option value="argentino">Argentino</option><option value="espanol">Español</option><option value="colombiano">Colombiano</option><option value="chileno">Chileno</option><option value="neutro">Neutro</option></select></div>
 <div class="row"><div class="lbl"><h3>Motor</h3><p class="hint" id="motor-hint"></p></div><div class="seg" data-bind="voice.engine"><button data-v="gemini">Gemini</button><button data-v="local">Local</button></div></div>
+</details>
 </div>
 </div>
 <div class="group">
@@ -307,6 +300,29 @@
 <li>Si no entiende tu orden a la primera, esa frase sí va a Gemini para interpretarla.</li>
 <li>Siempre te enseña el mensaje y espera tu sí antes de mandarlo.</li>
 <li>Al desvincular se borra la sesión de esta PC.</li>
+</ul>
+</div>
+</section>
+
+<section id="tab-redes" class="tab" role="tabpanel" hidden>
+<header class="head"><h1>Redes</h1><p>Di «mándale a Juan por Discord que ya llegué».</p></header>
+<div class="group">
+<h2>Tus cuentas</h2>
+<div class="row"><div class="lbl"><h3>WhatsApp</h3><p class="hint">Se vincula con un código.</p></div><button class="btn small" id="go-wa">Conectar</button></div>
+<div class="row"><div class="lbl"><h3>Discord</h3><p class="hint">Usa tu app de Discord. Pasa al frente uno o dos segundos al escribir.</p></div><button class="btn small" data-net="discord" aria-label="Entrar a Discord">Entrar</button><label class="switch"><input type="checkbox" data-bind="redes.discord" aria-label="Mandar mensajes por Discord"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Instagram</h3><p class="hint">En tu navegador.</p></div><button class="btn small" data-net="instagram" aria-label="Entrar a Instagram">Entrar</button><label class="switch"><input type="checkbox" data-bind="redes.instagram" aria-label="Mandar mensajes por Instagram"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Telegram</h3><p class="hint">En la app o en tu navegador.</p></div><button class="btn small" data-net="telegram" aria-label="Entrar a Telegram">Entrar</button><label class="switch"><input type="checkbox" data-bind="redes.telegram" aria-label="Mandar mensajes por Telegram"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>Messenger</h3><p class="hint">En tu navegador.</p></div><button class="btn small" data-net="messenger" aria-label="Entrar a Messenger">Entrar</button><label class="switch"><input type="checkbox" data-bind="redes.messenger" aria-label="Mandar mensajes por Messenger"><span></span></label></div>
+<div class="row"><div class="lbl"><h3>X</h3><p class="hint">En tu navegador.</p></div><button class="btn small" data-net="x" aria-label="Entrar a X">Entrar</button><label class="switch"><input type="checkbox" data-bind="redes.x" aria-label="Mandar mensajes por X"><span></span></label></div>
+</div>
+<div class="group">
+<h2>Cómo funciona</h2>
+<ul class="facts">
+<li>Entras tú en la app o página oficial. El Sapo nunca ve ni guarda tu contraseña.</li>
+<li>Siempre te enseña el mensaje y espera tu sí antes de mandarlo.</li>
+<li>En Discord tus chats no van a ninguna IA.</li>
+<li>En Instagram, Telegram, Messenger y X usa su cursor: la imagen de esa ventana sí va a Gemini. Por eso empiezan apagadas.</li>
+<li>Mientras juegas no manda mensajes por estas redes.</li>
 </ul>
 </div>
 </section>

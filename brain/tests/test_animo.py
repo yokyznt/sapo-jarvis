@@ -62,14 +62,10 @@ async def test_insult_reaches_prompt_and_mood(make_brain):
     assert all(m.get("mood") == "angry" for m in sent if m.get("type") in ("say", "say_start"))
 
 
-def test_pieces_and_directions():
+def test_pieces_split_laughs_from_words():
     assert acting.pieces("Se te borró, jajaja, y ni guardaste.") == [(False, "Se te borró,"), (True, "jajaja,"), (False, "y ni guardaste.")]
     assert acting.pieces("Jajajaja") == [(True, "Jajajaja")]
     assert acting.pieces("Trabaja en Jalisco con jamón.") == [(False, "Trabaja en Jalisco con jamón.")]
-    assert acting.directed("Hola.", "sarcastic") == "Hola."
-    assert acting.directed("Ya, jajaja", "angry").startswith("[furioso")
-    assert "risa real y cortita, de un segundo, al terminar" in acting.directed("Ya, jajaja")
-    assert acting.tagged("Ya, jajaja, no.", "laugh") == "[laughing] Ya, [laughs] no."
 
 
 def tone(seconds, level=0.3):
@@ -83,8 +79,12 @@ def test_trim_is_safe_and_short():
     assert 1.4 * RATE < out.size < 2.7 * RATE and abs(out[-1]) < 1e-3
 
 
+def ha(times=8, on=0.12, off=0.1):
+    return np.concatenate([np.concatenate([tone(on), np.zeros(int(RATE * off), dtype=np.float32)]) for _ in range(times)])
+
+
 def bank(tmp_path, said="Ja, ja, ja.", want=2):
-    return acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (tone(4), said), want=want)
+    return acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (ha(), said), want=want)
 
 
 def test_laughs_record_reload_and_vary(tmp_path):
@@ -104,12 +104,14 @@ def test_laughs_reject_words(tmp_path):
 
 
 class Live:
-    voice = "Zephyr"
     last_score = 1.0
 
     def __init__(self, seconds=0.3):
         self.said = []
         self.seconds = seconds
+
+    def name(self):
+        return "m|Zephyr|lee"
 
     def speak(self, text):
         self.said.append(text)
@@ -135,23 +137,35 @@ class Out:
 class Mute:
     cache = None
 
-    def human(self):
-        return True
-
 
 def test_speaker_swaps_written_laugh_for_real_one(tmp_path):
     b = bank(tmp_path)
     b.add()
-    live, out = Live(), Out()
+    live, out = Live(1.2), Out()
     Speaker(Mute(), live=live, output=lambda rate: out, laughs=b).say_parts(["Se te borró, jajaja, y ni guardaste."])
     assert live.said == ["Se te borró,", "y ni guardaste."]
-    assert RATE < out.size < RATE * 2.2
+    assert RATE * 2.7 < out.size < RATE * 4.0
 
 
-def test_speaker_without_takes_asks_live_to_laugh(tmp_path):
-    live = Live()
+def test_speaker_without_takes_skips_the_laugh(tmp_path):
+    live = Live(0.9)
     Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=bank(tmp_path)).say_parts(["Se te borró, jajaja."])
-    assert len(live.said) == 1 and "risa real" in live.said[0]
+    assert live.said == ["Se te borró."]
+
+
+def test_laughs_are_as_loud_as_the_voice(tmp_path):
+    b = acting.Laughs(tmp_path, lambda: "Zephyr", lambda ask: (ha() * 0.4, "Ja, ja, ja."), want=1)
+    assert b.add()
+    assert 20 * np.log10(acting.loudness(b.get(2.0)) / acting.LOUD) == pytest.approx(0.0, abs=0.6)
+
+
+def test_giggle_keeps_the_run_and_ends_between_bursts():
+    clip = np.concatenate([tone(0.15), np.zeros(RATE), ha(10), np.zeros(RATE)])
+    out = acting.giggle(clip)
+    assert len(acting.bursts(out)) == 10 and out.size < 2.6 * RATE
+    short = acting.trim(out, 0.9)
+    assert acting.levels(short)[-1] < 0.05 and 0.6 * RATE < short.size < 1.3 * RATE
+    assert acting.giggle(tone(2)).size == 0 and acting.giggle(np.zeros(0, dtype=np.float32)).size == 0
 
 
 def test_speaker_cuts_endless_audio():
@@ -173,7 +187,7 @@ def test_new_moods_are_read_from_tags():
     assert cut.mood == "angry"
 
 
-@pytest.mark.parametrize("first,said", [(["[angry] No mames wey, ", "te"], "No mames wey, ya bájale."), (["[angry] No"], "ya bájale.")])
+@pytest.mark.parametrize("first,said", [(["[angry] No mames wey, ", "te"], "No mames, ya bájale."), (["[angry] No"], "ya bájale.")])
 async def test_broken_reply_is_picked_up_again(make_brain, first, said):
     from sapo.gemini import GeminiError
     from tests.test_stream import StreamLLM

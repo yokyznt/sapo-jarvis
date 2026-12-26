@@ -23,7 +23,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | | |
 |---|---|
 | 🐸 **Mascota viva** | Vive encima de todo en una ventana transparente; solo el sapo recibe clics. Lo arrastras entre monitores, lo avientas y rebota como gelatina. Se sienta en tus ventanas y reacciona si las mueves, maximizas o minimizas. |
-| 🎙️ **Te escucha y te contesta** | Di *"Oye sapo"* y te responde con voz (Gemini o 100 % local). Clic derecho → **Hablarle** para escribirle. |
+| 🎙️ **Te escucha y te contesta** | Di *"Oye sapo"* y te responde con voz (Gemini o 100 % local). Después de contestarte te escucha 8 s más para que sigas la plática sin repetir su nombre. Clic derecho → **Hablarle** para escribirle. |
 | 🖥️ **Controla tu PC** | Abre apps y páginas, sube el volumen, pone música, te recuerda cosas, toma notas y acomoda ventanas. Lo irreversible (apagar, borrar) siempre te lo pregunta. |
 | 📄 **Resume archivos** | Le sueltas un archivo encima y te dice de qué trata. |
 | 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
@@ -53,7 +53,8 @@ Al abrirlo por primera vez sale una guía: qué sabe hacer, cómo se maneja y c�
 ## Cerebro: Gemini o local
 
 - **Gemini (recomendado):** saca una key gratis en [aistudio.google.com/apikey](https://aistudio.google.com/apikey) y pégala en Preferencias → Cerebro. Se guarda cifrada con DPAPI de Windows, nunca en texto plano. En el plan gratis Google puede usar lo que le mandes para mejorar sus productos.
-- **Local:** sin key usa [Ollama](https://ollama.com) (`qwen3.5:4b`) y voz local. Si Gemini falla o se acaba el cupo, cambia a local solo.
+- **Local:** sin key usa [Ollama](https://ollama.com) (`qwen3.5:4b`) y voz local. Si Gemini falla o se acaba el cupo, piensa con Ollama solo.
+- **Su voz no cambia:** siempre usa la que elegiste. Si Gemini no contesta, lo intenta otra vez con la misma y, si no puede, te lo deja escrito en el globo.
 
 ## Clips
 
@@ -81,7 +82,8 @@ Actívalos en Preferencias → Clips.
 | Acción | Qué hace |
 |---|---|
 | Arrastrar / aventar | Lo mueves; rebota en las orillas |
-| Clic derecho en el sapo | Hablarle, Comida, Ajustes y Salir |
+| Clic derecho en el sapo | Hablarle, Cursor, Comida, Ajustes y Salir |
+| Ctrl+Alt+C | Llama a su cursor: te pregunta qué hacer; otra vez, lo detiene |
 | Ctrl+Alt+S | Calmar / despertar |
 | Ctrl+Alt+Q | Cerrar |
 

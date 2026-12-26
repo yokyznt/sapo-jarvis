@@ -59,7 +59,7 @@ public partial class Frog : Node2D
     Platform? _platform;
     Vector2I _platformWinPos;
     float _boredom, _actionTimer = 2f, _crouchTimer, _refreshTimer, _time, _happy, _napTimer, _danceTimer, _danceT, _noteTimer;
-    bool _calm, _hidden, _prevS, _prevLmb, _pressedOnFrog, _hushPress, _wasGame, _ignored1, _ignored2;
+    bool _calm, _hidden, _prevS, _prevC, _prevLmb, _pressedOnFrog, _hushPress, _wasGame, _ignored1, _ignored2;
     Vector2 _cursor, _cursorVel, _grabOffset, _pressPos, _fpsCur;
     float _nearT;
     float _pressTime, _lastCursorMove = -10f;
@@ -83,7 +83,7 @@ public partial class Frog : Node2D
     float _cfgTimer = 1f;
     float _argMenu;
 
-    bool CanTouch => !_calm && !_hidden && _napTimer <= 0f;
+    bool CanTouch => !_calm && !_hidden && _napTimer <= 0f && !_desk.GameRunning;
     bool Grounded => _state is State.Idle or State.Crouch or State.Tongue or State.Sleep or State.Dance;
     Rect2I _win;
     bool _lowered, _dormant;
@@ -304,10 +304,13 @@ public partial class Frog : Node2D
 
     void PollHotkeys()
     {
-        bool combo = Win32.KeyDown(0x11) && Win32.KeyDown(0x12);
+        bool combo = Win32.KeyDown(0x11) && Win32.KeyDown(0xA4) && !Win32.KeyDown(0xA5);
         bool s = combo && Win32.KeyDown(0x53);
         if (s && !_prevS) _calm = !_calm;
         _prevS = s;
+        bool c = combo && Win32.KeyDown(0x43);
+        if (c && !_prevC) CallCursor();
+        _prevC = c;
         if (combo && Win32.KeyDown(0x51)) GetTree().Quit();
     }
 
@@ -742,7 +745,7 @@ public partial class Frog : Node2D
 
     bool TryTongueCursor()
     {
-        if (Win32.KeyDown(0x01) || Win32.KeyDown(0x02)) return false;
+        if (Win32.KeyDown(0x01) || Win32.KeyDown(0x02) || Win32.CursorHidden()) return false;
         float d = _cursor.DistanceTo(Mouth());
         if (d > R * 14f || d < R * 1.5f) return false;
         StartTongue(Grab.Cursor, _cursor, IntPtr.Zero);

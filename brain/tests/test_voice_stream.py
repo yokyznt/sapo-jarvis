@@ -4,10 +4,8 @@ import json
 import logging
 import queue
 import threading
-import re
 import time
 
-import httpx
 import numpy as np
 import pytest
 from websockets.asyncio.server import serve
@@ -15,7 +13,7 @@ from websockets.asyncio.client import connect
 
 from sapo.voice.client import Barge, Listener, Speaker, Utterance, session
 from sapo.voice.engine import WakeMatcher
-from sapo.voice.speech import GeminiTts, LiveSession, Onset, TtsCache, TtsError, Voice
+from sapo.voice.speech import LIVE_READER, LiveSession, NoVoice, Onset, TtsCache, TtsError, Voice, reader
 
 KEY = "FAKE-key-para-pruebas-0000"
 RATE = 24000
@@ -99,6 +97,7 @@ class Clock:
 
 
 def session_with(dialer, clock=None, **kw):
+    kw.setdefault("uses", 99)
     return LiveSession(lambda: KEY, "gemini-3.8-live", "Aoede", connect=dialer, clock=clock or time.monotonic, **kw)
 
 
@@ -109,12 +108,12 @@ def test_live_session_streams_blocks_in_order_on_one_socket():
     blocks = list(live.speak("hola sapito"))
     assert [round(float(b[0]), 2) for b in blocks] == [0.1, 0.2, 0.3]
     assert all(b.dtype == np.float32 and b.size == 2400 for b in blocks)
-    list(live.speak("otra frase"))
+    list(live.speak("¡Otra frase!"))
     assert live.opens == 1 and len(dialer.made) == 1
     setup = dialer.made[0].sent[0]["setup"]
     assert setup["model"] == "models/gemini-3.8-live"
     assert setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
-    assert [m["realtimeInput"]["text"] for m in dialer.made[0].sent[1:]] == ["hola sapito", "otra frase"]
+    assert [m["realtimeInput"]["text"] for m in dialer.made[0].sent[1:]] == ["hola sapito", "Otra frase."]
 
 
 def test_live_session_ends_turn_at_generation_complete():
@@ -236,43 +235,33 @@ class FakeOut:
 
 
 class FakeLive:
-    def __init__(self, level=None, seconds=0.3, chunks=3, delay=0.0, fail=False):
-        self.level = level or {}
+    def __init__(self, hz=None, seconds=0.3, chunks=3, delay=0.0, fail=0):
+        self.hz = hz or {}
         self.seconds = seconds
         self.chunks = chunks
         self.delay = delay
         self.fail = fail
-        self.voice = "Aoede"
         self.last_score = 1.0
         self.calls = []
 
+    def name(self):
+        return "gemini-3.8-live|Aoede|lee"
+
     def speak(self, text):
         self.calls.append((time.perf_counter(), text))
-        if self.fail:
+        if len(self.calls) <= self.fail:
             raise TtsError("live caído")
         n = int(RATE * self.seconds / self.chunks)
-        for _ in range(self.chunks):
+        wave = np.sin(2 * np.pi * self.hz.get(text, 1500) * np.arange(n * self.chunks) / RATE) * 0.5
+        for i in range(self.chunks):
             if self.delay:
                 time.sleep(self.delay)
-            yield np.full(n, self.level.get(re.sub(r"^\[.*?\] ", "", text), 0.5), dtype=np.float32)
+            yield wave[i * n : (i + 1) * n].astype(np.float32)
 
 
 class FakeVoice:
-    def __init__(self, cache=None, human=True, fail=False):
+    def __init__(self, cache=None):
         self.cache = cache
-        self.is_human = human
-        self.fail = fail
-        self.calls = []
-        self.last_engine = "gemini"
-
-    def human(self):
-        return self.is_human
-
-    def synth(self, text):
-        self.calls.append(text)
-        if self.fail:
-            raise TtsError("sin voz")
-        return np.full(4800, 0.4, dtype=np.float32), RATE
 
 
 class FakeLocal:
@@ -284,29 +273,35 @@ class FakeLocal:
         return np.full(2400, 0.5, dtype=np.float32), RATE
 
 
-def speaker_with(live, voice=None, out=None, sent=None):
+def speaker_with(live, voice=None, out=None, sent=None, **kw):
     out = out or FakeOut()
     sent = sent if sent is not None else []
-    return Speaker(voice or FakeVoice(), live=live, output=out, on_mouth=sent.append), out, sent
+    return Speaker(voice or FakeVoice(), live=live, output=out, on_mouth=sent.append, **kw), out, sent
+
+
+def pitch(w):
+    if not w.size or float(np.max(np.abs(w))) < 0.01:
+        return 0
+    return round(int(np.argmax(np.abs(np.fft.rfft(w)))) * RATE / w.size / 100) * 100
 
 
 def phrases_of(out):
     seen = []
     for _, w in out.writes:
-        top = round(float(np.max(np.abs(w))), 2) if w.size else 0.0
-        if top > 0 and (not seen or seen[-1] != top):
-            seen.append(top)
+        hz = pitch(w)
+        if hz and (not seen or seen[-1] != hz):
+            seen.append(hz)
     return seen
 
 
 def test_stream_plays_parts_in_order_with_mouth():
-    live = FakeLive({"uno.": 0.1, "dos.": 0.2, "tres.": 0.3})
+    live = FakeLive({"uno.": 300, "dos.": 600, "tres.": 900})
     spk, out, sent = speaker_with(live)
     spk.say_parts(["uno.", "dos.", "tres."])
-    assert phrases_of(out) == [0.1, 0.2, 0.3]
+    assert phrases_of(out) == [300, 600, 900]
     assert [t for _, t in live.calls] == ["uno.", "dos.", "tres."]
     kinds = [m["type"] for m in sent]
-    assert sent[0] == {"type": "speaking", "on": True} and sent[-1] == {"type": "speaking", "on": False}
+    assert kinds[:2] == ["caption", "speaking"] and sent[1]["on"] and sent[-1] == {"type": "speaking", "on": False}
     assert kinds.count("speaking") == 2 and kinds.count("mouth") >= 20
     assert sent[-2] == {"type": "mouth", "level": 0.0}
     assert out.audio().size >= int(RATE * 0.9) + int(RATE * 0.25) - 2400
@@ -323,20 +318,18 @@ def test_stream_trims_leading_silence():
 
 
 def test_stream_requests_only_one_phrase_ahead():
-    live = FakeLive({"uno.": 0.1, "dos.": 0.2, "tres.": 0.3}, seconds=0.3)
+    live = FakeLive({"uno.": 300, "dos.": 600, "tres.": 900}, seconds=0.3)
     spk, out, _ = speaker_with(live, out=FakeOut(pace=1.0))
     spk.say_parts(["uno.", "dos.", "tres."])
     started = {t: at for at, t in live.calls}
-    uno_end = max(at for at, w in out.writes if w.size and round(float(np.max(np.abs(w))), 2) == 0.1)
-    uno_start = min(at for at, w in out.writes if w.size and round(float(np.max(np.abs(w))), 2) == 0.1)
-    assert started["dos."] < uno_end
-    assert started["dos."] >= uno_start - 0.05
-    assert started["tres."] >= uno_end - 0.05
-    assert phrases_of(out) == [0.1, 0.2, 0.3]
+    uno = [at for at, w in out.writes if pitch(w) == 300]
+    assert min(uno) - 0.05 <= started["dos."] < max(uno)
+    assert started["tres."] >= max(uno) - 0.05
+    assert phrases_of(out) == [300, 600, 900]
 
 
 def test_hush_cuts_audio_fast():
-    live = FakeLive({"larga.": 0.5}, seconds=3.0, chunks=30)
+    live = FakeLive(seconds=3.0, chunks=30)
     spk, out, sent = speaker_with(live, out=FakeOut(pace=1.0))
     talk = Utterance("1")
     talk.add("larga.")
@@ -361,8 +354,8 @@ def test_hush_cuts_audio_fast():
 
 def test_cache_hit_plays_without_network():
     cache = TtsCache()
-    cache.put("gemini", "Aoede", "Hola sapito.", np.full(4800, 0.3, dtype=np.float32), RATE)
     live = FakeLive()
+    cache.put("live", live.name(), "Hola sapito.", np.full(4800, 0.3, dtype=np.float32), RATE)
     spk, out, _ = speaker_with(live, voice=FakeVoice(cache=cache))
     spk.say("Hola sapito.")
     assert live.calls == [] and spk.last_engine == "cache"
@@ -371,34 +364,91 @@ def test_cache_hit_plays_without_network():
 
 def test_live_phrase_is_saved_to_cache():
     cache = TtsCache()
-    live = FakeLive({"Ya llegué.": 0.2})
+    live = FakeLive()
     spk, _, _ = speaker_with(live, voice=FakeVoice(cache=cache))
     spk.say_parts(["Ya llegué."])
-    hit = cache.get("gemini", "Aoede", "Ya llegué.")
+    hit = cache.get("live", live.name(), "Ya llegué.")
     assert hit is not None and hit[0].size == int(RATE * 0.3) // 3 * 3
     spk.say_parts(["Ya llegué."])
     assert len(live.calls) == 1 and spk.last_engine == "cache"
 
 
-def test_fallback_to_gemini_tts_when_live_fails():
-    voice = FakeVoice(cache=TtsCache())
-    spk, out, sent = speaker_with(FakeLive(fail=True), voice=voice)
+def test_same_voice_is_tried_again_before_giving_up():
+    live = FakeLive({"hola.": 300}, fail=2)
+    spk, out, sent = speaker_with(live)
     spk.say_parts(["hola."])
-    assert voice.calls == ["hola."] and round(float(np.max(out.audio())), 2) == 0.4
-    assert sent[0] == {"type": "speaking", "on": True}
+    assert len(live.calls) == 3 and phrases_of(out) == [300] and spk.last_engine == "live"
+    assert sent[0]["type"] == "caption" and sent[1] == {"type": "speaking", "on": True}
 
 
-def test_fallback_to_silence_never_local():
+def test_silence_before_another_voice():
     local = FakeLocal()
-    g = GeminiTts(lambda: KEY, "m", "Aoede", client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))), fallbacks=())
-    voice = Voice(local, g, TtsCache(), lambda: "gemini", patience=0.0, sleep=lambda s: None)
-    spk, out, sent = speaker_with(FakeLive(fail=True), voice=voice)
-    spk.say_parts(["hola."])
-    assert out.writes == [] and sent == [] and local.calls == 0 and spk.last_engine == "silencio"
-    robot = Voice(local, g, TtsCache(), lambda: "local")
-    spk, out, sent = speaker_with(FakeLive(fail=True), voice=robot)
+    live = FakeLive(fail=float("inf"))
+    spk, out, sent = speaker_with(live, voice=Voice(local, lambda: "gemini", TtsCache()), patience=0.5)
+    start = time.perf_counter()
+    spk.say_parts(["uno.", "dos.", "tres."])
+    assert time.perf_counter() - start < 1.5
+    assert out.writes == [] and local.calls == 0
+    assert [(m["type"], m["text"], m["seconds"]) for m in sent] == [("caption", t, 0.0) for t in ("uno.", "dos.", "tres.")]
+    assert spk.last_engine == "silencio"
+    assert [t for _, t in live.calls][-2:] == ["dos.", "tres."]
+    spk, out, sent = speaker_with(live, voice=Voice(local, lambda: "local", TtsCache()))
     spk.say("hola.")
     assert out.writes and local.calls == 1
+
+
+class CutLive(FakeLive):
+    def __init__(self, seconds):
+        super().__init__()
+        self.first = seconds
+
+    def speak(self, text):
+        if self.calls:
+            yield from super().speak(text)
+            return
+        self.calls.append((time.perf_counter(), text))
+        yield np.full(int(RATE * self.first), 0.3, dtype=np.float32)
+        raise TtsError("live se cortó")
+
+
+@pytest.mark.parametrize("seconds", [1.0, 0.1])
+def test_a_phrase_cut_by_the_network_is_never_heard_in_halves(seconds):
+    cache = TtsCache()
+    live = CutLive(seconds)
+    spk, out, _ = speaker_with(live, voice=FakeVoice(cache=cache))
+    spk.say_parts(["hola."])
+    assert len(live.calls) == 2 and phrases_of(out) == [1500] and cache.items
+
+
+def test_without_key_it_is_silent_at_once():
+    live = LiveSession(lambda: None, "gemini-3.8-live", "Aoede", connect=Dialer())
+    with pytest.raises(NoVoice):
+        list(live.speak("hola"))
+    spk, out, _ = speaker_with(live)
+    start = time.perf_counter()
+    spk.say_parts(["hola."])
+    assert time.perf_counter() - start < 1.0 and out.writes == []
+
+
+def test_live_session_rests_longer_each_time():
+    clock = Clock()
+    live = session_with(Dialer(), clock)
+    rests = []
+    for _ in range(8):
+        live.fail()
+        rests.append(live.down_until - clock())
+    assert rests == [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0]
+
+
+def test_cache_tells_voice_and_accent_apart():
+    conf, accent = {"v": (True, "m", "Zephyr")}, {"v": "mexicano"}
+    live = session_with(Dialer(), settings=lambda: conf["v"], reader=lambda: reader(accent["v"]))
+    names = {live.name()}
+    accent["v"] = "chileno"
+    names.add(live.name())
+    conf["v"] = (True, "m", "Leda")
+    names.add(live.name())
+    assert len(names) == 3
 
 
 def test_real_session_feeds_speaker():
@@ -407,7 +457,7 @@ def test_real_session_feeds_speaker():
     spk, out, _ = speaker_with(live, voice=FakeVoice(cache=cache))
     spk.say_parts(["uno.", "dos."])
     assert spk.last_engine == "live" and out.audio().size >= 2 * 7200 - 480
-    assert cache.get("gemini", "Aoede", "dos.") is not None
+    assert cache.get("live", live.name(), "dos.") is not None
 
 
 class FakeMic:
@@ -465,24 +515,24 @@ async def run_session(script, live, pace=0.0, settle=None):
     return out, got, muted
 
 
-async def test_session_streams_say_parts():
-    live = FakeLive({"Es Canberra.": 0.2, "No Sídney.": 0.3})
+async def test_session_streams_parts_and_the_mood_never_reaches_the_voice():
+    live = FakeLive({"Es Canberra.": 300, "No Sídney.": 600}, seconds=0.9)
     script = [
-        {"type": "say_start", "id": "1", "mood": "happy"},
+        {"type": "say_start", "id": "1", "mood": "angry"},
         {"type": "say_part", "id": "1", "text": "Es Canberra."},
         0.1,
         {"type": "say_part", "id": "1", "text": "No Sídney."},
         {"type": "say_end", "id": "1", "action": "none"},
     ]
     out, got, muted = await run_session(script, live, settle=lambda o, g: any(m == {"type": "speaking", "on": False} for m in g))
-    assert phrases_of(out) == [0.2, 0.3]
-    assert all(said.startswith("[contento") for _, said in live.calls)
+    assert phrases_of(out) == [300, 600]
+    assert [said for _, said in live.calls] == ["Es Canberra.", "No Sídney."]
     assert muted and all(muted[:3])
     assert {"type": "speaking", "on": True} in got and got[-1] == {"type": "speaking", "on": False}
 
 
 async def test_session_hush_empties_queue():
-    live = FakeLive({"larga.": 0.5, "después.": 0.2, "suelta": 0.3}, seconds=2.0, chunks=20)
+    live = FakeLive({"larga.": 600, "después.": 900, "suelta": 1200}, seconds=2.0, chunks=20)
     script = [
         {"type": "say_start", "id": "7"},
         {"type": "say_part", "id": "7", "text": "larga."},
@@ -492,7 +542,7 @@ async def test_session_hush_empties_queue():
         {"type": "hush"},
     ]
     out, got, _ = await run_session(script, live, pace=1.0, settle=lambda o, g: any(m == {"type": "speaking", "on": False} for m in g))
-    assert phrases_of(out) == [0.5]
+    assert phrases_of(out) == [600]
     assert out.audio().size < RATE
     assert "suelta" not in [t for _, t in live.calls]
 
@@ -509,7 +559,7 @@ def test_barge_hears_the_wake_word_over_the_frog():
 
 
 async def test_session_wake_word_interrupts_and_listens_again():
-    live = FakeLive({"larga.": 0.5, "otra.": 0.5}, seconds=2.0, chunks=20)
+    live = FakeLive(seconds=2.0, chunks=20)
     out = FakeOut(pace=1.0)
     spk = Speaker(FakeVoice(), live=live, output=out)
     mic = FakeMic()
@@ -546,7 +596,6 @@ async def test_session_wake_word_interrupts_and_listens_again():
 
 
 def test_live_session_reader_follows_accent_and_reopens():
-    from sapo.voice.speech import LIVE_READER, reader
     accent = {"v": "mexicano"}
     dialer = Dialer()
     live = session_with(dialer, reader=lambda: reader(accent["v"]))

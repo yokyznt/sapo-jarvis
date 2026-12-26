@@ -21,6 +21,11 @@ log = logging.getLogger("sapo.llm")
 
 GAME_MODEL = "gemini-3.5-flash-lite"
 AGENT_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
+DRIVE_SECONDS = 8.0
+DRIVE_LEAD = 2.5
+DRIVE_REST = 60.0
+DRIVE_TRIES = 3
+DRIVE_BLINK = 3.0
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
@@ -117,6 +122,25 @@ def hidden_console() -> tuple[int, Any]:
     return subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP, info
 
 
+def models_dir() -> dict[str, str]:
+    if os.environ.get("OLLAMA_MODELS") or os.name != "nt":
+        return {}
+    import winreg
+
+    for root, key in (
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+    ):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                path = os.path.expandvars(str(winreg.QueryValueEx(k, "OLLAMA_MODELS")[0]))
+        except OSError:
+            continue
+        if path:
+            return {"OLLAMA_MODELS": path}
+    return {}
+
+
 def launch_ollama() -> bool:
     exe = ollama_exe()
     if exe is None:
@@ -131,7 +155,7 @@ def launch_ollama() -> bool:
             creationflags=flags,
             startupinfo=info,
             close_fds=True,
-            env={**os.environ, **OLLAMA_ENV},
+            env={**os.environ, **models_dir(), **OLLAMA_ENV},
         )
     except OSError as e:
         log.warning("no pude arrancar Ollama: %s", e)
@@ -368,6 +392,7 @@ class Router:
         self.gpu_game = False
         self.unload_after = 60.0
         self.reload_after = 30.0
+        self.pause: Callable[[float], Awaitable[Any]] = asyncio.sleep
 
     @property
     def big_model(self) -> str:
@@ -609,6 +634,62 @@ class Router:
         if msg is not None:
             return msg["content"]
         return await self.see(image, prompt)
+
+    async def race(self, call: Callable[[str], Awaitable[dict[str, Any]]], models: list[str]) -> dict[str, Any] | None:
+        runs = {asyncio.ensure_future(self.try_gemini(call, models, force=self.game))}
+        try:
+            done, runs = await asyncio.wait(runs, timeout=DRIVE_LEAD)
+            if not done and len(models) > 1:
+                runs.add(asyncio.ensure_future(self.try_gemini(call, models[1:], force=self.game)))
+            while True:
+                for run in done:
+                    if run.result() is not None:
+                        return run.result()
+                if not runs:
+                    return None
+                done, runs = await asyncio.wait(runs, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for run in runs:
+                run.cancel()
+
+    async def drive(self, image: bytes, prompt: str, schema: dict[str, Any], hard: bool = False) -> str:
+        message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
+        first = (*AGENT_MODELS, GAME_MODEL) if hard else (GAME_MODEL, *AGENT_MODELS)
+        now = self.clock()
+        models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: self.model_retry.get(m, 0.0) > now)
+
+        asked: set[str] = set()
+        waits: list[float] = []
+
+        async def call(model: str) -> dict[str, Any]:
+            if model in asked:
+                raise GeminiError("ya le pregunté a ese", backoff=False)
+            asked.add(model)
+            try:
+                return await asyncio.wait_for(self.gemini.generate(model, [message], schema=schema, temperature=0.1, max_tokens=1500), DRIVE_SECONDS)
+            except TimeoutError:
+                waits.append(DRIVE_BLINK)
+                raise GeminiError("gemini tardó demasiado") from None
+            except GeminiError as e:
+                waits.append(DRIVE_BLINK if e.wait is None else e.wait)
+                raise
+
+        for left in reversed(range(DRIVE_TRIES)):
+            asked.clear()
+            waits.clear()
+            msg = await self.race(call, models)
+            if msg is not None:
+                return msg["content"]
+            rest = min((w for w in waits if w > 0), default=0.0) if waits else self.retry_at - self.clock()
+            if not left or not 0 < rest <= DRIVE_REST:
+                break
+            log.info("el cursor espera a Gemini %.0f s", rest)
+            await self.pause(rest + 0.5)
+            self.retry_at = 0.0
+        if self.game:
+            return ""
+        reply = await self.ollama.post_chat(self.model, [message], self.gpu, fmt=schema, num_predict=900, temperature=0.1)
+        return reply["content"]
 
     async def glance(self, image: bytes, prompt: str, schema: dict[str, Any]) -> dict[str, Any] | None:
         message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}

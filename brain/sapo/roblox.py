@@ -3,6 +3,7 @@ import io
 import logging
 import math
 import re
+import struct
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -14,8 +15,8 @@ log = logging.getLogger("sapo.roblox")
 
 W, SPACE, LEFT, RIGHT, F8 = 0x57, 0x20, 0x25, 0x27, 0x77
 ACTIONS = {
-    "avanzar": "caminar hacia un lugar que se ve",
-    "saltar": "saltar un hueco u obstáculo que está justo enfrente",
+    "avanzar": "caminar por piso continuo hasta un punto",
+    "saltar": "brincar a la siguiente plataforma o escalón si hay vacío, lava o un obstáculo en medio",
     "usar": "usar la herramienta sobre el bloque marcado",
     "clic": "dar clic en un botón de la interfaz",
     "cerrar_menu": "cerrar un menú o ventana que tapa el juego",
@@ -25,13 +26,15 @@ ACTIONS = {
 SCHEMA = {
     "type": "object",
     "properties": {
+        "de_pie": {"type": "boolean"},
+        "borde": {"type": "integer"},
         "veo": {"type": "string"},
         "accion": {"type": "string", "enum": list(ACTIONS)},
         "x": {"type": "integer"},
         "y": {"type": "integer"},
         "compra": {"type": "boolean"},
     },
-    "required": ["veo", "accion", "x", "y", "compra"],
+    "required": ["de_pie", "borde", "veo", "accion", "x", "y", "compra"],
 }
 CHECK = {"type": "object", "properties": {"textos": {"type": "string"}, "compra": {"type": "boolean"}}, "required": ["textos", "compra"]}
 PROMPT = """Juegas Roblox viendo la pantalla. Lo que pidió el usuario: {goal}
@@ -40,7 +43,7 @@ Lo último que hiciste: {history}{stuck}
 Nunca uses nada con precio en Robux (R$), ni el chat, ni invites o intercambies.
 Elige UNA acción:
 {actions}
-Responde JSON: veo (máximo 12 palabras), accion, x,y del punto del suelo, bloque o botón al que apuntas en ESTA imagen, de 0 a 1000 (x: izquierda a derecha, y: arriba a abajo), y compra: true si hay abierta una ventana para comprar con Robux."""
+Responde JSON: de_pie (true solo si se ve tu personaje parado sobre algo; false si no aparece, va cayendo o murió), borde (y donde termina, hacia adelante, el piso que pisas; 0 si sigue sin cortarse), veo (máximo 12 palabras), accion, x,y del punto al que apuntas en ESTA imagen (el centro de arriba de la plataforma que sigue justo después de tu borde, aunque tu personaje la tape en parte, nunca una más lejana; o el bloque o botón), de 0 a 1000 (x: izquierda a derecha, y: arriba a abajo), y compra: true si hay abierta una ventana para comprar con Robux."""
 CHECK_PROMPT = "Recorte de una pantalla de Roblox. El círculo rojo marca dónde se va a dar clic. Lee los textos y precios. R$ o el ícono hexagonal de Robux es dinero real; $ solo es dinero del juego. Responde JSON: textos (lo que lees cerca del círculo) y compra: true si lo marcado o su letrero cuesta Robux, confirma una compra, abre una tienda, intercambia o regala. Si dudas, true."
 PLAY = re.compile(r"^(?:(?:oye|sapo|sapito|porfa|ahora|ya) )*(?:ponte a jugar|empieza a jugar|sigue jugando|juega|juegale|juegame)\b.*\broblox\b")
 STOP = re.compile(r"\b(?:deja|para|ya no|detente|termina|sal)\b.*\b(?:jugar|jugando|juegues|roblox)\b|\b(?:suelta|dame) (?:el )?(?:control|mouse|teclado)\b")
@@ -51,7 +54,14 @@ GAP = 4.0
 QUIET = 4.0
 PATIENCE = 120.0
 TURN = 120.0
-HALF_VIEW = math.radians(51.2)
+SLOPE = math.tan(math.radians(35))
+PITCH = math.radians(18.4)
+BACK, HIGH = 12.0, 8.0
+SPEED = 16.0
+LEAP = 8.0
+SETTLE = 6.0
+FAR = 28.0
+FEET = 690
 
 
 def wants(text: str) -> dict[str, Any] | None:
@@ -66,13 +76,13 @@ def stops(text: str) -> bool:
     return es_alto(text) or bool(STOP.search(normalizar(text)))
 
 
-def turn(x: float) -> tuple[int, float]:
-    angle = math.degrees(math.atan((x - 500) / 500 * math.tan(HALF_VIEW)))
-    return (RIGHT if angle > 0 else LEFT), abs(angle) / TURN
-
-
-def walk(y: float) -> float:
-    return max(0.4, min(2.0, (1000 - y) / 1000 * 3))
+def aim(x: float, y: float, aspect: float) -> tuple[float, float]:
+    side, low = (x - 500) / 500 * aspect * SLOPE, (y - 500) / 500 * SLOPE
+    drop = math.sin(PITCH) + low * math.cos(PITCH)
+    ahead = math.cos(PITCH) - low * math.sin(PITCH)
+    reach = HIGH / max(drop, 0.12)
+    front, across = reach * ahead - BACK, reach * side
+    return math.degrees(math.atan2(across, front)), max(1.5, min(FAR, math.hypot(front, across)))
 
 
 def is_roblox(process: str, title: str) -> bool:
@@ -171,13 +181,46 @@ class GameHands:
         self.freed[1] = time.monotonic()
         self.at = (x, y)
 
+    def window_image(self, hwnd: int, w: int, h: int) -> Any:
+        from PIL import Image
+
+        if w <= 0 or h <= 0:
+            return None
+        c, wt, u = self.ctypes, self.wt, self.user32
+        gdi = c.WinDLL("gdi32", use_last_error=True)
+        u.GetDC.restype = gdi.CreateCompatibleDC.restype = wt.HDC
+        gdi.CreateCompatibleBitmap.restype = gdi.SelectObject.restype = wt.HANDLE
+        u.GetDC.argtypes, u.ReleaseDC.argtypes, u.PrintWindow.argtypes = (wt.HWND,), (wt.HWND, wt.HDC), (wt.HWND, wt.HDC, wt.UINT)
+        gdi.CreateCompatibleDC.argtypes = gdi.DeleteDC.argtypes = (wt.HDC,)
+        gdi.CreateCompatibleBitmap.argtypes = (wt.HDC, c.c_int, c.c_int)
+        gdi.SelectObject.argtypes, gdi.DeleteObject.argtypes = (wt.HDC, wt.HANDLE), (wt.HANDLE,)
+        gdi.GetDIBits.argtypes = (wt.HDC, wt.HANDLE, wt.UINT, wt.UINT, c.c_void_p, c.c_void_p, wt.UINT)
+        screen = u.GetDC(None)
+        dc, bmp = gdi.CreateCompatibleDC(screen), gdi.CreateCompatibleBitmap(screen, w, h)
+        old = gdi.SelectObject(dc, bmp)
+        try:
+            done = u.PrintWindow(hwnd, dc, 3)
+            gdi.SelectObject(dc, old)
+            head = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+            data = c.create_string_buffer(w * h * 4)
+            if not done or not gdi.GetDIBits(dc, bmp, 0, h, data, c.create_string_buffer(head, 44), 0):
+                return None
+        finally:
+            gdi.DeleteObject(bmp)
+            gdi.DeleteDC(dc)
+            u.ReleaseDC(None, screen)
+        img = Image.frombuffer("RGB", (w, h), data, "raw", "BGRX", 0, 1)
+        return img if max(high for _, high in img.resize((32, 32)).getextrema()) > 12 else None
+
     def shot(self, hwnd: int) -> Shot:
         from PIL import ImageGrab
 
         r, p = self.wt.RECT(), self.wt.POINT(0, 0)
         self.user32.GetClientRect(hwnd, self.ctypes.byref(r))
         self.user32.ClientToScreen(hwnd, self.ctypes.byref(p))
-        img = ImageGrab.grab(bbox=(p.x, p.y, p.x + r.right, p.y + r.bottom), all_screens=True).convert("RGB")
+        img = self.window_image(hwnd, r.right, r.bottom)
+        if img is None:
+            img = ImageGrab.grab(bbox=(p.x, p.y, p.x + r.right, p.y + r.bottom), all_screens=True).convert("RGB")
         img.thumbnail((1280, 1280))
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=80)
@@ -286,6 +329,19 @@ class Player:
         finally:
             self.hands.release()
 
+    async def go(self, far: float, leap: bool, run: float) -> None:
+        self.guard()
+        try:
+            self.hands.key(W, True)
+            if leap:
+                await self.wait(max(0.0, run) / SPEED)
+                self.hands.key(SPACE, True)
+                await self.wait(min(far, LEAP) / SPEED)
+            else:
+                await self.wait(far / SPEED)
+        finally:
+            self.hands.release()
+
     async def ask(self, image: bytes, prompt: str, schema: dict[str, Any]) -> dict[str, Any] | None:
         task = asyncio.ensure_future(self.glance(image, prompt, schema))
         try:
@@ -296,8 +352,20 @@ class Player:
         finally:
             task.cancel()
 
+    async def settle(self) -> Shot:
+        end = self.clock() + SETTLE
+        last = await asyncio.to_thread(self.hands.shot, self.hwnd)
+        while self.clock() < end:
+            await self.wait(0.3)
+            now = await asyncio.to_thread(self.hands.shot, self.hwnd)
+            a, b = thumb(last.image), thumb(now.image)
+            last = now
+            if a is None or b is None or same(a, b):
+                break
+        return last
+
     def prompt(self, goal: str) -> str:
-        stuck = "\nOJO: llevas pasos sin moverte; prueba otro camino." if self.still >= 2 else ""
+        stuck = "\nOJO: te caíste o chocaste; si hay un hueco usa saltar y apunta a la plataforma más cercana." if self.still >= 1 else ""
         return PROMPT.format(goal=goal, history="; ".join(self.history[-5:]) or "nada", stuck=stuck, actions="\n".join(f"- {k}: {v}" for k, v in ACTIONS.items()))
 
     async def turn_once(self, goal: str) -> None:
@@ -312,11 +380,11 @@ class Player:
                 raise Ended("Gemini no contesta o se acabó el cupo, así que paré.")
             await self.wait(GAP * (tries + 1))
         await self.do(shot, step)
-        after = await asyncio.to_thread(self.hands.shot, self.hwnd)
+        after = await self.settle()
         a, b = thumb(shot.image), thumb(after.image)
         moved = a is None or b is None or not same(a, b)
         self.still = 0 if moved else self.still + 1
-        self.history.append(f"{step['accion']} ({str(step.get('veo') or '')[:60]})" + ("" if moved else " y no cambió nada"))
+        self.history.append(f"{step['accion']} ({str(step.get('veo') or '')[:60]})" + ("" if moved else " y quedé en el mismo lugar: me caí o choqué"))
         if self.still >= 3:
             self.still = 0
             await self.hold(0.7, LEFT)
@@ -329,17 +397,22 @@ class Player:
         except (TypeError, ValueError):
             x, y = 500.0, 500.0
         log.info("juego: %s en %d,%d", action, x, y)
+        if step.get("de_pie") is False and action in ("avanzar", "saltar", "usar"):
+            await self.wait(1.0)
+            return
         if step.get("compra") is not False and action != "cerrar_menu":
             self.history.append("había una compra abierta; ciérrala con cerrar_menu")
             return
         if action in ("avanzar", "saltar"):
-            key, secs = turn(x)
-            if secs > 0.03:
-                await self.hold(secs, key)
-            if action == "avanzar":
-                await self.hold(walk(y), W)
-            else:
-                await self.hold(0.8, W, SPACE)
+            wide = shot.width / max(1, shot.height)
+            angle, far = aim(x, y, wide)
+            edge = step.get("borde")
+            run = far - LEAP
+            if isinstance(edge, (int, float)) and y < edge < FEET:
+                run = min(run, aim(500, float(edge), wide)[1] - 1.5)
+            if abs(angle) > 3:
+                await self.hold(abs(angle) / TURN, RIGHT if angle > 0 else LEFT)
+            await self.go(far, action == "saltar" or self.still > 0, run)
         elif action == "girar":
             await self.hold(0.5, LEFT if x < 500 else RIGHT)
         elif action == "esperar":

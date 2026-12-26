@@ -11,19 +11,23 @@ from urllib.parse import quote, quote_plus
 
 import httpx
 
-from .clips import ClipResult, Clipper
-from .deshacer import Pila
-from .facts import calculate
-from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
+from .agentes import AgentError
 from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
-from .pc import PC, Window, best_match, norm
-from .agentes import AgentError
-from .mezclador import MixerError, pick
+from .clips import Clipper, ClipResult
+from .config import home_dir
+from .deshacer import Pila
+from .facts import calculate
+from .imagenes import Pictures
+from .linea import Online
+from .mezclador import MixerError, pick, usual
+from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
+from .pc import PC, Window, best_match, norm, sounds_like
 from .portapapeles import ClipError
 from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 Ask = Callable[[str], Awaitable[bool]]
 Notify = Callable[[str], Awaitable[None]]
@@ -114,6 +118,47 @@ def site_for(name: str) -> str | None:
     return None
 
 
+LEAD = r"(?:(?:oye|sapo|sapito|y|pero|a ver|dime|wey|bueno|entonces)\s+)*"
+ASKS = re.compile(rf"^{LEAD}(?:como|por que|quien|quienes|cual|cuales|que|para que|cuanto|cuantos|cuantas|cuando|donde|sabes|crees|te (?:gusta|gustan|late|cae))\b")
+CHATS = re.compile(r"\b(?:favorit\w*|recomiendas|opinas|piensas|buen(?:os)? dias?|mal dia)\b")
+THINGS = r"(?:cancion|rola|musica|pantalla|ventanas?|volumen|pagina|programas?|apps?|aplicacion\w*|video|brillo|portapapeles|carpeta)"
+SHOWS = r"(?:suena|sonando|esta|estan|estoy|tengo|hay|ves|veo|abiert\w*|puest\w*|copiad\w*)"
+STATE = re.compile(
+    rf"\bque horas?\b|\bla hora\b(?! de)|\bque dia (?:es|cae|sera|estamos)\b|\bque fecha\b|\bfecha de hoy\b|\b{THINGS}\b.*\b{SHOWS}\b|\b{SHOWS}\b.*\b{THINGS}\b"
+    r"|\bclima\b|\bllov\w*|\bllueve\b|\blluvia\b|\btemperatura\b|\bpronostico\b|\bquien canta\b|\btemporizador\w*|\brecordatorios?\b|\balarmas?\b|\btimer\b"
+)
+THEIRS = re.compile(rf"\b{THINGS} (?:de|del) (?:mi|mis|la|el|un|una|los|las|tu)?\s*(?!compu|pantalla|pc|lap|fondo|spotify|youtube|chrome)\w+")
+VERBS = tuple(
+    "abr pon sub baj silenci mute desilenci paus reproduc toca toqu salta deten avis recuerd recorda apunt anot copi peg minimiz maximiz restaur enfoc cambi cierr cerr captur bloque apag"
+    " prend reinici suspend borr elimin busc ejecut lanz inici clip grab guard mand quit muev mover muestr ensen escrib descarg program".split()
+)
+PAST = re.compile(r"(?:aron|ieron|aba|aban|ado|ados|ada|adas|ando|iendo|aste|iste|amos|acion|aciones)$")
+ARTICLES = {"el", "la", "los", "las", "un", "una", "mi", "tu", "su", "esa", "ese", "esta", "este", "que", "se"}
+
+
+def orders(t: str) -> bool:
+    words = t.split()
+    for i, w in enumerate(words):
+        if not w.startswith(VERBS) or w in ("programa", "programas", "programar", "programacion", "subida", "bajo", "sobre") or PAST.search(w):
+            continue
+        before = words[i - 1] if i else ""
+        if before in ARTICLES and not (before in ("la", "lo", "que") and i > 1 and words[i - 2] in ("quiero", "necesito", "ocupo")):
+            continue
+        if before in ("me", "te", "le") and i > 1 and words[i - 2] == "se":
+            continue
+        return True
+    return False
+
+
+def small_talk(text: str) -> bool:
+    t = norm(text)
+    if STATE.search(t) and not THEIRS.search(t):
+        return False
+    if ASKS.match(t) or CHATS.search(t):
+        return True
+    return (len(t.split()) > 3 or re.match(rf"{LEAD}(?:estoy|ando|soy|tuve|fui|me siento)\b", t) is not None) and not orders(t)
+
+
 def wants_tools(text: str, prefixes: list[str]) -> bool:
     words = norm(text).split()
     return any(w.startswith(p) for w in words for p in prefixes if len(p) >= 4 or w == p)
@@ -161,6 +206,8 @@ class Result:
     ok: bool = True
     blocked: bool = False
 
+INCOMPLETE = "dime todo junto a quién y qué le pongo, así: «mándale a Juan por Discord que ya llegué»"
+
 
 @dataclass
 class Tool:
@@ -206,6 +253,9 @@ def sky(code: Any) -> str:
 
 
 Fetch = Callable[[str, dict[str, Any]], Awaitable[Any]]
+AGENT = "SapoJarvis/2.1 (https://github.com/yokyznt/sapo-jarvis)"
+EXACT = "exacto: "
+FOUND = "internet: "
 
 
 def enum(*values: str, desc: str = "") -> dict[str, Any]:
@@ -233,6 +283,9 @@ def find_window(windows: list[Window], query: str) -> Window | None:
         if q in norm(w.title) or q in norm(Path(w.process).stem):
             return w
     hit = best_match(query, [w.title for w in windows])
+    if hit is None:
+        hit = sounds_like(query, [Path(w.process).stem for w in windows])
+        return next((w for w in windows if hit and Path(w.process).stem == hit), None)
     return next((w for w in windows if w.title == hit), None)
 
 
@@ -263,9 +316,13 @@ class Toolbox:
         self.pc = pc
         self.clips: Any = None
         self.fetch = fetch
+        self.net: httpx.AsyncClient | None = None
+        self.online = Online(self.get, now)
         self.agent = agent
         self.clipper = clipper
         self.emit: Emit | None = None
+        self.show: Emit | None = None
+        self.pictures = Pictures(self.get, home_dir() / "cache" / "imagenes")
         self.see = see
         self.notes_dir = notes_dir
         self.search_url = search_url
@@ -278,6 +335,8 @@ class Toolbox:
         self.pending: dict[asyncio.Task, tuple[datetime, str]] = {}
         self.whatsapp: Any = None
         self.player: Any = None
+        self.hand: Any = None
+        self.networks: Callable[[], tuple[str, ...]] = lambda: ("discord",)
         self.tools = {t.name: t for t in self.build()}
 
     def attach_clips(self, clips: Any) -> None:
@@ -360,6 +419,10 @@ class Toolbox:
     async def audio_output(self, a, ask) -> str:
         try:
             now = await self.call(self.mixer.read)
+            if usual(str(a.get("output") or "")) and str(a.get("app") or "").strip():
+                app = pick(str(a["app"]), now["apps"])
+                await self.call(self.mixer.route, app["id"], "")
+                return f"{app['name']} sale por donde diga Windows"
             out = pick(str(a.get("output") or ""), now["outputs"])
             if str(a.get("app") or "").strip():
                 app = pick(str(a["app"]), now["apps"])
@@ -417,10 +480,7 @@ class Toolbox:
 
     def sync_whatsapp(self) -> None:
         for tool in self.whatsapp_tools():
-            if tool.name != "whatsapp_send" or self.whatsapp.linked:
-                self.tools[tool.name] = tool
-            else:
-                self.tools.pop(tool.name, None)
+            self.tools[tool.name] = tool
 
     def whatsapp_tools(self) -> list[Tool]:
         return [
@@ -450,13 +510,51 @@ class Toolbox:
     async def whatsapp_send(self, a, ask) -> str:
         body = str(a.get("text") or "").strip()[:MAX_WHATSAPP]
         if not body:
-            raise ToolError("falta el mensaje")
+            raise ToolError(INCOMPLETE)
+        if not self.whatsapp.linked:
+            await self.open_prefs("whatsapp")
+            raise ToolError("WhatsApp no está vinculado. Te abrí Preferencias: dale a Conectar, escanea el código con tu celular y me lo vuelves a pedir")
         jid, name = self.whatsapp.pick(str(a.get("to") or "").strip())
         body = body[0].upper() + body[1:]
         if not await self.confirmed(ask, f"¿Le mando a {name}: «{body}»?"):
             return "ok: no mandé nada"
         await self.whatsapp.send(jid, body)
         return f"ok: mandado a {name}"
+
+    async def open_prefs(self, tab: str) -> None:
+        if self.show is not None:
+            await self.show({"type": "prefs", "tab": tab})
+
+    async def message_send(self, a, ask) -> str:
+        from . import redes
+        from .mano import MotorError, Refused
+
+        net = redes.network(str(a.get("network") or ""))
+        who, body = str(a.get("to") or "").strip()[:80], redes.tidy(a.get("text"))
+        if not who or not body:
+            raise ToolError(INCOMPLETE)
+        if net == "whatsapp" and self.whatsapp is not None:
+            return await self.whatsapp_send({"to": who, "text": body}, ask)
+        site = redes.NETWORKS.get(net)
+        if site is None:
+            raise ToolError("por esa red no sé mandar; puedo por " + ", ".join(["WhatsApp", *(n.name for n in redes.NETWORKS.values())]))
+        if net not in self.networks():
+            await self.open_prefs("redes")
+            raise ToolError(f"{site.name} está apagado. Te abrí Preferencias, Redes: entra a tu cuenta, enciéndelo y me lo vuelves a pedir")
+        if len(body) > redes.MAX_TEXT:
+            raise ToolError("ese mensaje está muy largo")
+        if body.startswith("/"):
+            raise ToolError("eso sería un comando de la app, no un mensaje")
+        if self.hand is None:
+            raise ToolError("ahorita no tengo mi cursor a la mano")
+        body = body[0].upper() + body[1:]
+        try:
+            ok, note = await redes.deliver(self.hand, net, who, body, ask)
+        except (MotorError, Refused) as e:
+            raise ToolError(str(e)) from e
+        if not ok:
+            raise ToolError(note)
+        return f"ok: {note or 'mandado'}"
 
     def build(self) -> list[Tool]:
         return [
@@ -493,8 +591,10 @@ class Toolbox:
             Tool("obs_scene", "Cambia la escena activa de OBS por nombre.", {"name": text("nombre de la escena")}, ("name",), self.obs_scene),
             Tool("media", "Control de música/video: play/pausa, siguiente, anterior, detener.", {"action": enum("play_pause", "next", "previous", "stop", "resume")}, ("action",), self.media),
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
-            Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web")}, ("url",), self.open_url, desktop=True),
-            Tool("web_search", "Busca algo en internet en el navegador.", {"query": text("qué buscar")}, ("query",), self.web_search, desktop=True),
+            Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web"), "browser": text("chrome, brave, edge, firefox u opera, solo si lo pide")}, ("url",), self.open_url, desktop=True),
+            Tool("look_up", "Consulta un dato en internet y lo contesta hablando, sin abrir nada: precios, dólar, noticias, resultados, quién es, cuándo sale.", {"query": text("la pregunta completa")}, ("query",), self.look_up),
+            Tool("show_images", "Enseña varias imágenes de internet sobre algo, en el notch de la pantalla.", {"query": text("de qué son las imágenes")}, ("query",), self.show_images),
+            Tool("web_search", "Abre el navegador con una búsqueda, si quiere verla en pantalla.", {"query": text("qué buscar")}, ("query",), self.web_search, desktop=True),
             Tool("open_folder", "Abre una carpeta (documentos, descargas, escritorio, imágenes, música, videos o una ruta).", {"name": text("carpeta o ruta")}, ("name",), self.open_folder, desktop=True),
             Tool("create_note", "Crea una nota de texto en Documentos/Sapo.", {"text": text("contenido"), "title": text("título corto")}, ("text",), self.create_note),
             Tool("clipboard_read", "Lee el texto del portapapeles.", {}, (), self.clipboard_read),
@@ -536,11 +636,21 @@ class Toolbox:
             ),
             Tool(
                 "control_pc",
-                "Controla la compu viendo la pantalla (clics, escribir, teclas) para cumplir algo de varios pasos dentro de una app o ventana. app: en qué app o ventana; goal: qué lograr.",
+                "El sapo saca su propio cursor y maneja la compu solo, viendo la pantalla: abre apps y páginas, da clics, escribe, arrastra. Para lo que pida hacer en la compu que ninguna otra herramienta haga, o de varios pasos. goal: todo lo que pidió, completo; app: dónde empezar.",
                 {"goal": text("qué lograr, con detalle"), "app": text("app o ventana, si la dijo")},
                 ("goal",),
                 self.control_pc,
                 desktop=True,
+            ),
+            Tool(
+                "message_send",
+                "Manda un mensaje a una persona por Discord, Instagram, Telegram, Messenger o X (pide confirmación). text: solo lo que hay que decir, tal cual. Si falta a quién o qué, mándalo vacío.",
+                {"network": {"type": "string", "enum": ["discord", "instagram", "telegram", "messenger", "x", "whatsapp"]}, "to": text("persona"), "text": text("mensaje")},
+                ("network", "to", "text"),
+                self.message_send,
+                desktop=True,
+                confirms=True,
+                private=True,
             ),
             Tool("take_screenshot", "Toma una captura de pantalla y la GUARDA como imagen (cuando pide tomar, sacar o guardar una captura). No la describe.", {}, (), self.take_screenshot, desktop=True),
             Tool("screen", "Toma captura de pantalla y describe qué hay en la pantalla.", {"question": text("qué quiere saber de la pantalla")}, (), self.screen, desktop=True),
@@ -589,7 +699,7 @@ class Toolbox:
 
     def specs(self) -> list[dict[str, Any]]:
         hide = self.whatsapp is not None and not self.whatsapp.linked
-        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_"))]
+        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_") and t.name != "whatsapp_send")]
 
     async def run(self, name: str, args: Any, game: bool = False, ask: Ask | None = None) -> Result:
         tool = self.tools.get(name)
@@ -602,7 +712,7 @@ class Toolbox:
                 args = {}
         if not isinstance(args, dict):
             args = {}
-        if game and tool.desktop:
+        if game and tool.desktop and not (name == "control_pc" and self.hand is not None):
             return Result("bloqueado: el usuario está jugando", ok=False, blocked=True)
         self.in_game = game
         try:
@@ -804,15 +914,60 @@ class Toolbox:
             raise ToolError("url inválida")
         if not re.match(r"https?://", url, re.I):
             url = "https://" + url.split("://")[-1]
-        await self.call(self.pc.open_url, url)
-        return f"ok: abrí {url}"
+        return f"ok: abrí {url}" + await self.browse(url, a)
+
+    async def browse(self, url: str, a: dict[str, Any]) -> str:
+        browser = norm(str(a.get("browser") or ""))
+        if not browser:
+            await self.call(self.pc.open_url, url)
+            return ""
+        try:
+            await self.call(self.pc.open_url, url, browser)
+        except LookupError:
+            await self.call(self.pc.open_url, url)
+            return f" en tu navegador de siempre, no encontré {browser}"
+        return f" en {browser}"
+
+    async def show_images(self, a, ask) -> str:
+        more = bool(a.get("more"))
+        q = str(a.get("query") or "").strip()
+        if self.show is None:
+            raise ToolError("no tengo dónde enseñarlas")
+        if not q and not (more and self.pictures.query):
+            raise ToolError("no me dijiste de qué")
+        try:
+            album = await self.pictures.show(q, more)
+        except OSError as e:
+            log.warning("no pude guardar las imágenes: %s", type(e).__name__)
+            raise ToolError("no pude guardar las imágenes") from e
+        if album is None:
+            raise ToolError("ya no encontré más imágenes" if more else f"no encontré imágenes de {q}")
+        await self.show(album)
+        about = self.pictures.query
+        if more:
+            return f"{EXACT}Van otras de {about}."
+        if about != q:
+            return f"{EXACT}De {q} no hallé, pero mira, estas son de {about}."
+        return f"{EXACT}Mira, encontré {'una imagen' if len(album['items']) == 1 else 'estas imágenes'} de {about}."
+
+    async def look_up(self, a, ask) -> str:
+        q = str(a.get("query") or "").strip()
+        if not q:
+            raise ToolError("falta query")
+        try:
+            found, exact = await self.online.ask(q)
+        except Exception as e:
+            log.warning("la consulta en internet falló: %s", type(e).__name__)
+            raise ToolError("no me pude conectar a internet para checarlo") from e
+        if not found:
+            raise ToolError("busqué en internet y no salió nada claro de eso")
+        return f"{EXACT if exact else FOUND}{found}"
 
     async def web_search(self, a, ask) -> str:
         q = str(a.get("query") or "").strip()
         if not q:
             raise ToolError("falta query")
-        await self.call(self.pc.open_url, self.search_url.replace("{q}", quote_plus(q)))
-        return f"ok: busqué «{q}»"
+        return f"ok: busqué «{q}»" + await self.browse(self.search_url.replace("{q}", quote_plus(q)), a)
 
     def resolve_folder(self, name: str) -> Path:
         key = FOLDERS.get(norm(name))
@@ -943,10 +1098,11 @@ class Toolbox:
     async def get(self, url: str, params: dict[str, Any], kind: str = "json") -> Any:
         if self.fetch is not None:
             return await self.fetch(url, params)
-        async with httpx.AsyncClient(timeout=8, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 Sapo"}) as c:
-            r = await c.get(url, params=params)
-            r.raise_for_status()
-            return r.json() if kind == "json" else r.text
+        if self.net is None:
+            self.net = httpx.AsyncClient(timeout=8, follow_redirects=True, headers={"User-Agent": AGENT, "Accept-Language": "es-MX,es;q=0.9"})
+        r = await self.net.get(url, params=params or None)
+        r.raise_for_status()
+        return r.json() if kind == "json" else r.text
 
     async def weather(self, a, ask) -> str:
         city = str(a.get("city") or "").strip()
@@ -1020,6 +1176,8 @@ class Toolbox:
         if not goal:
             raise ToolError("falta qué hacer")
         app = str(a.get("app") or "").strip()
+        if self.hand is not None:
+            return await self.use_hand(goal, app, ask)
         win = await self.call(self.find_window, app)
         if win is None and app:
             try:
@@ -1033,6 +1191,19 @@ class Toolbox:
         if not ok:
             raise ToolError(note)
         return f"ok: lo hice en {win.title or app}: {note}"
+
+    async def use_hand(self, goal: str, app: str, ask: Ask | None) -> str:
+        from .mano import MotorError, Refused
+
+        try:
+            ok, note = await self.hand.run(goal, app, ask, self.in_game)
+        except (MotorError, Refused) as e:
+            raise ToolError(str(e)) from e
+        if self.hand.halted:
+            return f"{EXACT}Va, ahí lo dejo. Si quieres que lo termine, dime «sigue»."
+        if not ok:
+            raise ToolError(note)
+        return f"{EXACT}{note}" if self.hand.spoken else f"ok: {note or 'ya quedó'}"
 
     async def spotify_play(self, query: str) -> tuple[bool, str]:
         await self.call(self.pc.open_url, f"spotify:search:{quote(query)}")

@@ -2,37 +2,20 @@ import logging
 import random
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 import numpy as np
+
+from ..animo import LAUGH
 
 log = logging.getLogger("sapo.voice")
 
 RATE = 24000
 WINDOW = 480
-LAUGH = re.compile(r"[¡\s]*\b(?:a?(?:ja){2,}j?a*|(?:je){2,}j?e*|(?:ji){2,}j?i*|a?(?:ha){2,}h?|ja(?:[\s,]+ja)+)\b[\s,.!…]*", re.I)
+LOUD = 0.16
+QUIET = 0.012
 WORDY = re.compile(r"\w")
-DIRECTIONS = {
-    "happy": "contento, con una sonrisa que se oye",
-    "laugh": "muy divertido, con la sonrisa en la voz, sin soltar carcajadas",
-    "angry": "furioso, alzando la voz, muy ofendido",
-    "annoyed": "fastidiado, cortante, de mala gana",
-    "sad": "triste, con la voz apagada y quebrada, despacio",
-    "scared": "asustado, con la voz temblorosa y rápida",
-    "sleepy": "muerto de sueño, arrastrando las palabras, casi bostezando",
-    "curious": "intrigado, con mucha curiosidad",
-}
-TAGS = {
-    "happy": "cheerful",
-    "laugh": "laughing",
-    "angry": "furious, shouting",
-    "annoyed": "annoyed, curt",
-    "sad": "sad, voice breaking",
-    "scared": "scared, trembling",
-    "sleepy": "very sleepy, yawning",
-    "curious": "curious",
-}
 LAUGH_ASKS = (
     "[divertido; suelta una risa real y cortita, de un segundo, sin palabras]",
     "[se le escapa una risa real y breve, de un segundo, sin palabras]",
@@ -61,28 +44,8 @@ def seconds(laugh: str) -> float:
     return 0.7 if n <= 4 else 0.9 if n <= 6 else 1.2
 
 
-def where(text: str) -> str:
-    spots = []
-    for m in LAUGH.finditer(text):
-        spots.append("al empezar" if m.start() < 3 else "al terminar" if m.end() >= len(text) - 2 else "a la mitad")
-    return " y ".join(dict.fromkeys(spots))
-
-
-def directed(text: str, mood: str = "") -> str:
-    notes = [DIRECTIONS[mood]] if mood in DIRECTIONS else []
-    spot = where(text)
-    if spot:
-        notes.append(f"suelta una risa real y cortita, de un segundo, {spot}")
-    return f"[{'; '.join(notes)}] {text}" if notes else text
-
-
-def tagged(text: str, mood: str = "") -> str:
-    text = LAUGH.sub(" [laughs] ", text).strip()
-    return f"[{TAGS[mood]}] {text}" if mood in TAGS else text
-
-
 def longest(text: str) -> float:
-    return 3.0 + 0.14 * len(text) + 1.8 * len(LAUGH.findall(text))
+    return 3.0 + 0.14 * len(text)
 
 
 def levels(samples: np.ndarray) -> np.ndarray:
@@ -94,8 +57,83 @@ def levels(samples: np.ndarray) -> np.ndarray:
 
 def loudness(samples: np.ndarray) -> float:
     e = levels(samples)
-    e = e[e > 0.012]
+    e = e[e > QUIET]
     return float(np.sqrt(np.mean(e * e))) if e.size else 0.0
+
+
+def soft(samples: np.ndarray, knee: float = 0.8, top: float = 0.97) -> np.ndarray:
+    size = np.abs(samples)
+    if size.size == 0 or float(size.max()) <= knee:
+        return samples
+    room = top - knee
+    return np.where(size > knee, np.sign(samples) * (knee + room * np.tanh((size - knee) / room)), samples).astype(np.float32)
+
+
+class Level:
+    def __init__(self, target: float = LOUD, hold: int = 20, most: int = 50, slope: float = 3.0) -> None:
+        self.target, self.hold, self.most, self.slope = target, hold, most, slope
+        self.power, self.voiced = 0.0, 0
+        self.gain = 0.0
+        self.data = np.zeros(0, dtype=np.float32)
+
+    def want(self) -> float:
+        if not self.voiced:
+            return 1.0
+        return min(2.8, max(0.35, self.target / (self.power / self.voiced) ** 0.5))
+
+    def feed(self, block: np.ndarray, last: bool = False) -> np.ndarray:
+        old = self.data.size // WINDOW
+        self.data = np.concatenate([self.data, np.asarray(block, dtype=np.float32).reshape(-1)])
+        e = levels(self.data)[old:]
+        e = e[e > QUIET]
+        self.power += float(np.sum(e * e))
+        self.voiced += int(e.size)
+        if not last and not self.gain and self.voiced < self.hold and self.data.size < self.most * WINDOW:
+            return self.data[:0]
+        n = self.data.size if last else self.data.size // WINDOW * WINDOW
+        out, self.data = self.data[:n], self.data[n:]
+        goal = self.want()
+        step = 10 ** (self.slope * n / RATE / 20)
+        end = min(self.gain * step, max(self.gain / step, goal)) if self.gain else goal
+        ramp = np.linspace(self.gain or goal, end, n, dtype=np.float32)
+        self.gain = end
+        return soft(out * ramp)
+
+    def run(self, blocks: Iterable[np.ndarray]) -> Iterator[np.ndarray]:
+        for block in blocks:
+            out = self.feed(block)
+            if out.size:
+                yield out
+        out = self.feed(np.zeros(0, dtype=np.float32), last=True)
+        if out.size:
+            yield out
+
+
+def bursts(samples: np.ndarray) -> list[tuple[int, int]]:
+    e = levels(samples)
+    if e.size == 0:
+        return []
+    loud = np.flatnonzero(e > max(0.012, 0.12 * float(e.max())))
+    out: list[tuple[int, int]] = []
+    for i in loud.tolist():
+        if out and i - out[-1][1] <= 2:
+            out[-1] = (out[-1][0], i + 1)
+        else:
+            out.append((i, i + 1))
+    return out
+
+
+def giggle(samples: np.ndarray) -> np.ndarray:
+    groups: list[list[tuple[int, int]]] = []
+    for burst in bursts(samples):
+        if groups and burst[0] - groups[-1][-1][1] <= 11:
+            groups[-1].append(burst)
+        else:
+            groups.append([burst])
+    best = max(groups, key=len, default=[])
+    if len(best) < 3:
+        return samples[:0]
+    return samples[max(0, best[0][0] - 2) * WINDOW : (best[-1][1] + 4) * WINDOW]
 
 
 def trim(samples: np.ndarray, target: float) -> np.ndarray:
@@ -146,7 +184,7 @@ class Laughs:
             self.loaded[voice] = found
         return self.loaded[voice]
 
-    def get(self, target: float, loud: float = 0.1) -> np.ndarray | None:
+    def get(self, target: float, loud: float = LOUD) -> np.ndarray | None:
         voice = self.voice()
         takes = self.takes(voice)
         if not takes:
@@ -154,12 +192,11 @@ class Laughs:
         options = [i for i in range(len(takes)) if i != self.last.get(voice)] or [0]
         pick = self.rng.choice(options)
         self.last[voice] = pick
-        out = trim(takes[pick], target)
+        out = trim(giggle(takes[pick]), target)
         own = loudness(out)
         if own <= 0.0:
             return None
-        gain = min(3.0, 1.15 * loud / own, 0.97 / max(float(np.max(np.abs(out))), 1e-6))
-        return (out * gain).astype(np.float32)
+        return soft((out * min(3.0, loud / own)).astype(np.float32))
 
     def add(self) -> bool:
         voice = self.voice()
@@ -168,7 +205,7 @@ class Laughs:
             return True
         samples, said = self.record(LAUGH_ASKS[len(takes) % len(LAUGH_ASKS)])
         out = trim(samples, 2.0)
-        if out.size < RATE // 2 or not only_laugh(said):
+        if giggle(out).size < RATE // 2 or not only_laugh(said):
             log.info("risa descartada (%.1f s)", out.size / RATE)
             return False
         folder = self.folder(voice)

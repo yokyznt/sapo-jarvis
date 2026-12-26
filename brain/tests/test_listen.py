@@ -141,7 +141,7 @@ def test_gate_apagado_discards_audio_and_disarms():
     conf.set(listen="apagado")
     vad.next = [audio()]
     fed = vad.fed
-    assert gate.step(audio()) == [listening(False)] and not lis.armed
+    assert gate.step(audio()) == [listening(False, True)] and not lis.armed
     assert vad.fed == fed
     assert gate.step(audio()) == [] and vad.fed == fed
 

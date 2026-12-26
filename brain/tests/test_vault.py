@@ -36,3 +36,23 @@ def test_keystore_bad_blob(tmp_path, monkeypatch, caplog):
     path.write_text(json.dumps({"gemini_api_key": "bm8tZXMtZHBhcGk="}), encoding="utf-8")
     assert KeyStore(path=path).get() is None
     assert "bm8tZXMtZHBhcGk" not in caplog.text
+
+
+def test_a_busy_file_does_not_lose_the_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    path = tmp_path / "secrets.json"
+    path.write_text(json.dumps({"gemini_api_key": protect("vieja")}), encoding="utf-8")
+    store = KeyStore(path=path)
+    assert store.get() == "vieja"
+    path.write_text(json.dumps({"gemini_api_key": protect("nueva"), "otra": 1}), encoding="utf-8")
+    read, fails = type(path).read_text, [PermissionError("ocupado")] * 6
+
+    def busy(self, *args, **kw):
+        if self == path and fails:
+            raise fails.pop()
+        return read(self, *args, **kw)
+
+    monkeypatch.setattr(type(path), "read_text", busy)
+    assert [store.get(), store.get(), store.get()] == ["vieja", "vieja", "nueva"]
+    path.write_text(json.dumps({"otra": 1}), encoding="utf-8")
+    assert store.get() is None
