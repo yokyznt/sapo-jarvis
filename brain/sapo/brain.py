@@ -29,12 +29,12 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import imagenes, linea, portapapeles, recado, roblox, vista
+from . import borrador, imagenes, linea, portapapeles, recado, roblox, vista
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
 from .sinrepetir import Once, once
-from .protocol import MAX_SAY, action, confirm, croak, feed, hermes_order, hermes_write, humor, next_id, quiet, say, say_end, say_part, say_start, thinking
+from .protocol import MAX_SAY, action, confirm, confirm_done, croak, feed, hermes_order, hermes_write, humor, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import EXACT, FOUND, SEEN, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
 
@@ -50,8 +50,8 @@ URGENT_WIN = {"battery_low", "offline"}
 HERMES_WAIT = 40
 MOVES = ("contesta", "sigue", "toca")
 DRAFT_LIFE = 60.0
+EDITING = 240.0
 DROPPED = recado.Letter(net="")
-SENDING = ("¿Le mando a ", "¿Escribo en ")
 
 
 class Spoken:
@@ -157,6 +157,7 @@ class Brain:
         self.agent = Agent(self.run_call, self.announce, lambda: self.clock(), max_pasos=max_calls)
         self.pending: dict[str, asyncio.Future] = {}
         self.draft: tuple[recado.Letter | None, float] = (None, 0.0)
+        self.notes: dict[str, borrador.Note] = {}
         self.config = config or static_config()
         self.attention = attention
         self.capture = capture
@@ -207,7 +208,9 @@ class Brain:
             await self.on_event(msg["name"], msg.get("boredom", 0.0))
         elif kind == "confirm_reply":
             self.interacted()
-            self.answer(msg["ok"], msg["id"])
+            self.settle(msg["ok"], msg["id"], msg.get("text"))
+        elif kind == "confirm_edit":
+            self.hold(msg["id"], msg["on"])
         elif kind == "hush":
             self.hush()
         elif kind == "heard":
@@ -933,19 +936,67 @@ class Brain:
 
     async def ask(self, question: str) -> bool:
         cid = uuid.uuid4().hex[:8]
-        future = asyncio.get_running_loop().create_future()
-        self.pending[cid] = future
+        note = question if isinstance(question, borrador.Note) else None
+        if note is not None:
+            self.notes[cid] = note
+        aloud: str | None = "¿Lo mando?" if note is not None else ""
         await self.send(thinking(False))
-        await self.send(confirm(cid, question, "¿Lo mando?" if question.startswith(SENDING) else ""))
         try:
-            return bool(await asyncio.wait_for(future, self.confirm_timeout))
+            while True:
+                future = asyncio.get_running_loop().create_future()
+                self.pending[cid] = future
+                wait = self.confirm_timeout if note is None else EDITING if note.held else self.confirm_timeout * 2
+                if aloud is not None:
+                    await self.send(confirm(cid, question if note is None else note.asks, aloud, note.card(wait) if note is not None else None))
+                aloud = await asyncio.wait_for(future, wait)
+                if isinstance(aloud, bool):
+                    return aloud
         except TimeoutError:
             return False
         finally:
             self.pending.pop(cid, None)
+            self.notes.pop(cid, None)
+            await self.send(confirm_done(cid))
             await self.send(thinking(True))
 
-    def answer(self, ok: bool, cid: str | None = None) -> bool:
+    def settle(self, ok: bool, cid: str, text: str | None = None) -> None:
+        note = self.notes.get(cid)
+        if ok and text is not None and (note is None or not note.put(text)):
+            log.warning("el texto corregido no sirve; no mando nada")
+            ok = False
+        self.answer(ok, cid)
+
+    def hold(self, cid: str, on: bool) -> None:
+        note = self.notes.get(cid)
+        if note is not None and note.held != on:
+            note.held = on
+            self.answer(None, cid)
+
+    def rewrite(self, text: str) -> bool:
+        cid, note = next(iter(self.notes.items()), ("", None))
+        if note is None or recado.wants(text) is not None:
+            return False
+        did = borrador.amend(text, note)
+        if did is None or did == (borrador.ASK, "") and not note.open and self.fast(text) is not None:
+            return False
+        what, body = did
+        if what == borrador.CANCEL:
+            self.answer(False, cid)
+        elif note.held:
+            return True
+        elif what == borrador.SEND:
+            self.answer(True, cid)
+        elif not body:
+            note.open = True
+            self.answer("¿Cómo lo pongo?", cid)
+        elif note.put(body):
+            note.open = False
+            self.answer("¿Así lo mando?", cid)
+        else:
+            self.answer("Está muy largo. ¿Cómo lo pongo?", cid)
+        return True
+
+    def answer(self, ok: bool | str | None, cid: str | None = None) -> bool:
         ids = [cid] if cid else list(self.pending)
         hit = False
         for key in ids:
@@ -1295,7 +1346,9 @@ class Brain:
     async def on_chat(self, text: str, macros: bool = True, follow: bool = False) -> None:
         self.interacted()
         if self.pending:
-            answer = parse_yes_no(text)
+            if self.notes and self.rewrite(text):
+                return
+            answer = parse_yes_no(text) if not self.notes else None
             self.answer(bool(answer))
             if answer is not None:
                 return

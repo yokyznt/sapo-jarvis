@@ -138,7 +138,8 @@ public sealed partial class Notch
     void FindHot(Vector2 local)
     {
         _hot = -1;
-        if (!_hover || _open < 0.9f) return;
+        if (_kind == NotchKind.Ask ? _askAge < 0.45f : !_hover) return;
+        if (_open < 0.9f) return;
         for (int i = _hits.Count - 1; i >= 0; i--)
             if (_hits[i].R.HasPoint(local)) { _hot = i; return; }
     }
@@ -172,7 +173,7 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
 
     public void DemoStep(string id)
     {
@@ -184,6 +185,8 @@ public sealed partial class Notch
             _outFor = "juego";
         }
         if (id == "juego") StartGame();
+        if (id.StartsWith("Ask")) AskDemo(id);
+        else DropAsk();
         if (id == "Images" && System.Environment.GetEnvironmentVariable("SAPO_IMAGENES") is { Length: > 0 } sample) ShowPictures(JsonDocument.Parse(sample).RootElement);
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
         if (_ia.Count > 0) return;

@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from .borrador import note
 from .mano import Hand, Refused, Stop, Win, plain
 
 MAX_TEXT = 1900
@@ -225,8 +226,10 @@ class Discord:
             raise Stop(f"no pude confirmar que se abriera el chat de {name}; no mandé nada")
         if tidy(box.get("value")):
             raise Stop(f"en el chat de {name} ya tienes un borrador; mándalo o bórralo y me dices")
-        if ask is None or not await ask(f"¿Le mando a {one.full} por Discord: «{text}»?"):
+        ready = note(f"¿Le mando a {one.full} por Discord: «{{}}»?", one.full, "Discord", text, MAX_TEXT)
+        if ask is None or not await ask(ready):
             return True, "no mandé nada"
+        text = tidy(ready.body)
         await self.remember()
         box = await self.field(name)
         if box is None:

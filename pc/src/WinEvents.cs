@@ -21,6 +21,18 @@ static class WinNative
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+
+    public static void Front(IntPtr h)
+    {
+        if (SetForegroundWindow(h) && Win32.GetForegroundWindow() == h) return;
+        var fg = Win32.GetForegroundWindow();
+        uint other = Win32.GetWindowThreadProcessId(fg, out _), me = GetCurrentThreadId();
+        bool attached = other != me && AttachThreadInput(me, other, true);
+        SetForegroundWindow(h);
+        SetFocus(h);
+        if (attached) AttachThreadInput(me, other, false);
+    }
+
     [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
     [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetWindowTextW")] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
@@ -641,16 +653,7 @@ public partial class Frog
         Win32.Raise(_hwnd, Win32.SWP_FRAMECHANGED);
     }
 
-    void FocusSelf()
-    {
-        if (WinNative.SetForegroundWindow(_hwnd) && Win32.GetForegroundWindow() == _hwnd) return;
-        var fg = Win32.GetForegroundWindow();
-        uint other = Win32.GetWindowThreadProcessId(fg, out _), me = WinNative.GetCurrentThreadId();
-        bool attached = other != me && WinNative.AttachThreadInput(me, other, true);
-        WinNative.SetForegroundWindow(_hwnd);
-        WinNative.SetFocus(_hwnd);
-        if (attached) WinNative.AttachThreadInput(me, other, false);
-    }
+    void FocusSelf() => WinNative.Front(_hwnd);
 
     void LayoutChat()
     {

@@ -23,7 +23,7 @@ public partial class Frog
     bool _handOut;
     Vector2 _handAt;
     string _confirmId, _confirmText;
-    float _confirmT;
+    float _confirmT, _confirmSecs = 30f;
     const float ButtonH = 30f;
     StyleBoxFlat _bubbleStyle;
 
@@ -41,8 +41,8 @@ public partial class Frog
         if (_thinkWait > 0f && (_thinkWait -= dt) <= 0f) _thinking = false;
         if (_confirmId != null)
         {
-            _confirmT += dt;
-            if (_confirmT > 30f) _confirmId = null;
+            _confirmT = _notch is { Editing: true } ? 0f : _confirmT + dt;
+            if (_confirmT > _confirmSecs) EndConfirm();
         }
         if (_ws == null)
         {
@@ -74,6 +74,7 @@ public partial class Frog
             _speaking = false;
             _voiceLinked = false;
             if (_streaming) EndStream();
+            EndConfirm();
         }
     }
 
@@ -165,9 +166,12 @@ public partial class Frog
                     else if (was && !_listening && !soft) React(3f);
                     break;
                 case "confirm":
-                    _confirmId = root.GetProperty("id").GetString();
-                    _confirmText = root.GetProperty("text").GetString() ?? "";
+                    var asking = Asking.Read(root);
+                    _confirmId = asking.Id;
+                    _confirmText = asking.Plain;
+                    _confirmSecs = asking.Secs;
                     _confirmT = 0f;
+                    _notch?.ShowAsk(asking);
                     _thinking = false;
                     break;
                 case "speaking":
@@ -201,7 +205,7 @@ public partial class Frog
                 case "notch_alert": NotchAlert(root); break;
                 case "confirm_reply":
                 case "confirm_done":
-                    _confirmId = null;
+                    if (root.TryGetProperty("id", out var done) && done.GetString() == _confirmId) EndConfirm();
                     break;
             }
         }
@@ -301,7 +305,7 @@ public partial class Frog
         alpha = 0f;
         if (_hidden || _chatOpen) return false;
         bool confirm = _confirmId != null;
-        if (!confirm && NotchTalks) return false;
+        if (NotchTalks) return false;
         if (confirm)
         {
             text = _confirmText;
@@ -353,9 +357,23 @@ public partial class Frog
         var (yes, no) = ConfirmButtons(rect);
         bool? ok = yes.HasPoint(local) ? true : no.HasPoint(local) ? false : null;
         if (ok is null) return rect.HasPoint(local);
-        Send(new Dictionary<string, object> { ["type"] = "confirm_reply", ["id"] = _confirmId, ["ok"] = ok.Value });
-        _confirmId = null;
+        Answer(ok.Value, null);
         return true;
+    }
+
+    void Answer(bool ok, string text)
+    {
+        if (_confirmId == null) return;
+        var msg = new Dictionary<string, object> { ["type"] = "confirm_reply", ["id"] = _confirmId, ["ok"] = ok };
+        if (text != null) msg["text"] = text;
+        Send(msg);
+        EndConfirm();
+    }
+
+    void EndConfirm()
+    {
+        _confirmId = null;
+        _notch?.DropAsk();
     }
 
     void DrawListening(Vector2 o)
