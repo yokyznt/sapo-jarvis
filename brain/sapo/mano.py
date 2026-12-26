@@ -526,7 +526,7 @@ class Motor:
         return msg.get("result") or {}
 
     async def call(self, tool: str, /, patience: float = 40.0, **args: Any) -> dict[str, Any]:
-        out = await self.request("tools/call", {"name": tool, "arguments": {**args, "session": SESSION}}, patience)
+        out = await self.request("tools/call", {"name": tool, "arguments": {"session": SESSION, **args}}, patience)
         data = out.get("structuredContent") or {}
         if out.get("isError"):
             text = " ".join(c.get("text", "") for c in out.get("content") or [] if c.get("type") == "text")
@@ -763,13 +763,20 @@ class Hand:
         await self.tell(False)
         self.rest = asyncio.ensure_future(self.doze())
 
+    def linger(self) -> None:
+        if self.busy:
+            return
+        if self.rest is not None:
+            self.rest.cancel()
+        self.rest = asyncio.ensure_future(self.doze())
+
     async def doze(self) -> None:
         await asyncio.sleep(IDLE)
         await self.motor.close()
 
-    async def windows(self, shown: bool = True) -> list[Win]:
+    async def windows(self, shown: bool = True, session: str = SESSION) -> list[Win]:
         out = []
-        for w in (await self.motor.call("list_windows", on_screen_only=shown)).get("windows") or []:
+        for w in (await self.motor.call("list_windows", on_screen_only=shown, session=session)).get("windows") or []:
             b = w.get("bounds") or {}
             one = Win(int(w["window_id"]), int(w["pid"]), str(w.get("app_name") or ""), str(w.get("title") or ""), b.get("x", 0), b.get("y", 0), b.get("width", 1), b.get("height", 1))
             if one.title and one.pid not in self.banned and not OWN.match(one.app) and "overlay" not in one.title.lower():

@@ -208,7 +208,7 @@ public partial class Frog
 
     static string SayId(JsonElement root) => root.TryGetProperty("id", out var v) ? v.ToString() : "";
 
-    static float BubbleLife(string text) => Mathf.Clamp(2.5f + text.Length * 0.065f, 3f, 18f);
+    static float BubbleLife(string text) => Mathf.Clamp(2.5f + text.Length * 0.065f, 3f, 42f);
 
     void ApplyMood(JsonElement root)
     {
@@ -285,7 +285,7 @@ public partial class Frog
 
     int BubbleFontSize => (int)Mathf.Max(13f, R * 0.34f);
 
-    float BubbleWrap(string text) => Mathf.Min(R * (text.Length > 140 ? 8f : 5.5f), Area.Size.X - 60f);
+    float BubbleWrap(string text) => Mathf.Min(R * (text.Length > 300 ? 11f : text.Length > 140 ? 8f : 5.5f), Area.Size.X - 60f);
 
     string Dots => new string('.', 1 + (int)(_time * 3f) % 3).PadRight(3);
 
