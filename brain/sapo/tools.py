@@ -20,10 +20,12 @@ from .deshacer import Pila
 from .facts import calculate
 from .imagenes import Pictures
 from .linea import Online
+from .mano import MotorError, Refused
 from .mezclador import MixerError, pick, usual
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
 from .pc import PC, Window, best_match, norm, sounds_like
 from .portapapeles import ClipError
+from .vista import MODES, Look, VistaError, due
 from .whatsapp import WhatsAppError
 
 log = logging.getLogger("sapo.tools")
@@ -256,6 +258,7 @@ Fetch = Callable[[str, dict[str, Any]], Awaitable[Any]]
 AGENT = "SapoJarvis/2.1 (https://github.com/yokyznt/sapo-jarvis)"
 EXACT = "exacto: "
 FOUND = "internet: "
+SEEN = "visto: "
 
 
 def enum(*values: str, desc: str = "") -> dict[str, Any]:
@@ -336,6 +339,7 @@ class Toolbox:
         self.whatsapp: Any = None
         self.player: Any = None
         self.hand: Any = None
+        self.vista: Any = None
         self.networks: Callable[[], tuple[str, ...]] = lambda: ("discord",)
         self.tools = {t.name: t for t in self.build()}
 
@@ -653,7 +657,14 @@ class Toolbox:
                 private=True,
             ),
             Tool("take_screenshot", "Toma una captura de pantalla y la GUARDA como imagen (cuando pide tomar, sacar o guardar una captura). No la describe.", {}, (), self.take_screenshot, desktop=True),
-            Tool("screen", "Toma captura de pantalla y describe qué hay en la pantalla.", {"question": text("qué quiere saber de la pantalla")}, (), self.screen, desktop=True),
+            Tool(
+                "screen",
+                "Mira la pantalla del usuario y contesta sobre lo que hay en ella: preguntas, errores, textos, imágenes, qué hacer. mode: ver contesta; copiar copia el texto que pide; nota lo guarda en una nota; recordar crea un recordatorio con la fecha que se ve; senalar enseña dónde dar clic; vigilar avisa cuando algo termine o cambie; dejar para de vigilar.",
+                {"question": text("lo que pidió, con sus palabras completas"), "mode": enum(*MODES)},
+                (),
+                self.screen,
+                desktop=True,
+            ),
             Tool("lock_pc", "Bloquea la PC.", {}, (), self.lock_pc, desktop=True),
             Tool("power", "Apaga, reinicia o suspende la PC (pide confirmación).", {"action": enum("shutdown", "restart", "sleep")}, ("action",), self.power, confirms=True),
             Tool(
@@ -1085,15 +1096,44 @@ class Toolbox:
         return f"ok: cerré {w.title}"
 
     async def screen(self, a, ask) -> str:
+        question = str(a.get("question") or "").strip()
+        if self.vista is not None:
+            return await self.look_at(question or "¿Qué hay en mi pantalla?", str(a.get("mode") or "ver"), ask)
         if self.see is None:
             raise ToolError("no tengo visión")
         image = await self.call(self.pc.screenshot)
-        question = str(a.get("question") or "").strip()
         prompt = "Describe en español, en 2 o 3 frases, qué se ve en esta captura de pantalla: apps, ventanas y contenido principal."
         if question:
             prompt += f" Responde además: {question}"
         description = (await self.see(image, prompt)).strip()
         return "pantalla: " + (description[:800] or "no pude distinguir nada")
+
+    async def look_at(self, question: str, mode: str, ask: Ask | None) -> str:
+        mode = mode if mode in MODES else "ver"
+        if mode == "dejar":
+            return SEEN + ("Va, ya no la vigilo." if self.vista.stop() else "No estaba vigilando nada.")
+        try:
+            if mode == "vigilar":
+                return SEEN + await self.vista.watch(question)
+            out, shots = await self.vista.solve(Look(mode, question))
+        except (VistaError, MotorError, Refused) as e:
+            raise ToolError(str(e)) from e
+        told = out["respuesta"]
+        body = str(out.get("texto") or "").strip()
+        if mode == "copiar" and body:
+            await self.call(self.pc.set_clipboard, body)
+        elif mode == "nota" and body:
+            await self.create_note({"title": out.get("titulo"), "text": body}, ask)
+        elif mode == "recordar":
+            when = due(str(out.get("cuando") or ""), self.now())
+            what = " ".join(str(out.get("que") or "").split())
+            if when is None or not what or self.reminders is None:
+                raise ToolError("no encontré una fecha que venga; dime para cuándo te lo recuerdo")
+            self.reminders.add(what, when)
+            told = f"Va, el {DAYS[when.weekday()]} {when.day} de {MONTHS[when.month - 1]} a las {when:%H:%M} te recuerdo: {what}."
+        elif mode == "senalar":
+            await self.vista.point(out, shots[0])
+        return SEEN + told
 
     async def get(self, url: str, params: dict[str, Any], kind: str = "json") -> Any:
         if self.fetch is not None:

@@ -28,6 +28,7 @@ VERBOS = {
     "set_timer": "Poniendo el recordatorio",
     "weather": "Viendo el clima",
     "take_screenshot": "Sacando la captura",
+    "screen": "Viendo tu pantalla",
     "control_pc": "Trabajando en la compu",
     "move_window": "Moviendo la ventana de {title}",
     "undo": "Deshaciendo",

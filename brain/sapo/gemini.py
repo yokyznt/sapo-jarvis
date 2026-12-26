@@ -115,6 +115,8 @@ class Gemini:
         schema: dict[str, Any] | None = None,
         temperature: float = 0.9,
         max_tokens: int | None = None,
+        thinking: str = "",
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         key = self.key()
         if not key:
@@ -129,13 +131,16 @@ class Gemini:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         if tools:
             body["tools"] = to_tools(tools)
-        if self.no_thinking.get(model, True):
+        if thinking:
+            config["thinkingConfig"] = {"thinkingLevel": thinking}
+        elif self.no_thinking.get(model, True):
             config["thinkingConfig"] = {"thinkingBudget": 0}
-        r = await self.post(model, body, key)
+        r = await self.post(model, body, key, timeout)
         if r.status_code == 400 and "thinkingConfig" in config:
-            self.no_thinking[model] = False
+            if not thinking:
+                self.no_thinking[model] = False
             config.pop("thinkingConfig")
-            r = await self.post(model, body, key)
+            r = await self.post(model, body, key, timeout)
         if r.status_code == 429:
             wait = quota_wait(r.text)
             raise GeminiError("gemini sin cupo (429)" if wait else "gemini sin cupo por hoy (429)", wait=wait)
@@ -152,9 +157,10 @@ class Gemini:
         except ValueError as e:
             raise GeminiError(f"gemini mandó algo raro: {e}", backoff=False) from e
 
-    async def post(self, model: str, body: dict[str, Any], key: str) -> httpx.Response:
+    async def post(self, model: str, body: dict[str, Any], key: str, timeout: float | None = None) -> httpx.Response:
+        more: dict[str, Any] = {} if timeout is None else {"timeout": httpx.Timeout(timeout, connect=5)}
         try:
-            return await self.http.post(f"{self.base}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key})
+            return await self.http.post(f"{self.base}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key}, **more)
         except httpx.HTTPError as e:
             raise GeminiError(f"sin red con Gemini ({type(e).__name__})") from None
 

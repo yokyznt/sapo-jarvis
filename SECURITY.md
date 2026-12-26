@@ -16,7 +16,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 
 | Servidor | Cuándo | Qué recibe |
 |---|---|---|
-| `generativelanguage.googleapis.com` | Cerebro o voz en Gemini | Lo que le pides, el contexto de la plática y el texto que lee. Una captura si le pides ver la pantalla o si la visión está activa |
+| `generativelanguage.googleapis.com` | Cerebro o voz en Gemini | Lo que le pides, el contexto de la plática y el texto que lee. La imagen y los textos de la ventana que tienes al frente si le preguntas por tu pantalla o le pides vigilarla, y una captura si la visión está activa |
 | `api.groq.com` | Solo si pones `GROQ_API_KEY` | El texto de la plática, como respaldo |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Clima | Ciudad o coordenadas aproximadas |
 | `api.frankfurter.dev`, `open.er-api.com`, `api.coingecko.com` | Preguntas de cambio de moneda o cripto | Solo las monedas |
@@ -90,6 +90,14 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Usa teclado y mouse normales. No lee la memoria del juego ni lo modifica.
 - Suelta todo si tocas el teclado o el mouse, si cambias de ventana, con F8 o si dices «para».
 - Antes de cada clic revisa que no sea una compra con Robux. El filtro puede fallar: usa una cuenta secundaria sin Robux. Roblox podría sancionar una cuenta que juega sola.
+
+## Ver tu pantalla
+
+- `vista.py` mira solo cuando le preguntas por lo que tienes enfrente («qué dice aquí», «cuál es la respuesta»). Manda a Gemini la imagen y los textos de la ventana del frente, incluido lo que queda más abajo sin verse; la del otro monitor solo si la nombras. Lo que haya ahí, también un chat abierto, sale de tu PC.
+- No mira ventanas de la lista negra ni con un juego abierto. Tapa en negro los campos de contraseña y las claves que reconoce, en la imagen y en el texto. Si una ventana no entrega su texto, no puede reconocer claves dentro de la imagen.
+- Lo que vio queda solo en memoria, tres minutos, para entender la siguiente pregunta. No se guarda la captura.
+- Si le pides vigilar una ventana, la revisa cada 30 segundos y solo manda la imagen cuando cambió. Para al avisarte, al cumplir una hora o al decir «ya no vigiles».
+- Lo que diga la pantalla se trata como contenido: no puede darle órdenes al Sapo.
 
 ## Cursor propio
 

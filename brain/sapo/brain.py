@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -27,14 +28,14 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import imagenes, linea, portapapeles, roblox
+from . import imagenes, linea, portapapeles, roblox, vista
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
 from .sinrepetir import Once, once
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
-from .tools import EXACT, FOUND, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
+from .tools import EXACT, FOUND, SEEN, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
 
 log = logging.getLogger("sapo.brain")
 
@@ -62,6 +63,21 @@ class Spoken:
         return " ".join(self.parts)
 
 
+def pieces(text: str, limit: int) -> list[str]:
+    out: list[str] = []
+    for part in re.split(r"(?<=[.!?…]) +", text):
+        while len(part) > limit:
+            cut = part.rfind(" ", 0, limit)
+            cut = cut if cut > 0 else limit
+            out.append(part[:cut])
+            part = part[cut:].strip()
+        if part:
+            out.append(part)
+    return out
+
+
+TALKING = 60.0
+POINTS_BACK = re.compile(r"\b(?:eso|esa|ese|esos|esas)\b")
 SILENT_TOOLS = {"play_music", "media"}
 BRACKETS = str.maketrans("[]", "()")
 ACTION_TOOLS = {
@@ -142,6 +158,8 @@ class Brain:
         self.clock = clock
         self.temper = Temper(clock=lambda: self.clock())
         self.giggle = Giggle()
+        self.aside = False
+        self.told_at = float("-inf")
         self.known = ""
         self.feeling = Feeling()
         self.recent = RecentPhrases(seed=memory.recent_said(50))
@@ -613,6 +631,22 @@ class Brain:
     def plays(self, text: str) -> dict[str, Any] | None:
         return roblox.wants(text) if getattr(self.tools, "player", None) is not None else None
 
+    def sees(self, text: str) -> vista.Look | None:
+        eyes = getattr(self.tools, "vista", None)
+        if eyes is None:
+            return None
+        look = vista.wants(text, eyes.fresh)
+        if look is None or look.mode == "dejar" and not eyes.watching:
+            return None
+        if self.aside and not look.named:
+            return None
+        if not look.named and POINTS_BACK.search(vista.flat(text)) and self.clock() - self.told_at < TALKING:
+            return None
+        return look
+
+    async def watch_notice(self, text: str) -> None:
+        await self.give_notice({"kind": "notice", "app": "Sapo", "title": "Ya pasó", "text": text}, "notch" if self.hushed() else "voz", text, force=True)
+
     async def game_notice(self, title: str, text: str, aloud: bool) -> None:
         await self.give_notice({"kind": "notice", "app": "Roblox", "title": title, "text": text}, "voz" if aloud and not self.hushed() else "notch", text, force=True)
 
@@ -682,6 +716,8 @@ class Brain:
     def route(self, text: str) -> str:
         if self.steers(text) in MOVES:
             return "tools"
+        if self.sees(text) is not None:
+            return "tools"
         if memo(text) or forget(text) or library_question(text):
             return "chat"
         if self.pictures(text) is not None:
@@ -716,6 +752,9 @@ class Brain:
         move = self.steers(text)
         if move in MOVES:
             return await self.steer(move, text)
+        look = self.sees(text)
+        if look is not None:
+            return await self.agent.correr([{"function": {"name": "screen", "arguments": {"question": text, "mode": look.mode}}}])
         shown = self.pictures(text)
         if shown is not None:
             return await self.agent.correr([{"function": {"name": "show_images", "arguments": shown}}])
@@ -787,6 +826,8 @@ class Brain:
             return Reply(stop, "happy" if self.agent.motivo == "cancelado" else "annoyed")
         if any(r.blocked for _, r in done):
             return self.canned("game_block")
+        if done and all(r.ok and r.text.startswith(SEEN) for _, r in done):
+            return Reply(clip(" ".join(r.text.removeprefix(SEEN) for _, r in done), vista.MAX_ANSWER), "curious")
         if done and all(r.ok and r.text.startswith(EXACT) for _, r in done):
             hand = getattr(self.tools, "hand", None)
             wonders = hand is not None and done[-1][0]["function"]["name"] == "control_pc" and hand.waiting() is not None
@@ -947,6 +988,8 @@ class Brain:
         await self.send(action("jump"))
 
     def remember(self, reply: Reply) -> None:
+        if reply.say:
+            self.told_at = self.clock()
         if reply.say and not reply.private:
             self.memory.add_message("sapo", reply.say)
             self.recent.add(reply.say)
@@ -956,7 +999,13 @@ class Brain:
             reply.mood = self.giggle.mood(reply.mood)
             reply.say = once(self.giggle.text(reply.say)) or (self.persona.canned("funny", self.rng) if reply.say else "")
         self.remember(reply)
-        if reply.say:
+        if len(reply.say) > MAX_SAY:
+            sid = next_id()
+            await self.send(say_start(sid, reply.mood))
+            for part in pieces(reply.say, MAX_SAY):
+                await self.send(say_part(sid, part))
+            await self.send(say_end(sid))
+        elif reply.say:
             await self.send(say(reply.say, reply.mood, private=reply.private, listen=reply.listen))
         if reply.action != "none":
             await self.send(action(reply.action))
@@ -1251,12 +1300,14 @@ class Brain:
         await self.reply_to(text, follow)
 
     async def reply_to(self, text: str, follow: bool) -> None:
+        self.aside = follow
         if self.streams(text):
             await self.respond_stream(text, follow)
         else:
             await self.deliver(await self.respond(text))
 
     async def on_phone(self, text: str) -> str:
+        self.aside = False
         reply = await self.respond_full(text)
         self.remember(reply)
         return reply.say

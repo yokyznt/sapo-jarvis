@@ -35,6 +35,7 @@ from .roblox import Player
 from .vault import KeyStore
 from .limpieza import clean_old
 from .portapapeles import Clips
+from .vista import Vista
 from .whatsapp import WhatsApp
 
 log = logging.getLogger("sapo.server")
@@ -129,6 +130,10 @@ def make_handler(brain: Brain, hub: Hub, feed: NotchFeed | None = None):
     return handler
 
 
+async def search_for(tools: Toolbox, query: str) -> str:
+    return (await tools.online.ask(query))[0]
+
+
 async def check_gemini(gemini: Gemini, config: LiveConfig) -> None:
     if config.brain.provider != "gemini":
         return
@@ -200,6 +205,10 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         tools.hand = Hand(Motor(home_dir() / "cursor"), router.drive, tools.pc.open_app)
         tools.hand.signal = hub.send
         tools.networks = lambda: config.redes.on()
+        tools.vista = Vista(tools.hand, router.reason, lambda: config.brain.blacklist)
+        tools.vista.talk = lambda: memory.recent_messages(6)
+        tools.vista.search = lambda q: search_for(tools, q)
+        tools.vista.notice = brain.watch_notice
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)

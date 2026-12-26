@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import os
@@ -26,6 +27,9 @@ DRIVE_LEAD = 2.5
 DRIVE_REST = 60.0
 DRIVE_TRIES = 3
 DRIVE_BLINK = 3.0
+REASON_MODELS = (GAME_MODEL, "gemini-3.1-flash-lite", "gemini-3-flash-preview")
+REASON_SECONDS = 12.0
+REASON_LIMIT = 45.0
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
@@ -690,6 +694,38 @@ class Router:
             return ""
         reply = await self.ollama.post_chat(self.model, [message], self.gpu, fmt=schema, num_predict=900, temperature=0.1)
         return reply["content"]
+
+    async def reason(self, images: list[bytes], prompt: str, schema: dict[str, Any], hard: bool = False, level: str = "high", local: bool = True) -> dict[str, Any] | None:
+        message = {"role": "user", "content": prompt, "images": [base64.b64encode(i).decode() for i in images]}
+        first = (*AGENT_MODELS, *reversed(REASON_MODELS)) if hard else REASON_MODELS
+        now = self.clock()
+        models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: self.model_retry.get(m, 0.0) > now)
+
+        async def call(model: str) -> dict[str, Any]:
+            msg = await self.gemini.generate(model, [message], schema=schema, temperature=0.2, max_tokens=8000, thinking=level, timeout=REASON_SECONDS)
+            try:
+                out = json.loads(msg["content"])
+            except ValueError:
+                out = None
+            if not isinstance(out, dict):
+                raise GeminiError("gemini contestó a medias", backoff=False)
+            log.info("miré la pantalla con %s", model)
+            return out
+
+        with contextlib.suppress(TimeoutError):
+            out = await asyncio.wait_for(self.try_gemini(call, models, force=True), REASON_LIMIT)
+            if out is not None:
+                return out
+        if self.game or not local:
+            return None
+        try:
+            self.last = "ollama"
+            reply = await self.ollama.post_chat(self.model, [message], self.gpu, fmt=schema, num_predict=1500, temperature=0.2)
+            out = json.loads(reply["content"])
+        except LOCAL_ERRORS as e:
+            log.warning("tampoco pude mirar la pantalla con Ollama: %s", type(e).__name__)
+            return None
+        return out if isinstance(out, dict) else None
 
     async def glance(self, image: bytes, prompt: str, schema: dict[str, Any]) -> dict[str, Any] | None:
         message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
