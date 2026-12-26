@@ -7,6 +7,8 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from itertools import pairwise
+from random import choice
 from statistics import median
 from typing import Any
 
@@ -19,6 +21,11 @@ log = logging.getLogger("sapo.precios")
 WAIT = 6.0
 EACH = 2
 NEAR = (0.4, 2.5)
+DEAR = ("Sí está caro ahí, compa.", "Ahí te sale más caro, compa.", "No lo compres ahí, está caro.")
+FAIR = ("Está a buen precio, compa.", "Ahí está barato, compa.", "Buen precio ese.")
+VERSIONS = frozenset(["pro", "plus", "max", "ultra", "mini", "lite", "air", "fe", "se", "slim", "x", "oled", "digital", "lightspeed", "wireless", "deluxe", "elite", "neo", "edge", "fold", "flip"])
+BUNDLE = re.compile(r"\+|\b(?:bundle|paquete|edicion|combo|incluye|con regalo|pack|juego de|dual pack|\d+ piezas)\b")
+SIZE = re.compile(r"\b\d+ ?(?:gb|tb)\b")
 UNITS = frozenset("gb tb hz mm ml kg g w l mah pulgadas".split())
 EXTRAS = frozenset(
     "funda fundas estuche case cover carcasa mica protector almohadilla almohadillas cojin cojines repuesto repuestos refaccion soporte base cable cargador correa control skin calcomania compatible compatibles adaptador bateria kit reemplazo".split()
@@ -130,7 +137,44 @@ def gap(price: float, seen: float) -> str:
     return " (igual)" if abs(price - seen) < 1 else f" (${abs(price - seen):,.2f} {'menos' if price < seen else 'más'})"
 
 
-async def compare(get: Get, product: str, seen: float = 0.0) -> str:
-    product = " ".join(product.split())[:120]
-    found = await offers(get, product, seen) if product else []
+def listing(found: list[Offer], seen: float = 0.0) -> str:
     return "\n".join(f"{o.store}: ${o.price:,.2f}{gap(o.price, seen)}{' (reacondicionado o usado)' if o.used else ''}, {o.title[:140]}" for o in found)
+
+
+def sure(product: str, title: str) -> bool:
+    want, have = words(product), words(title)
+    if same(product, title) < 1 or BUNDLE.search(plain(title)) or (VERSIONS & set(have)) - set(want):
+        return False
+    if SIZE.search(plain(title)) and not SIZE.search(plain(product)):
+        return False
+    pairs = set(pairwise(have))
+    for before, token in pairwise(["", *want]):
+        if token in UNITS or not any(c.isdigit() for c in token):
+            continue
+        if token not in have and not any(h.startswith(token) and h[len(token) :] in UNITS for h in have):
+            return False
+        if len(token) < 3 and token.isdigit() and before in have and (before, token) not in pairs:
+            return False
+    return True
+
+
+def pesos(amount: float) -> str:
+    return f"{round(amount):,} pesos"
+
+
+def verdict(product: str, seen: float, store: str, found: list[Offer]) -> str:
+    here = plain(store).replace(" ", "")
+    others = [o for o in found if not o.used and plain(o.store) not in here]
+    if seen <= 0 or not others:
+        return ""
+    best = min(others, key=lambda o: o.price)
+    ties = [o for o in others if o.price == best.price and sure(product, o.title)]
+    if not ties:
+        return ""
+    where = " y en ".join(dict.fromkeys(o.store for o in ties))
+    save = round(seen) - round(best.price)
+    if abs(save) <= seen * 0.03:
+        return f"Está en su precio: en {where} cuesta casi lo mismo, {pesos(best.price)}."
+    if save > 0:
+        return f"{choice(DEAR)} En {where} está en {pesos(best.price)}, te ahorras {pesos(save)}."
+    return f"{choice(FAIR)} Lo más barato que encontré en otra tienda es en {where}, {pesos(best.price)}: {pesos(-save)} más."

@@ -14,6 +14,7 @@ from .facts import plain, unshort
 from .linea import LEAD
 from .mano import MotorError, Refused, Win, front_window, moved, today
 from .portapapeles import SECRET
+from .precios import Offer, listing, verdict
 
 log = logging.getLogger("sapo.vista")
 
@@ -352,7 +353,7 @@ class Vista:
         self.sleep = sleep
         self.talk: Callable[[], list[tuple[str, str]]] = list
         self.search: Callable[[str], Awaitable[str]] | None = None
-        self.prices: Callable[[str, float], Awaitable[str]] | None = None
+        self.prices: Callable[[str, float], Awaitable[list[Offer]]] | None = None
         self.notice: Callable[[str], Awaitable[Any]] | None = None
         self.last: tuple[float, str, str, str] | None = None
         self.guard: asyncio.Task | None = None
@@ -455,10 +456,14 @@ class Vista:
         shot, question = shots[0], look.question.strip()[:300]
         seen = await self.reason([shot.image], GOODS_ASK.format(question=question, rows=shot.rows[:8000]), GOODS, level="low", local=False) or {}
         product, price = " ".join(str(seen.get("producto") or "").split())[:120], float(seen.get("precio") or 0)
-        found = await self.prices(product, price) if product else ""
-        if not found:
+        offers = await self.prices(product, price) if product else []
+        if not offers:
             return None
+        found = listing(offers, price)
         store = str(seen.get("tienda") or "una tienda")[:60]
+        told = verdict(product, price, store, offers)
+        if told:
+            return {"respuesta": told, "ve": f"{product} en {store}, {price:,.2f} pesos. Otras tiendas: {found}"[:900], "seguro": True}
         ask = PRICED.format(product=product, store=store, price=f"${price:,.2f}" if price else "un precio que no se ve", question=question, found=found)
         out = await self.reason([], ask, PRICED_SCHEMA, level="low", local=False)
         if not out or not str(out.get("respuesta") or "").strip():

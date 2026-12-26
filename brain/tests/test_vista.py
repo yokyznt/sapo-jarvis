@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 from sapo.brain import pieces
 from sapo.mano import MotorError, Win
+from sapo.precios import Offer
 from sapo.tools import SEEN, Toolbox
 from sapo.vista import Look, Vista, VistaError, buying, due, light, read_rows, wants
 
@@ -185,22 +186,27 @@ async def test_searches_when_the_screen_is_not_enough(eyes):
 
 
 async def test_compares_the_price_with_other_stores(eyes):
-    asked = []
+    asked, titles = [], ["Mouse G502 X"]
 
     async def prices(product, seen):
         asked.append((product, seen))
-        return "Walmart: $900.00, Mouse G502"
+        return [Offer("Walmart", titles[-1], 900)]
 
     eyes.v.prices = prices
     eyes.answers += [{"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}, {"respuesta": "Está caro."}]
     out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
     assert asked == [("Logitech G502", 1099.0)] and out["respuesta"] == "Está caro."
     assert len(eyes.asked) == 2 and "Walmart: $900.00" in eyes.asked[1].prompt and eyes.asked[1].images == []
+    titles.append("Mouse Logitech G502")
+    eyes.answers += [{"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "Walmart está en 900 pesos" in out["respuesta"] and len(eyes.asked) == 3
+    asked.pop()
     eyes.answers += [{"producto": ""}, {"respuesta": "No veo un producto."}]
     out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
     assert len(asked) == 1 and out["respuesta"] == "No veo un producto."
     await eyes.v.solve(Look("ver", "qué dice aquí"))
-    assert len(asked) == 1 and len(eyes.asked) == 5
+    assert len(asked) == 1 and len(eyes.asked) == 6
 
 
 @pytest.mark.parametrize("text", ["cuál de estas laptops me conviene comprar", "cuánto cuesta esto", "cuál es la más barata de esta página", "qué dice aquí"])
