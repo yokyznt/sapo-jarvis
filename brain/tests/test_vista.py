@@ -209,6 +209,26 @@ async def test_compares_the_price_with_other_stores(eyes):
     assert len(asked) == 1 and len(eyes.asked) == 6
 
 
+async def test_never_judges_a_price_it_could_not_compare(eyes):
+    rows = []
+
+    async def prices(product, seen):
+        return rows
+
+    eyes.v.prices = prices
+    goods = {"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}
+    eyes.answers += [None]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "No pude comparar" in out["respuesta"] and len(eyes.asked) == 1
+    eyes.answers += [goods]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "No encontré Logitech G502" in out["respuesta"] and len(eyes.asked) == 2
+    rows.append(Offer("Walmart", "Mouse G502 X", 900))
+    eyes.answers += [goods, None]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "No estoy seguro" in out["respuesta"] and "Walmart hay uno parecido en 900 pesos" in out["respuesta"]
+
+
 @pytest.mark.parametrize("text", ["cuál de estas laptops me conviene comprar", "cuánto cuesta esto", "cuál es la más barata de esta página", "qué dice aquí"])
 def test_what_is_already_on_screen_needs_no_stores(text):
     assert not buying(Look("ver", text))
