@@ -210,7 +210,6 @@ select option { background: #18181b; color: var(--ink); }
 .w-ia { flex: 1; height: 42px; padding: 0; gap: 6px; border-radius: 12px; }
 .w-tile { flex: 1 1 0; min-width: 0; height: 42px; gap: 10px; padding: 0 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); font-size: 13px; }
 .nn-pages { display: flex; gap: 2px; }
-.zpets { display: flex; min-width: 40px; min-height: 28px; justify-content: flex-end; }
 .w-pet { height: 28px; padding: 0 5px; }
 .nn-card, .nn-song { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
 .nn-card > span, .nn-song > span, .wt { display: flex; flex-direction: column; gap: 7px; min-width: 0; }

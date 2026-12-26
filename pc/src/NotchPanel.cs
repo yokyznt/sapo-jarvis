@@ -20,7 +20,7 @@ public sealed partial class Notch
     static readonly (string Id, string Icon, string Name)[] Tools =
     {
         ("captura", "camera", "Captura"), ("portapapeles", "clipboard", "Portapapeles"), ("silenciar", "volume-x", "Silenciar"), ("bajar", "chevron-down", "Bajar volumen"), ("subir", "chevron-up", "Subir volumen"), ("escritorio", "square", "Escritorio"),
-        ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("cursor", "mouse-pointer-2", "Cursor"), ("calma", "moon", "Calma"),
+        ("bloquear", "lock", "Bloquear"), ("pantalla", "monitor-off", "Pantalla"), ("archivos", "folder", "Archivos"), ("tareas", "activity", "Tareas"), ("chat", "message-square", "Chat"), ("cursor", "mouse-pointer-2", "Cursor"), ("calma", "moon", "Calma"), ("comida", "apple", "Darle comida"),
     };
     static readonly Dictionary<string, string> Blocks = new()
     {
@@ -28,19 +28,18 @@ public sealed partial class Notch
         ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
-        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_cursor"] = "herramienta", ["t_calma"] = "herramienta",
+        ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_cursor"] = "herramienta", ["t_calma"] = "herramienta", ["t_comida"] = "herramienta",
         ["lista_copiados"] = "copiados", ["apps_audio"] = "apps", ["moscas"] = "juego", ["cuentas_ia"] = "cuentas",
     };
     static readonly Dictionary<string, string[]> DefContent = new()
     {
         ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
         ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
-        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma" },
+        ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma", "t_comida" },
         ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
     };
     const float CalW = 206f, CalH = 210f;
     static readonly string[] LongMonths = { "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" };
-    static readonly string[] Pets = { "energia", "animo", "hambre" };
     static readonly Color ClaudeInk = new("d97757"), Sun = new("f2c14e"), Water = new("6cb6ff");
 
     readonly struct HitBox
@@ -307,7 +306,6 @@ public sealed partial class Notch
             case "recordatorio": Go(Where("agenda", "lista_recordatorios")); break;
             case "reloj" or "temporizador" or "cronometro": Go("tiempo"); break;
             case "ia" or "claude" or "codex": Go(Where("ia", "cuentas_ia")); break;
-            case "animo" or "energia" or "hambre": Go("inicio"); break;
             default: Go("sistema"); break;
         }
     }
@@ -355,14 +353,6 @@ public sealed partial class Notch
             if (id == "avisos" && NotchData.Notices.Count > 0) _c.DrawCircle(t.GetCenter() + new Vector2(8f, -7f), 3f, new Color(Red, a), true, -1f, true);
         }
         float px = r.End.X - 24f;
-        for (int i = _abajo.Length - 1; i >= 0; i--)
-        {
-            var pet = _abajo[i];
-            if (Array.IndexOf(Pets, pet) < 0) continue;
-            Icon(pet, new Vector2(px, ty + 14f), 7.5f, a);
-            if (pet == "hambre") Hit(new Rect2(px - 12f, ty + 2f, 24f, 24f), () => _event = NotchEvent.Feed, a, 8);
-            px -= 25f;
-        }
         float left = x0 + _pages.Count * 34f + 8f;
         if (Array.IndexOf(_abajo, "titulo") >= 0) Mid(left, ty + 14f, Fit(PageInfo[_page].Name, Mathf.Max(20f, px - left), 13), new Color(Soft, a), 13, true);
         float k = Ease(_pageT), b = a * k;
@@ -729,10 +719,11 @@ public sealed partial class Notch
             var clips = Where("portapapeles", "lista_copiados");
             if (t.Id == "chat") _event = NotchEvent.Chat;
             else if (t.Id == "calma") _event = NotchEvent.Calm;
+            else if (t.Id == "comida") _event = NotchEvent.Feed;
             else if (t.Id == "cursor") _event = NotchEvent.Cursor;
             else if (t.Id == "portapapeles" && Has(clips, "lista_copiados") && clips != _page && !NotchData.ClipsOff) { Go(clips); return; }
             else NotchTools.Run(t.Id, _hwnd);
-            if (t.Id is "captura" or "portapapeles" or "chat" or "cursor") { _hover = _detail = false; }
+            if (t.Id is "captura" or "portapapeles" or "chat" or "cursor" or "comida") { _hover = _detail = false; }
         }, a, 12);
         var ink = lit ? OnAccent : off ? Dim : Colors.White;
         Ico(t.Icon, new Vector2(r.GetCenter().X, r.Position.Y + 25f), 20f, new Color(ink, a));
@@ -775,7 +766,7 @@ public sealed partial class Notch
         "musica" => "cancion",
         "ia" => "ia",
         "temporizador" or "cronometro" or "sonido" => "boton",
-        "animo" or "energia" or "hambre" or "titulo" or "sapo" or "ajustes" or "flecha" => "",
+        "titulo" or "sapo" or "ajustes" or "flecha" => "",
         _ => "dato",
     };
 
