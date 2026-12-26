@@ -11,7 +11,9 @@ public partial class Frog
     WebSocketPeer _ws;
     bool _wsOpen;
     float _wsRetry;
-    string _bubble = "";
+    string _bubble = "", _owed = "";
+    float _owedT;
+    bool _voiceLinked;
     float _bubbleT = 99f, _bubbleLife;
     bool _thinking, _listening, _streaming;
     float _listenFrom;
@@ -69,6 +71,7 @@ public partial class Frog
             _thinking = false;
             _quiet = false;
             _speaking = false;
+            _voiceLinked = false;
             if (_streaming) EndStream();
         }
     }
@@ -99,6 +102,7 @@ public partial class Frog
                     _bubble = text;
                     _bubbleT = 0f;
                     _bubbleLife = BubbleLife(text);
+                    Owe(text);
                     _thinking = false;
                     _thinkWait = 0f;
                     ApplyMood(root);
@@ -136,6 +140,7 @@ public partial class Frog
                     }
                     break;
                 case "listening":
+                    _voiceLinked = true;
                     bool was = _listening;
                     bool soft = root.TryGetProperty("soft", out var calm) && calm.ValueKind == JsonValueKind.True;
                     _listening = root.GetProperty("on").GetBoolean();
@@ -158,8 +163,17 @@ public partial class Frog
                     break;
                 case "speaking":
                     _speaking = root.GetProperty("on").GetBoolean();
+                    _voiceLinked = true;
                     if (_speaking) _player?.Stop();
-                    else _mouthLevel = 0f;
+                    else
+                    {
+                        _mouthLevel = 0f;
+                        _notch?.VoiceEnded();
+                    }
+                    break;
+                case "caption":
+                    _voiceLinked = true;
+                    Caption(root.GetProperty("text").GetString() ?? "", root.GetProperty("seconds").GetSingle());
                     break;
                 case "mouth":
                     if (_speaking) SetMouth(root.GetProperty("level").GetSingle());
@@ -174,6 +188,7 @@ public partial class Frog
                     Croak(ck);
                     break;
                 case "notch": NotchData.Read(root); break;
+                case "notch_images": _notch?.ShowPictures(root); break;
                 case "notch_alert": NotchAlert(root); break;
                 case "confirm_reply":
                 case "confirm_done":
@@ -216,6 +231,19 @@ public partial class Frog
         _bubble = _bubble.Length == 0 ? text : _bubble + " " + text;
         _bubbleLife = _bubbleT + 30f;
         _thinking = false;
+        Owe(text);
+    }
+
+    void Owe(string text)
+    {
+        if (_owed.Length == 0) _owedT = 0f;
+        _owed = _owed.Length == 0 ? text : _owed + " " + text;
+    }
+
+    void Caption(string text, float seconds)
+    {
+        _owed = "";
+        _notch?.Caption(text, seconds);
     }
 
     void EndStream()
@@ -241,6 +269,8 @@ public partial class Frog
     void Hush()
     {
         Send(new Dictionary<string, object> { ["type"] = "hush" });
+        _owed = "";
+        _notch?.HushText();
         if (_streaming) _hushedId = _sayId;
         _streaming = false;
         _thinking = false;

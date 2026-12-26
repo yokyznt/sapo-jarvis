@@ -189,6 +189,7 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     whatsapp = WhatsApp()
     if tools:
         tools.reminders = reminders
+        tools.show = hub.send
         tools.attach_whatsapp(whatsapp)
         brain.clips = Clips(tools.pc, read_foreground, lambda: config.brain.blacklist, lambda: config.brain.clip_history)
         tools.attach_clips(brain.clips)

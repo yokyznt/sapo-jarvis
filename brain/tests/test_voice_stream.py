@@ -97,6 +97,7 @@ class Clock:
 
 
 def session_with(dialer, clock=None, **kw):
+    kw.setdefault("uses", 99)
     return LiveSession(lambda: KEY, "gemini-3.8-live", "Aoede", connect=dialer, clock=clock or time.monotonic, **kw)
 
 
@@ -300,7 +301,7 @@ def test_stream_plays_parts_in_order_with_mouth():
     assert phrases_of(out) == [300, 600, 900]
     assert [t for _, t in live.calls] == ["uno.", "dos.", "tres."]
     kinds = [m["type"] for m in sent]
-    assert sent[0] == {"type": "speaking", "on": True} and sent[-1] == {"type": "speaking", "on": False}
+    assert kinds[:2] == ["caption", "speaking"] and sent[1]["on"] and sent[-1] == {"type": "speaking", "on": False}
     assert kinds.count("speaking") == 2 and kinds.count("mouth") >= 20
     assert sent[-2] == {"type": "mouth", "level": 0.0}
     assert out.audio().size >= int(RATE * 0.9) + int(RATE * 0.25) - 2400
@@ -377,7 +378,7 @@ def test_same_voice_is_tried_again_before_giving_up():
     spk, out, sent = speaker_with(live)
     spk.say_parts(["hola."])
     assert len(live.calls) == 3 and phrases_of(out) == [300] and spk.last_engine == "live"
-    assert sent[0] == {"type": "speaking", "on": True}
+    assert sent[0]["type"] == "caption" and sent[1] == {"type": "speaking", "on": True}
 
 
 def test_silence_before_another_voice():
@@ -387,7 +388,9 @@ def test_silence_before_another_voice():
     start = time.perf_counter()
     spk.say_parts(["uno.", "dos.", "tres."])
     assert time.perf_counter() - start < 1.5
-    assert out.writes == [] and sent == [] and local.calls == 0 and spk.last_engine == "silencio"
+    assert out.writes == [] and local.calls == 0
+    assert [(m["type"], m["text"], m["seconds"]) for m in sent] == [("caption", t, 0.0) for t in ("uno.", "dos.", "tres.")]
+    assert spk.last_engine == "silencio"
     assert [t for _, t in live.calls][-2:] == ["dos.", "tres."]
     spk, out, sent = speaker_with(live, voice=Voice(local, lambda: "local", TtsCache()))
     spk.say("hola.")
@@ -408,13 +411,13 @@ class CutLive(FakeLive):
         raise TtsError("live se cortó")
 
 
-@pytest.mark.parametrize("seconds,calls", [(1.0, 1), (0.1, 2)])
-def test_only_what_nobody_heard_is_said_again(seconds, calls):
+@pytest.mark.parametrize("seconds", [1.0, 0.1])
+def test_a_phrase_cut_by_the_network_is_never_heard_in_halves(seconds):
     cache = TtsCache()
     live = CutLive(seconds)
     spk, out, _ = speaker_with(live, voice=FakeVoice(cache=cache))
     spk.say_parts(["hola."])
-    assert len(live.calls) == calls and out.writes and bool(cache.items) == (calls == 2)
+    assert len(live.calls) == 2 and phrases_of(out) == [1500] and cache.items
 
 
 def test_without_key_it_is_silent_at_once():
@@ -513,7 +516,7 @@ async def run_session(script, live, pace=0.0, settle=None):
 
 
 async def test_session_streams_parts_and_the_mood_never_reaches_the_voice():
-    live = FakeLive({"Es Canberra.": 300, "No Sídney.": 600})
+    live = FakeLive({"Es Canberra.": 300, "No Sídney.": 600}, seconds=0.9)
     script = [
         {"type": "say_start", "id": "1", "mood": "angry"},
         {"type": "say_part", "id": "1", "text": "Es Canberra."},

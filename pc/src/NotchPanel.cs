@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 
@@ -172,7 +173,7 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images" };
 
     public void DemoStep(string id)
     {
@@ -184,6 +185,7 @@ public sealed partial class Notch
             _outFor = "juego";
         }
         if (id == "juego") StartGame();
+        if (id == "Images" && System.Environment.GetEnvironmentVariable("SAPO_IMAGENES") is { Length: > 0 } sample) ShowPictures(JsonDocument.Parse(sample).RootElement);
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
         if (_ia.Count > 0) return;
         _ia.Add(new IaRow("Claude Code", "claude", 38f, 61f, DateTimeOffset.Now.AddMinutes(134)));

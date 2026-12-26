@@ -21,6 +21,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Clima | Ciudad o coordenadas aproximadas |
 | `api.frankfurter.dev`, `open.er-api.com`, `api.coingecko.com` | Preguntas de cambio de moneda o cripto | Solo las monedas |
 | `www.bing.com`, `es.wikipedia.org`, `news.google.com` | Preguntas que hay que consultar en internet | Las palabras de esa pregunta. También se leen hasta tres páginas de los resultados, que ven tu IP |
+| `www.bing.com`, `es.wikipedia.org`, `api.openverse.org`, `commons.wikimedia.org` | Cuando pides imágenes de algo | Las palabras de lo que buscas, con el filtro para adultos activo. Las miniaturas se bajan de esos servicios, no de la página original; esa solo se abre si haces clic en la imagen |
 | `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
 | `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
 | `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |
@@ -52,6 +53,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `cursor/` | Motor del cursor propio (Cua Driver) y su dibujo | Descarga pública comprobada con SHA-256, sin datos tuyos | `mano.py` |
 | `models/` | Modelos de voz y avance de la descarga | Archivos públicos, sin datos tuyos | `models.py` |
 | `notch/` | Portada de la canción actual | Se reemplaza en cada canción | `notch.py` |
+| `cache/imagenes/` | Miniaturas de la última búsqueda de imágenes | Se reemplazan en cada búsqueda | `imagenes.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
 
 Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py`) y el perfil de OBS para grabarlos (`obs.py`). `brain.py` guarda si el oído ambiental está apagado.

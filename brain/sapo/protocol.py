@@ -177,7 +177,7 @@ def clip(state: str, path: str | None = None, seconds: float | None = None) -> d
 
 QUIET_REASONS = ("game", "call", "fullscreen")
 CROAKS = ("corto", "doble", "grunon", "feliz", "sueno", "sorpresa", "aterrizaje", "plop")
-RELAYED = frozenset({"listening", "speaking", "mouth", "quiet", "croak", "hush"})
+RELAYED = frozenset({"listening", "speaking", "mouth", "quiet", "croak", "hush", "caption"})
 
 
 def quiet(on: bool, reason: str) -> dict[str, Any]:
@@ -194,6 +194,10 @@ def speaking(on: bool) -> dict[str, Any]:
 
 def mouth(level: float) -> dict[str, Any]:
     return {"type": "mouth", "level": round(float(min(1.0, max(0.0, level))), 3)}
+
+
+def caption(text: str, seconds: float) -> dict[str, Any]:
+    return {"type": "caption", "text": " ".join(str(text).split())[:MAX_SAY], "seconds": round(float(min(120.0, max(0.0, seconds))), 2)}
 
 
 def relayed(data: Any) -> dict[str, Any] | None:
@@ -213,6 +217,11 @@ def relayed(data: Any) -> dict[str, Any] | None:
         return quiet(bool(data.get("on")), str(data.get("reason")))
     if kind == "hush":
         return hush()
+    if kind == "caption":
+        text, seconds = data.get("text"), data.get("seconds")
+        if not isinstance(text, str) or not text.strip() or isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds != seconds:
+            return None
+        return caption(text, seconds)
     return croak(str(data.get("kind")))
 
 

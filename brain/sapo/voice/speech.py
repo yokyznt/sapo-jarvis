@@ -89,6 +89,7 @@ class LiveSession:
         settings: Callable[[], tuple[bool, str, str]] | None = None,
         reader: Callable[[], str] | None = None,
         temperature: float = 0.0,
+        uses: int = 1,
     ) -> None:
         self.key = key
         self.model = model
@@ -102,6 +103,8 @@ class LiveSession:
         self.settings = settings
         self.reader = reader
         self.temperature = temperature
+        self.uses = uses
+        self.used = 0
         self.enabled = True
         self.ws = None
         self.pending = False
@@ -134,7 +137,7 @@ class LiveSession:
         self.down_until = self.clock() + min(30.0, 0.5 * 2 ** min(self.fails - 1, 9))
 
     def stale(self) -> bool:
-        return self.ws is None or self.shape != (self.model, self.voice, self.prompt()) or self.clock() - self.opened >= self.max_age
+        return self.ws is None or self.used >= self.uses or self.shape != (self.model, self.voice, self.prompt()) or self.clock() - self.opened >= self.max_age
 
     def dial(self, key: str):
         if self.connect is not None:
@@ -161,6 +164,7 @@ class LiveSession:
         self.pending = False
         self.shape = (self.model, self.voice, prompt)
         self.opened = self.clock()
+        self.used = 0
         self.opens += 1
 
     def close(self) -> None:
@@ -236,6 +240,9 @@ class LiveSession:
                     err = f"live: {type(e).__name__}"
                 if done:
                     self.fails = 0
+                    self.used += 1
+                    if self.used >= self.uses:
+                        self.later()
                     return
                 self.close()
                 if got or fresh or attempt:
@@ -249,6 +256,7 @@ class LiveSession:
         ws.send(json.dumps({"realtimeInput": {"text": text}}))
         start = time.monotonic()
         said: list[str] = []
+        self.last_said, self.last_score = "", 1.0
         carry = b""
         heard = False
         stale = skip = self.pending
@@ -308,6 +316,91 @@ def reads(text: str, said: str) -> float:
         return 0.0
     head = wt[: len(ws)] if len(ws) >= 2 else wt
     return max(SequenceMatcher(None, wt, ws).ratio(), SequenceMatcher(None, head, ws).ratio())
+
+
+HOP, WIN = 480, 960
+QUIET = 0.012
+TWIN = 1.8
+
+
+def mel_bank(count: int = 24) -> np.ndarray:
+    freqs = np.fft.rfftfreq(WIN, 1 / GEMINI_RATE)
+    marks = 700 * (10 ** (np.linspace(2595 * np.log10(1 + 120 / 700), 2595 * np.log10(1 + 7000 / 700), count + 2) / 2595) - 1)
+    low, top, high = marks[:-2, None], marks[1:-1, None], marks[2:, None]
+    return np.clip(np.minimum((freqs - low) / (top - low), (high - freqs) / (high - top)), 0, None)
+
+
+MEL = mel_bank()
+COSINES = np.cos(np.pi / 24 * (np.arange(24)[:, None] + 0.5) * np.arange(1, 13)[None])
+
+
+def shape_of(samples: np.ndarray) -> np.ndarray:
+    count = 1 + max(0, (samples.size - WIN) // HOP)
+    frames = samples[np.arange(WIN)[None] + HOP * np.arange(count)[:, None]] * np.hanning(WIN)
+    return np.log(np.abs(np.fft.rfft(frames, axis=1)) ** 2 @ MEL.T + 1e-6) @ COSINES
+
+
+def apart(a: np.ndarray, b: np.ndarray) -> float:
+    cost = np.sqrt(((a[:, None] - b[None]) ** 2).sum(-1))
+    n, m = cost.shape
+    older = np.full(n + 2, np.inf)
+    old = np.full(n + 2, np.inf)
+    old[0] = 0.0
+    for k in range(n + m - 1):
+        low, high = max(0, k - m + 1), min(n - 1, k)
+        i = np.arange(low, high + 1)
+        now = np.full(n + 2, np.inf)
+        now[i + 1] = cost[i, k - i] + np.minimum(np.minimum(old[i], old[i + 1]), older[i] if k else old[i])
+        if k == 0:
+            old[0] = np.inf
+        older, old = old, now
+    return float(old[n]) / (n + m)
+
+
+def twice(samples: np.ndarray) -> int | None:
+    count = samples.size // HOP
+    level = np.sqrt((samples[: count * HOP].reshape(count, HOP) ** 2).mean(1)) if count else np.zeros(0)
+    loud = np.flatnonzero(level > QUIET)
+    if loud.size < 40:
+        return None
+    first, last = int(loud[0]), int(loud[-1]) + 1
+    gaps = np.flatnonzero(np.diff(loud) >= 5)
+    best, cut = TWIN, None
+    for g in gaps:
+        stop, start = int(loud[g]) + 1, int(loud[g + 1])
+        left, right = samples[first * HOP : stop * HOP], samples[start * HOP : last * HOP]
+        if min(left.size, right.size) < GEMINI_RATE * 0.35 or not 0.6 < left.size / right.size < 1.7:
+            continue
+        a, b = shape_of(left), shape_of(right)
+        both = np.concatenate([a, b])
+        mean, spread = both.mean(0), both.std(0) + 1e-6
+        far = apart((a - mean) / spread, (b - mean) / spread)
+        if far < best:
+            best, cut = far, min(start, stop + 6) * HOP
+    return cut
+
+
+ECHOED = re.compile(r"\b(\w+(?: \w+){0,7}) \1\b")
+
+
+def review(text: str, samples: np.ndarray, said: str = "", score: float = 1.0) -> tuple[np.ndarray, float]:
+    cut = twice(samples)
+    if cut is not None:
+        log.info("live leyó dos veces, dejo la primera")
+        samples = samples[:cut]
+    pace = samples.size / GEMINI_RATE / max(1, len(text))
+    want, got = words(text), words(said)
+    if said and score < 0.6:
+        return samples, 0.1 + score / 10
+    if len(text) >= 12 and pace < (0.055 if said else 0.065):
+        return samples, 0.3
+    if ("—" in said and "—" not in text) or (got and len(got) < len(want) and got == want[: len(got)]):
+        return samples, 0.5
+    if ECHOED.search(" ".join(got)) and not ECHOED.search(" ".join(want)):
+        return samples, 0.4
+    if len(text) >= 20 and pace > 0.2:
+        return samples, 0.6
+    return samples, 1.0
 
 
 def quiet_close(ws) -> None:

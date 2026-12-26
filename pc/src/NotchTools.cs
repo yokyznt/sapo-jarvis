@@ -17,7 +17,7 @@ public static class NotchTools
         for (int i = vks.Length - 1; i >= 0; i--) keybd_event(vks[i], 0, 2, UIntPtr.Zero);
     }
 
-    static void Open(string target)
+    public static void Open(string target)
     {
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
         catch (Exception e) { GD.Print("notch: no pude abrir " + target + ": " + e.Message); }

@@ -137,6 +137,7 @@ public partial class Frog
         _bubble = text;
         _bubbleT = 0f;
         _bubbleLife = Mathf.Clamp(2.5f + text.Length * 0.06f, 3f, 9f);
+        _notch?.Caption(text, 0f);
     }
 
     void StopCore()

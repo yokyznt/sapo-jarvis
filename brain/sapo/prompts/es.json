@@ -195,7 +195,7 @@
     "win_hour": "sleepy"
   },
   "canned": {
-    "funny": ["Ya sé, ya sé.", "Te hizo gracia, eh.", "Qué bueno que andas de buenas."],
+    "funny": ["Ya sé, qué cosas.", "Te hizo gracia, eh.", "Qué bueno que andas de buenas."],
     "insult": ["¿Yo? Mírate tú, peleándote con un sapo de compu.", "Tu escritorio es un basurero y el del problema soy yo, sí, cómo no."],
     "insult_again": ["¡Ya estuvo! Hasta que te disculpes, no te hablo bonito.", "Sigue y te escondo el cursor, menso."],
     "hurt": ["Eso sí me dolió, eh.", "Pensé que éramos amigos."],

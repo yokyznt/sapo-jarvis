@@ -141,14 +141,14 @@ class Mute:
 def test_speaker_swaps_written_laugh_for_real_one(tmp_path):
     b = bank(tmp_path)
     b.add()
-    live, out = Live(), Out()
+    live, out = Live(1.2), Out()
     Speaker(Mute(), live=live, output=lambda rate: out, laughs=b).say_parts(["Se te borró, jajaja, y ni guardaste."])
     assert live.said == ["Se te borró,", "y ni guardaste."]
-    assert RATE * 0.9 < out.size < RATE * 2.2
+    assert RATE * 2.7 < out.size < RATE * 4.0
 
 
 def test_speaker_without_takes_skips_the_laugh(tmp_path):
-    live = Live()
+    live = Live(0.9)
     Speaker(Mute(), live=live, output=lambda rate: Out(), laughs=bank(tmp_path)).say_parts(["Se te borró, jajaja."])
     assert live.said == ["Se te borró."]
 

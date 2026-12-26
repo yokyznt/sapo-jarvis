@@ -7,14 +7,14 @@ using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images }
 
 public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Calm, AlertDone, Feed, Game }
 
 public struct NotchInput
 {
-    public NotchKind Kind;
-    public string Text;
+    public NotchKind Kind, Under;
+    public bool Talking;
     public float Level;
     public bool Connected;
     public float Energy, Mood, Hunger;
@@ -315,8 +315,7 @@ public sealed partial class Notch
     float _open, _openTarget;
     NotchKind _kind = NotchKind.Idle;
     NotchInput _in;
-    string _text = "", _wrapKey = "";
-    List<string> _lines = new();
+    readonly Subtitles _subs;
     float _alpha = 1f, _time, _since, _topT, _hoverT, _leaveT;
     bool _shown, _prevLmb, _hover, _detail, _pressFrog, _pressNotch, _moving, _gliding, _enabled, _through;
     Vector2 _pressAt, _grab, _glide;
@@ -340,7 +339,8 @@ public sealed partial class Notch
             if (_open <= 0f) return 0;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
-            return _kind == NotchKind.Say ? 30 : _hz;
+            if (_kind == NotchKind.Images && _in.Under == NotchKind.Idle && _picsAge > 1.4f) return 0;
+            return _hz;
         }
     }
     int _paintKey;
@@ -401,6 +401,7 @@ public sealed partial class Notch
         Font face = ResourceLoader.Exists("res://fonts/Figtree.ttf") ? GD.Load<Font>("res://fonts/Figtree.ttf") : new SystemFont { FontNames = new[] { "Figtree", "Segoe UI" }, FontWeight = 700 };
         _font = Weight(face, 650);
         _label = Weight(face, 500);
+        _subs = new Subtitles(t => Width(t, SubSize), SubWide);
         SetRegion(BarRect().Grow(2f));
     }
 
@@ -583,8 +584,8 @@ public sealed partial class Notch
             _event = NotchEvent.Timer;
             TimerDone();
         }
-        var txt = (input.Text ?? "").Replace('\n', ' ').Trim();
-        if (txt != _text) _text = txt;
+        _subs.Step(dt, input.Talking);
+        StepPictures(dt);
         _openTarget = _kind != NotchKind.Idle || _hover || Peek || RestMode != "barra" || TimerOn || WatchOn ? 1f : 0f;
         if (_openTarget > 0f) SysStats.Want();
         _target = Layout();
@@ -608,7 +609,7 @@ public sealed partial class Notch
         FindHot(local);
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(_kind, _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), _oy));
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), _oy));
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;
@@ -867,33 +868,19 @@ public sealed partial class Notch
             case NotchKind.Dock: return new Vector2(210, Row);
             case NotchKind.Drop: return new Vector2(250, Row);
             case NotchKind.Alert: return new Vector2(380, 60);
+            case NotchKind.Images: return PicturesLayout();
         }
-        if (_text.Length == 0) return new Vector2(200, Row);
-        float tw = _font.GetStringSize(_text, HorizontalAlignment.Left, -1, 13).X;
-        float tw2 = Mathf.Clamp(tw + SlotW + 34f, 200f, 440f);
-        Wrap(tw2 - 62f);
-        return new Vector2(tw2, _lines.Count > 1 ? 52 : Row);
+        return new Vector2(_subs.On ? Mathf.Clamp(_subs.Widest + SlotW + 26f, 200f, SubWide + SlotW + 30f) : 200f, Row);
     }
 
-    void Wrap(float width)
-    {
-        var key = width + "|" + _text;
-        if (key == _wrapKey) return;
-        _wrapKey = key;
-        _lines = new List<string>();
-        var line = "";
-        foreach (var word in _text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var t = line.Length == 0 ? word : line + " " + word;
-            if (line.Length > 0 && _font.GetStringSize(t, HorizontalAlignment.Left, -1, 13).X > width)
-            {
-                _lines.Add(line);
-                line = word;
-            }
-            else line = t;
-        }
-        if (line.Length > 0) _lines.Add(line);
-    }
+    const int SubSize = 18;
+    const float SubWide = 520f;
+
+    public bool Subtitled => _subs.On;
+    public bool Voiced => _subs.On && _subs.Voiced;
+    public void Caption(string text, float seconds) => _subs.Add(text, seconds);
+    public void VoiceEnded() => _subs.VoiceEnded();
+    public void HushText() => _subs.Clear();
 
     float Reach => _hoverOpen ? 3f : 8f;
 
@@ -930,7 +917,7 @@ public sealed partial class Notch
             else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(_open < 0.5f ? Reach : 3f).HasPoint(local))
             {
                 _pressNotch = true;
-                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
+                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : _kind != NotchKind.Images && !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
                 _pressAt = cur;
                 _grab = cur - (Vector2)_origin;
             }
@@ -1070,6 +1057,7 @@ public sealed partial class Notch
             case NotchKind.Idle: if (MiniNow) PaintMini(o, a); else if (Column) PaintColumn(a); else PaintTop(a); break;
             case NotchKind.Detail: PaintTop(a); PaintPanel(o, a); break;
             case NotchKind.Alert: PaintAlert(o, a); break;
+            case NotchKind.Images: PaintPictures(o, c, a); break;
             case NotchKind.Listening: PaintListening(o, c, a); break;
             case NotchKind.Thinking: PaintThinking(o, c, a); break;
             case NotchKind.Dock: PaintDock(o, c, a); break;
@@ -1336,7 +1324,7 @@ public sealed partial class Notch
     void PaintText(Rect2 r, Vector2 c, float a)
     {
         if (_in.Docked) SlotIcon(c, a);
-        else if (_kind == NotchKind.Speaking)
+        else if (_in.Talking || Voiced)
         {
             float lvl = Mathf.Clamp(_in.Level, 0f, 1f);
             for (int col = 0; col < 5; col++)
@@ -1357,22 +1345,15 @@ public sealed partial class Notch
             _c.DrawColoredPolygon(new[] { c + new Vector2(-4f, 4f), c + new Vector2(1f, 4f), c + new Vector2(-5f, 9f) }, new Color(Colors.White, a));
             _c.DrawLine(c + new Vector2(-4f, -1f), c + new Vector2(4f, -1f), new Color(Red, a), 1.5f, true);
         }
-        if (_text.Length == 0) return;
-        float x0 = c.X + 24f, w = r.End.X - 14f - x0;
-        Wrap(w);
-        IList<string> show = _lines;
-        if (_lines.Count > 2)
+        var line = _subs.Current;
+        if (line == null) return;
+        float x0 = c.X + 24f;
+        for (int i = 0; i < line.Words.Count; i++)
         {
-            if (_kind == NotchKind.Speaking) show = _lines.GetRange(_lines.Count - 2, 2);
-            else
-            {
-                var second = _lines[1];
-                while (second.Length > 1 && Width(second + "…", 13) > w) second = Cut(second, second.Length - 1);
-                show = new List<string> { _lines[0], second.TrimEnd() + "…" };
-            }
+            float t = Mathf.Clamp((_subs.Now - line.At[i]) / 0.14f, 0f, 1f);
+            if (t <= 0f) break;
+            Mid(x0 + line.X[i], Row * 0.5f + (1f - t) * 4f, line.Words[i], new Color(Colors.White, a * t), SubSize);
         }
-        float y0 = show.Count > 1 ? 22f : Row * 0.5f + 4.7f;
-        for (int i = 0; i < show.Count; i++) Text(new Vector2(x0, y0 + i * 17f), show[i], new Color(Colors.White, a), 13);
     }
 
     void MiniFrog(Vector2 c, float a)
@@ -1580,14 +1561,15 @@ public partial class Frog
             Wear = _acc.Id,
             WearColor = _acc.Accent,
         };
-        bool say = _bubble.Length > 0 && _bubbleT < _bubbleLife;
-        if (!_speaking && !_thinking && !say) _alertT = Mathf.Max(0f, _alertT - dt);
+        if (_owed.Length > 0 && (_owedT += dt) > (_voiceLinked ? 10f : 2.5f)) Caption(_owed, 0f);
+        input.Talking = _speaking;
+        var talk = _listening ? NotchKind.Listening : _speaking || _notch.Voiced ? NotchKind.Speaking : _notch.Subtitled ? NotchKind.Say : _thinking || _owed.Length > 0 ? NotchKind.Thinking : NotchKind.Idle;
+        input.Under = talk;
+        if (talk == NotchKind.Idle) _alertT = Mathf.Max(0f, _alertT - dt);
         if (dragging && _notch.DockZone(_cursor)) input.Kind = NotchKind.Dock;
         else if (!dragging && _notch.FileOver(_cursor, dt)) input.Kind = NotchKind.Drop;
-        else if (_listening) input.Kind = NotchKind.Listening;
-        else if (_speaking) { input.Kind = NotchKind.Speaking; input.Text = _bubble; }
-        else if (_thinking) input.Kind = NotchKind.Thinking;
-        else if (say) { input.Kind = NotchKind.Say; input.Text = _bubble; }
+        else if (_notch.Pictures) input.Kind = NotchKind.Images;
+        else if (talk != NotchKind.Idle) input.Kind = talk;
         else if (_alertT > 0f) input.Kind = NotchKind.Alert;
         if (_notchDemo) DemoNotch(ref input);
         _notch.Update(dt, input, _desk, _userHidden);
@@ -1643,12 +1625,14 @@ public partial class Frog
         input.Kind = Enum.TryParse<NotchKind>(steps[step], out var dk) ? dk : NotchKind.Idle;
         _notch.Peek = !Enum.TryParse<NotchKind>(steps[step], out _);
         input.Connected = true;
-        input.Text = input.Kind switch
+        if (step != _demoStep)
         {
-            NotchKind.Speaking => "Ya te puse la música, no me lo agradezcas tanto.",
-            NotchKind.Say => "Llevas tres horas en eso, ¿seguro que es trabajo? Porque yo te veo en YouTube desde hace rato.",
-            _ => "",
-        };
+            if (input.Kind == NotchKind.Speaking) _notch.Caption("Ya te puse la música, no me lo agradezcas tanto, que luego me la creo y ya no hay quien me aguante.", 3.2f);
+            else if (input.Kind == NotchKind.Say) _notch.Caption("Llevas tres horas en eso, ¿seguro que es trabajo?", 0f);
+            else _notch.HushText();
+        }
+        input.Under = NotchKind.Idle;
+        input.Talking = input.Kind == NotchKind.Speaking;
         if (_notchShot != null && step != _shotStep && Mathf.PosMod(_time, 2f) > 1.7f)
         {
             _shotStep = step;

@@ -27,9 +27,10 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import linea, portapapeles, roblox
+from . import imagenes, linea, portapapeles, roblox
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
+from .sinrepetir import Once, once
 from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import EXACT, FOUND, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
@@ -52,6 +53,7 @@ class Spoken:
         self.parts: list[str] = []
         self.full = False
         self.gag = False
+        self.once = Once()
 
     @property
     def text(self) -> str:
@@ -622,9 +624,17 @@ class Brain:
             return linea.wants(asked) or linea.flat(asked)
         return ""
 
+    def pictures(self, text: str) -> dict[str, Any] | None:
+        if "show_images" not in (getattr(self.tools, "tools", None) or {}):
+            return None
+        asked = imagenes.wants(text)
+        return None if asked is None else {"query": asked[0], "more": asked[1]}
+
     def route(self, text: str) -> str:
         if memo(text) or forget(text) or library_question(text):
             return "chat"
+        if self.pictures(text) is not None:
+            return "tools"
         if self.tools is not None and wants_clip(text):
             return "clip"
         if arithmetic(text) is not None:
@@ -652,6 +662,9 @@ class Brain:
     async def act(self, text: str) -> Done:
         assert self.tools is not None
         self.agent.motivo = None
+        shown = self.pictures(text)
+        if shown is not None:
+            return await self.agent.correr([{"function": {"name": "show_images", "arguments": shown}}])
         play = self.plays(text)
         if play is not None:
             return await self.agent.correr([{"function": {"name": "play_roblox", "arguments": play}}])
@@ -885,7 +898,7 @@ class Brain:
     async def deliver(self, reply: Reply) -> None:
         if not reply.private:
             reply.mood = self.giggle.mood(reply.mood)
-            reply.say = self.giggle.text(reply.say) or (self.persona.canned("funny", self.rng) if reply.say else "")
+            reply.say = once(self.giggle.text(reply.say)) or (self.persona.canned("funny", self.rng) if reply.say else "")
         self.remember(reply)
         if reply.say:
             await self.send(say(reply.say, reply.mood, private=reply.private))
@@ -964,7 +977,10 @@ class Brain:
         if part and not said:
             spoken.gag = True
             return
-        part = said
+        part = spoken.once(said)
+        if not part:
+            log.info("me iba a repetir, me lo salto")
+            return
         room = MAX_SAY - len(spoken.text) - (1 if spoken.parts else 0)
         if len(part) > room:
             spoken.full = True

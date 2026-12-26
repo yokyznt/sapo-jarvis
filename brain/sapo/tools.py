@@ -15,8 +15,10 @@ from .agentes import AgentError
 from .archivos import ArchivoError, Archivos
 from .brillo import Brillo, BrilloError
 from .clips import Clipper, ClipResult
+from .config import home_dir
 from .deshacer import Pila
 from .facts import calculate
+from .imagenes import Pictures
 from .linea import Online
 from .mezclador import MixerError, pick, usual
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
@@ -317,6 +319,8 @@ class Toolbox:
         self.agent = agent
         self.clipper = clipper
         self.emit: Emit | None = None
+        self.show: Emit | None = None
+        self.pictures = Pictures(self.get, home_dir() / "cache" / "imagenes")
         self.see = see
         self.notes_dir = notes_dir
         self.search_url = search_url
@@ -551,6 +555,7 @@ class Toolbox:
             Tool("open_app", "Abre una aplicación por nombre (Spotify, Chrome, bloc de notas...).", {"name": text("nombre de la app")}, ("name",), self.open_app, desktop=True),
             Tool("open_url", "Abre una página web en el navegador.", {"url": text("dirección web"), "browser": text("chrome, brave, edge, firefox u opera, solo si lo pide")}, ("url",), self.open_url, desktop=True),
             Tool("look_up", "Consulta un dato en internet y lo contesta hablando, sin abrir nada: precios, dólar, noticias, resultados, quién es, cuándo sale.", {"query": text("la pregunta completa")}, ("query",), self.look_up),
+            Tool("show_images", "Enseña varias imágenes de internet sobre algo, en el notch de la pantalla.", {"query": text("de qué son las imágenes")}, ("query",), self.show_images),
             Tool("web_search", "Abre el navegador con una búsqueda, si quiere verla en pantalla.", {"query": text("qué buscar")}, ("query",), self.web_search, desktop=True),
             Tool("open_folder", "Abre una carpeta (documentos, descargas, escritorio, imágenes, música, videos o una ruta).", {"name": text("carpeta o ruta")}, ("name",), self.open_folder, desktop=True),
             Tool("create_note", "Crea una nota de texto en Documentos/Sapo.", {"text": text("contenido"), "title": text("título corto")}, ("text",), self.create_note),
@@ -874,6 +879,28 @@ class Toolbox:
             await self.call(self.pc.open_url, url)
             return f" en tu navegador de siempre, no encontré {browser}"
         return f" en {browser}"
+
+    async def show_images(self, a, ask) -> str:
+        more = bool(a.get("more"))
+        q = str(a.get("query") or "").strip()
+        if self.show is None:
+            raise ToolError("no tengo dónde enseñarlas")
+        if not q and not (more and self.pictures.query):
+            raise ToolError("no me dijiste de qué")
+        try:
+            album = await self.pictures.show(q, more)
+        except OSError as e:
+            log.warning("no pude guardar las imágenes: %s", type(e).__name__)
+            raise ToolError("no pude guardar las imágenes") from e
+        if album is None:
+            raise ToolError("ya no encontré más imágenes" if more else f"no encontré imágenes de {q}")
+        await self.show(album)
+        about = self.pictures.query
+        if more:
+            return f"{EXACT}Van otras de {about}."
+        if about != q:
+            return f"{EXACT}De {q} no hallé, pero mira, estas son de {about}."
+        return f"{EXACT}Mira, encontré {'una imagen' if len(album['items']) == 1 else 'estas imágenes'} de {about}."
 
     async def look_up(self, a, ask) -> str:
         q = str(a.get("query") or "").strip()
