@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from sapo.animo import Temper, hears
+from sapo.animo import Temper, feeds, hears
 from sapo.personality import Sentences, settle
 from sapo.protocol import say
 from sapo.voice import acting
@@ -20,14 +20,14 @@ def test_not_every_bad_word_is_for_him(text):
     assert hears(text) == ""
 
 
-@pytest.mark.parametrize("text,key", [("me siento muy triste", "blue"), ("se murió mi perro", "blue"), ("perdón, me pasé", "sorry"), ("te quiero sapito", "love"), ("te voy a desinstalar", "threat"), ("jajajaja", "funny")])
+@pytest.mark.parametrize("text,key", [("me siento muy triste", "blue"), ("se murió mi perro", "blue"), ("perdón, me pasé", "sorry"), ("te quiero sapito", "love"), ("te voy a desinstalar", "threat"), ("ya no te quiero", "dumped"), ("nadie te quiere", "dumped"), ("jajajaja", "funny")])
 def test_other_feelings(text, key):
     assert hears(text) == key
 
 
 def test_temper_escalates_holds_grudge_and_forgives():
     now = [0.0]
-    t = Temper(clock=lambda: now[0], lasts=60, turns=2)
+    t = Temper(clock=lambda: now[0], lasts=60)
     assert t.feel("eres un inútil").key == "insult"
     again = t.feel("pinche sapo")
     assert (again.key, again.mood, again.times) == ("insult_again", "angry", 2)
@@ -37,6 +37,72 @@ def test_temper_escalates_holds_grudge_and_forgives():
     t.feel("eres un inútil")
     now[0] = 61
     assert t.feel("qué hora es").key == ""
+
+
+@pytest.mark.parametrize("text", ["toma una galleta", "ten sapito, una mosca", "te doy de comer", "come algo", "quieres una fresa", "te traje sushi", "perdón, toma una galleta"])
+def test_offers_of_food(text):
+    assert feeds(text)
+
+
+@pytest.mark.parametrize("text", ["qué hago de comer", "toma una captura", "ten cuidado", "receta de galletas", "quieres jugar", "toma nota: comprar manzanas", "ya comí", "dónde venden sushi"])
+def test_talk_about_food_is_not_an_offer(text):
+    assert not feeds(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "tender", "color"),
+    [
+        ("qué hora es", False, ""),
+        ("jajajaja", False, ""),
+        ("eres un inútil", False, "angry"),
+        ("eres un inútil", True, "sad"),
+        ("ya no te quiero", False, "sad"),
+        ("me siento muy triste", False, "sad"),
+        ("te voy a desinstalar", False, "scared"),
+        ("te quiero sapito", False, "love"),
+    ],
+)
+def test_what_you_say_picks_the_color(text, tender, color):
+    t = Temper(clock=lambda: 0.0)
+    t.feel(text, tender=tender)
+    assert t.humor()[0] == color
+    assert t.fed() == color and t.humor() == ("", 0.0)
+
+
+async def test_food_makes_peace(make_brain):
+    from tests.test_stream import StreamLLM
+
+    brain = make_brain(StreamLLM(["[angry] Inútil tu contraseña."]))
+    sent = []
+
+    async def keep(msg):
+        sent.append(msg)
+
+    brain.send = keep
+    await brain.handle({"type": "chat", "text": "eres un inútil"})
+    assert [m["name"] for m in sent if m["type"] == "humor"] == ["angry"]
+    await brain.handle({"type": "chat", "text": "toma una galleta"})
+    assert sent[-1] == {"type": "feed"} and brain.temper.humor()[0] == "angry"
+    await brain.handle({"type": "event", "name": "fed"})
+    assert [m["name"] for m in sent if m["type"] == "humor"] == ["angry", ""]
+    assert sent[-1]["type"] == "say" and sent[-1]["mood"] == "happy"
+
+
+async def test_reconnecting_frog_recovers_its_color(make_brain):
+    from tests.test_stream import StreamLLM
+
+    brain = make_brain(StreamLLM([]))
+    sent = []
+
+    async def keep(msg):
+        sent.append(msg)
+
+    brain.send = keep
+    await brain.handle({"type": "hello"})
+    assert sent == []
+    brain.temper.feel("ya no te quiero")
+    await brain.handle({"type": "hello"})
+    assert sent[0]["name"] == "sad" and sent[0]["seconds"] > 0
 
 
 def test_tender_frog_gets_hurt():
@@ -178,7 +244,7 @@ def test_prompt_strings_have_every_feeling(make_brain):
     from tests.test_stream import StreamLLM
 
     feelings = make_brain(StreamLLM([])).persona.strings["feelings"]
-    assert {"insult", "insult_again", "hurt", "grudge", "sorry", "threat", "blue", "love", "funny"} <= set(feelings)
+    assert {"insult", "insult_again", "hurt", "grudge", "sorry", "threat", "blue", "love", "funny", "dumped", "mope"} <= set(feelings)
 
 
 def test_new_moods_are_read_from_tags():

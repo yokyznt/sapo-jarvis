@@ -68,6 +68,7 @@ public partial class Frog
         {
             _ws = null;
             _wsOpen = false;
+            SetHumor("", 0f);
             _thinking = false;
             _quiet = false;
             _speaking = false;
@@ -83,7 +84,7 @@ public partial class Frog
 
     void SendEvent(string name)
     {
-        _pet?.On(name);
+        if (name is "petted" or "thrown") _pet?.Touch();
         Send(new Dictionary<string, object> { ["type"] = "event", ["name"] = name, ["boredom"] = _boredom });
     }
 
@@ -128,6 +129,10 @@ public partial class Frog
                     _thinking = root.GetProperty("on").GetBoolean();
                     _thinkWait = 0f;
                     break;
+                case "humor":
+                    SetHumor(root.GetProperty("name").GetString() ?? "", root.GetProperty("seconds").GetSingle());
+                    break;
+                case "feed": AskFood(); break;
                 case "prefs":
                     var tab = root.GetProperty("tab").GetString();
                     if (tab is "whatsapp" or "redes") OpenPrefs(tab);

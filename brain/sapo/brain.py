@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from .animo import Feeling, Giggle, Temper, unwey
+from .animo import Feeling, Giggle, Temper, feeds, unwey
 from .attention import Attention, Foreground, stem
 from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
 from .files import read_drop
@@ -33,7 +33,7 @@ from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
 from .sinrepetir import Once, once
-from .protocol import MAX_SAY, action, confirm, croak, hermes_order, hermes_write, next_id, quiet, say, say_end, say_part, say_start, thinking
+from .protocol import MAX_SAY, action, confirm, croak, feed, hermes_order, hermes_write, humor, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import EXACT, FOUND, SEEN, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
 
@@ -158,6 +158,7 @@ class Brain:
         self.clock = clock
         self.temper = Temper(clock=lambda: self.clock())
         self.giggle = Giggle()
+        self.humor = ("", 0.0)
         self.aside = False
         self.told_at = float("-inf")
         self.known = ""
@@ -183,6 +184,7 @@ class Brain:
     async def handle(self, msg: dict[str, Any]) -> None:
         kind = msg["type"]
         if kind == "hello":
+            await self.show_humor(True)
             return
         elif kind == "chat":
             await self.on_chat(msg["text"], follow=msg.get("follow", False))
@@ -1021,6 +1023,21 @@ class Brain:
         rude = "" if personality in ("tierno", "tranquilo") else accents.get(self.config.brain.accent, accents["mexicano"])["groserias"]
         return "\n\n[" + hint.replace("{veces}", str(self.feeling.times)).replace("{groserias}", rude).strip() + "]"
 
+    async def show_humor(self, again: bool = False) -> None:
+        name, left = self.temper.humor()
+        now = (name, self.temper.until if name else 0.0)
+        if now == self.humor and not (again and name):
+            return
+        self.humor = now
+        await self.send(humor(name, left))
+
+    async def on_fed(self) -> None:
+        self.interacted()
+        was = self.temper.fed()
+        await self.show_humor()
+        if was in ("angry", "sad") and not self.quiet():
+            await self.canned_reply("fed_" + was)
+
     def felt(self, reply: Reply) -> Reply:
         reply.mood = settle(reply.mood, self.feeling.mood)
         return reply
@@ -1039,6 +1056,7 @@ class Brain:
         async with self.lock:
             note = self.learn(text)
             messages = self.build(self.noted(text) + (f"\n\n[{note}]" if note else "") + self.feel(text))
+            await self.show_humor()
             reply = await (self.think_tools(text, messages) if kind == "tools" else self.think(messages))
             if reply is None or not reply.private:
                 self.memory.add_message("user", text)
@@ -1062,6 +1080,7 @@ class Brain:
         self.known = ""
         note = self.learn(text) if not follow or memo(text) or forget(text) else ""
         feeling = self.feel(text) + ("\n\n" + self.persona.strings["follow"] if follow and kind == "chat" else "")
+        await self.show_humor()
         instruction = self.noted(text) + (f"\n\n[{note}]" if note else "") + feeling
         factual = asks_fact(text) and kind == "chat" and not note
         if kind == "tools":
@@ -1262,6 +1281,15 @@ class Brain:
             self.agent.cancelar()
             return
         self.last_heard_chat = self.clock()
+        if feeds(text):
+            self.memory.add_message("user", text)
+            if self.game:
+                await self.canned_reply("feed_later")
+                return
+            await self.send(feed())
+            if self.temper.humor()[0] not in ("angry", "sad"):
+                await self.canned_reply("feed")
+            return
         macro = self.macro_for(text) if macros else None
         if macro is not None:
             await self.run_macro(macro)
@@ -1327,6 +1355,9 @@ class Brain:
             self.changed()
             await self.sync_quiet()
             await self.llm.set_game(False)
+            return
+        if name == "fed":
+            await self.on_fed()
             return
         if name in INTERACTIONS:
             self.interacted()

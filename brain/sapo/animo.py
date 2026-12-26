@@ -13,7 +13,7 @@ INSULT = (
 THING = r"basura|porqueria|mierda|asco|estorbo|animal|fracaso|inservible"
 STRONG = re.compile(
     r"\b(?:chinga(?:s|te)? (?:a )?tu madre|chingate|vete a la (?:verga|chingada|mierda|goma)|me cagas|me caes (?:muy )?(?:mal|gordo)|"
-    r"te odio|no sirves(?: para nada)?|callate (?:el hocico|la boca)|das asco|das pena|que asco (?:me )?das|nadie te quiere|"
+    r"te odio|no sirves(?: para nada)?|callate (?:el hocico|la boca)|das asco|das pena|que asco (?:me )?das|"
     r"(?:pinche|maldito|estupido|puto|pendejo|jodido) (?:sapo|rana|bicho|animal|bot))\b"
 )
 AIMED = re.compile(
@@ -25,7 +25,13 @@ ALONE = re.compile(rf"^(?:(?:ay|ya|que|pinche|maldito|muy|bien|un|una|oye|sapo|w
 ABOUT = re.compile(r"\b(?:que significa|como se dice|que es|que quiere decir|traduce|define|sinonimo|soy|me siento|me dijo|me dijeron|le dije|no eres|no estas|no es)\b")
 SORRY = re.compile(r"\b(?:perdon|perdona|perdoname|disculpa|disculpame|lo siento|sorry|me pase|no te enojes|era broma|es broma|hagamos las paces|contentate)\b")
 LOVE = re.compile(r"\b(?:te quiero|te amo|te adoro|eres el mejor|eres lo maximo|eres genial|eres increible|que lindo eres|estas bien lindo|que bonito eres|me caes bien|buen sapo|gracias sapo|gracias sapito)\b")
-THREAT = re.compile(r"\bte (?:voy a|vamos a) (?:borrar|desinstalar|apagar|eliminar|cambiar|matar|reemplazar)\b|\bya no te (?:quiero|necesito|soporto|aguanto)\b")
+THREAT = re.compile(r"\bte (?:voy a|vamos a) (?:borrar|desinstalar|apagar|eliminar|cambiar|matar|reemplazar)\b")
+DUMPED = re.compile(r"\b(?:ya no te (?:quiero|necesito|soporto|aguanto)|nadie te quiere|no te quiero|no me importas|te voy a (?:dejar|abandonar)|prefiero a (?:alexa|siri|cortana|chatgpt|otro))\b")
+FOOD = r"(?:comida|comer|galletas?|moscas?|fresas?|manzanas?|sushi|botana|premio|snack|croquetas?|bocadillo|postre|cena|desayuno|lonche)"
+FEED = re.compile(
+    rf"^(?:(?:oye|ey|hey|va|ya|bueno|mira|perdon|sapo|sapito)\s+)*(?:(?:toma|ten|come(?:te)?|te (?:doy|traje|traigo|regalo|compre|invito)|aqui (?:tienes|esta)|quieres)\b(?:\s+(?:tu|una?|unas|algo|de|esta|la|el|otra|mas|poco|poquita|rica|sapo|sapito))*\s+{FOOD}|come algo|a comer|ya come)"
+    r"(?:\s+(?:sapo|sapito|para ti|porfa|anda|ya|pues))*$"
+)
 BLUE = re.compile(
     r"\b(?:estoy|me siento|ando|sigo) (?:\w+ ){0,2}?(?:triste|deprimid[oa]|mal|fatal|desanimad[oa]|agobiad[oa]|destrozad[oa])\b|"
     r"\bme siento (?:muy |tan |bien )?sol[oa]\b|"
@@ -36,7 +42,7 @@ TEASE = re.compile(r"\b(?:a?(?:ja){2,}j?a*|(?:js){2,}j?|xd+|es broma|cotorreo)\b
 HAHA = r"(?:a?(?:ja){2,}j?a*|(?:je){2,}j?e*|(?:ji){2,}j?i*|a?(?:ha){2,}h?|(?:js){2,}j?|ja(?:[\s,]+ja)+)"
 LAUGH = re.compile(rf"[¡\s]*\b{HAHA}\b[\s,.!…]*", re.I)
 GAG = re.compile(rf"[\s,;]*¡?\b(?:{HAHA}|x+d+)\b[\s,.!…]*", re.I)
-SERIOUS = ("insult", "insult_again", "hurt", "grudge", "threat", "blue")
+SERIOUS = ("insult", "insult_again", "hurt", "grudge", "mope", "dumped", "threat", "blue")
 FUNNY = re.compile(r"\b(?:a?(?:ja){3,}j?a*|xd+|me muero de risa|que risa)\b")
 
 
@@ -57,6 +63,8 @@ def hears(text: str) -> str:
         return "funny" if TEASE.search(t) else "insult"
     if THREAT.search(t):
         return "threat"
+    if DUMPED.search(t):
+        return "dumped"
     if SORRY.search(t):
         return "sorry"
     if BLUE.search(t):
@@ -66,6 +74,10 @@ def hears(text: str) -> str:
     if FUNNY.search(t):
         return "funny"
     return ""
+
+
+def feeds(text: str) -> bool:
+    return bool(FEED.match(flat(text)))
 
 
 def unlaugh(text: str) -> str:
@@ -170,44 +182,76 @@ class Feeling:
     times: int = 0
 
 
+MAD = 1200.0
+GLOOM = 600.0
+SCARED = 120.0
+LOVED = 120.0
+
+
 class Temper:
-    def __init__(self, clock: Callable[[], float] = time.monotonic, lasts: float = 180.0, turns: int = 2) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic, lasts: float = MAD) -> None:
         self.clock = clock
         self.lasts = lasts
-        self.turns = turns
-        self.insults = 0
-        self.left = 0
+        self.name = ""
         self.until = 0.0
+        self.sore = False
+        self.insults = 0
 
-    def mad(self) -> bool:
-        if self.left <= 0 or self.clock() >= self.until:
-            self.insults = 0
-            self.left = 0
-        return self.left > 0
+    def clear(self) -> None:
+        self.name = ""
+        self.until = 0.0
+        self.sore = False
+        self.insults = 0
+
+    def hold(self, name: str, seconds: float, sore: bool = False) -> None:
+        self.name = name
+        self.until = self.clock() + seconds
+        self.sore = sore
+
+    def humor(self) -> tuple[str, float]:
+        left = self.until - self.clock()
+        if self.name and left <= 0:
+            self.clear()
+        return self.name, max(0.0, left) if self.name else 0.0
+
+    def fed(self) -> str:
+        name, _ = self.humor()
+        self.clear()
+        return name
 
     def feel(self, text: str, tender: bool = False) -> Feeling:
         heard = hears(text)
-        mad = self.mad()
+        name, _ = self.humor()
         if heard == "insult":
             self.insults += 1
-            self.left = self.turns
-            self.until = self.clock() + self.lasts
             if tender:
+                self.hold("sad", GLOOM, True)
                 return Feeling("hurt", "sad", self.insults)
+            self.hold("angry", self.lasts, True)
             return Feeling("insult" if self.insults == 1 else "insult_again", "angry", self.insults)
         if heard == "sorry":
-            self.insults = self.left = 0
-            return Feeling("sorry", "happy") if mad else Feeling()
+            sore = self.sore
+            if sore:
+                self.clear()
+            return Feeling("sorry", "happy") if sore else Feeling()
         if heard == "threat":
+            if name != "angry":
+                self.hold("scared", SCARED)
             return Feeling("threat", "scared")
+        if heard == "dumped":
+            self.hold("sad", GLOOM, True)
+            return Feeling("dumped", "sad")
         if heard == "blue":
+            self.hold("sad", GLOOM)
             return Feeling("blue", "sad")
         if heard == "love":
-            self.insults = self.left = 0
+            self.clear()
+            self.hold("love", LOVED)
             return Feeling("love", "happy")
-        if mad:
-            self.left -= 1
+        if name == "angry":
             return Feeling("grudge", "annoyed", self.insults)
+        if name == "sad" and self.sore:
+            return Feeling("mope", "sad", self.insults)
         if heard == "funny":
             return Feeling("funny", "happy")
         return Feeling()
