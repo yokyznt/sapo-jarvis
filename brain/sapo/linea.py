@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from .facts import DAYS, plain
+from .facts import DAYS, plain, unshort
 
 log = logging.getLogger("sapo.linea")
 
@@ -116,7 +116,7 @@ ASKED = re.compile(r"\b(?:cuant[oa]s?|a como|tipo de cambio|precio|cotiza\w*|val
 
 def flat(text: str) -> str:
     text = re.sub(r"[¿?¡!;:\"'()]|[.,](?!\d)", " ", plain(text))
-    return " ".join(text.split())
+    return unshort(text)
 
 
 def quantity(raw: str) -> float:

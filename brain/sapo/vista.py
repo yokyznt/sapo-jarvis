@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .attention import Foreground, blocked
-from .facts import plain
+from .facts import plain, unshort
 from .linea import LEAD
 from .mano import MotorError, Refused, Win, front_window, moved, today
 from .portapapeles import SECRET
@@ -62,7 +62,7 @@ SPOKEN = re.compile(r"\b(?:esto|eso|esta pregunta) (?:de|que (?:te|me|dij\w+|dic
 
 LOOK = (
     re.compile(rf"^{LEAD}(?:{TELL}|{ASKS})\b.*\b{SCREEN}\b"),
-    re.compile(rf"^{LEAD}(?:que (?:ves|miras|estas viendo)|(?:me )?(?:estas viendo|ves|puedes ver) (?:la|mi) pantalla)$"),
+    re.compile(rf"^{LEAD}(?:que (?:ves|miras|veo|estas viendo|estoy viendo)|(?:me )?(?:estas viendo|ves|puedes ver) (?:la|mi) pantalla)$"),
     re.compile(rf"^{LEAD}{ASKS}\b.*\b(?:{NEAR}|{THIS})\b"),
     re.compile(rf"^{LEAD}{ASKS} (?:es|dice|significa|son) (?:eso|ahi|esa|ese)$"),
     re.compile(rf"^{LEAD}(?:que dice|que sale|que aparece)(?: (?:ahi|eso))?$"),
@@ -141,6 +141,7 @@ GUARD_SCHEMA: dict[str, Any] = {
     "required": ["ve", "paso", "fallo", "aviso"],
 }
 
+KEYS = ("explicame", "resume", "resumeme", "traduce", "pagina", "pantalla", "respuesta", "correcta", "pregunta", "barato", "error", "donde", "aqui")
 ROW = re.compile(r'^\s*- (?:\[(\d+)\] )?(\w+)(?: "(.*?)")?(?: \[?(?:id=|actions=|value=|selected=|\w+=).*)?$')
 Reason = Callable[..., Awaitable[dict[str, Any] | None]]
 
@@ -164,8 +165,22 @@ class Shot:
     items: dict[int, dict[str, Any]] = field(default_factory=dict)
 
 
+def cut(word: str) -> set[str]:
+    return {word[:i] + word[i + 1 :] for i in range(len(word))}
+
+
+def near(word: str) -> str:
+    if word in KEYS or len(word) < 4:
+        return word
+    once = re.sub(r"(.)\1+", r"\1", word)
+    for key in KEYS:
+        if once == re.sub(r"(.)\1+", r"\1", key) or len(key) > 5 and (word in cut(key) or key in cut(word) and word[:-1] != key):
+            return key
+    return word
+
+
 def flat(text: str) -> str:
-    return " ".join(re.sub(r"[^a-z0-9%]+", " ", plain(text)).split())
+    return " ".join(near(w) for w in unshort(re.sub(r"[^a-z0-9%]+", " ", plain(text))).split())
 
 
 def wants(text: str, fresh: bool = False) -> Look | None:

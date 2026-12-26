@@ -424,3 +424,14 @@ async def test_a_busy_model_gets_another_try(monkeypatch):
     router = llm.Router(MagicMock(), MagicMock(), gemini=Eyes())
     assert await router.reason([b"x"], "p", {}, local=False) == {"respuesta": "listo"}
     assert len(asked) == len(set(asked)) + 1
+
+
+@pytest.mark.parametrize("text", ["q hay en mi pantalla", "q dice aqui", "xq me sale este error", "tmb q dice aqui", "q estoy viendo", "dóónde está más barato esto", "Reume esta página", "explcame este error", "cual es la respuesta corecta"])
+def test_understands_chat_spelling_and_misheard_words(text):
+    look = wants(text)
+    assert look is not None and look.question == text
+
+
+@pytest.mark.parametrize("text", ["explícale esto a mi mamá", "haz un resumen de la segunda guerra", "dnd venden tacos", "q onda", "xq el cielo es azul", "k haces", "busca una página de tenis"])
+def test_chat_spelling_does_not_open_the_eyes(text):
+    assert wants(text) is None
