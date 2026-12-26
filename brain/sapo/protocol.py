@@ -71,7 +71,18 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         ok = data.get("ok")
         if not isinstance(cid, str) or not cid or not isinstance(ok, bool):
             raise ProtocolError("confirm_reply necesita id y ok")
-        return {"type": "confirm_reply", "id": cid[:64], "ok": ok}
+        reply = {"type": "confirm_reply", "id": cid[:64], "ok": ok}
+        text = data.get("text")
+        if text is None:
+            return reply
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_CHAT:
+            raise ProtocolError("confirm_reply con un texto que no sirve")
+        return {**reply, "text": text}
+    if kind == "confirm_edit":
+        cid, on = data.get("id"), data.get("on")
+        if not isinstance(cid, str) or not cid or not isinstance(on, bool):
+            raise ProtocolError("confirm_edit necesita id y on")
+        return {"type": "confirm_edit", "id": cid[:64], "on": on}
     if kind == "notch":
         do = data.get("do")
         if not isinstance(do, str) or do not in NOTCH_ACTIONS:
@@ -116,11 +127,17 @@ def decode(raw: str | bytes) -> dict[str, Any]:
     raise ProtocolError(f"tipo desconocido: {kind!r}")
 
 
-def confirm(cid: str, text: str, aloud: str = "") -> dict[str, Any]:
+def confirm(cid: str, text: str, aloud: str = "", card: dict[str, Any] | None = None) -> dict[str, Any]:
     msg = {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
     if aloud:
         msg["say"] = aloud
+    if card:
+        msg["note"] = card
     return msg
+
+
+def confirm_done(cid: str) -> dict[str, Any]:
+    return {"type": "confirm_done", "id": cid}
 
 
 def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False, listen: bool = False) -> dict[str, Any]:

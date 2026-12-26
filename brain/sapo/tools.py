@@ -13,6 +13,7 @@ import httpx
 
 from .agentes import AgentError
 from .archivos import ArchivoError, Archivos
+from .borrador import note
 from .brillo import Brillo, BrilloError
 from .clips import Clipper, ClipResult
 from .config import home_dir
@@ -473,9 +474,10 @@ class Toolbox:
             raise ToolError("falta el mensaje")
         app = str(a.get("app") or "")
         chat = await self.agents.find(app, str(a.get("chat") or ""))
-        if not await self.confirmed(ask, f"¿Escribo en «{chat.title}» de {app.capitalize()}: «{body}»?"):
+        ready = note(f"¿Escribo en «{chat.title}» de {app.capitalize()}: «{{}}»?", chat.title, app.capitalize(), body)
+        if not await self.confirmed(ask, ready):
             return "ok: no escribí nada"
-        return await self.agents.write(app, chat, body)
+        return await self.agents.write(app, chat, ready.body)
 
     def attach_whatsapp(self, wa: Any) -> None:
         self.whatsapp = wa
@@ -520,9 +522,10 @@ class Toolbox:
             raise ToolError("WhatsApp no está vinculado. Te abrí Preferencias: dale a Conectar, escanea el código con tu celular y me lo vuelves a pedir")
         jid, name = self.whatsapp.pick(str(a.get("to") or "").strip())
         body = body[0].upper() + body[1:]
-        if not await self.confirmed(ask, f"¿Le mando a {name}: «{body}»?"):
+        ready = note(f"¿Le mando a {name}: «{{}}»?", name, "WhatsApp", body, MAX_WHATSAPP)
+        if not await self.confirmed(ask, ready):
             return "ok: no mandé nada"
-        await self.whatsapp.send(jid, body)
+        await self.whatsapp.send(jid, ready.body)
         return f"ok: mandado a {name}"
 
     async def open_prefs(self, tab: str) -> None:

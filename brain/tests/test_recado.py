@@ -143,6 +143,79 @@ async def test_without_a_session_it_says_so_first(post):
     assert "no está vinculado" in out[0]["text"] and not sent
 
 
+ORDER = "manda un mensaje al grupo Los Compas que llego a las 5"
+
+
+def cards(outbox):
+    return [m["note"] for m in outbox if m["type"] == "confirm"]
+
+
+async def test_the_card_carries_who_and_what(post, outbox):
+    talk, sent, _, _ = post
+    await talk(ORDER, "sí")
+    assert cards(outbox) == [{"to": "Los Compas", "net": "WhatsApp", "text": "Llego a las 5", "open": False, "secs": 60.0, "max": 2000}]
+    assert [m["type"] for m in outbox if m["type"].startswith("confirm")] == ["confirm", "confirm_done"] and sent == [(COMPAS, "Llego a las 5")]
+
+
+async def test_a_change_is_shown_again_before_sending(post, outbox):
+    talk, sent, _, _ = post
+    out = await talk(ORDER, "cambia las 5 por las 6")
+    assert not sent and [c["text"] for c in cards(outbox)] == ["Llego a las 5", "Llego a las 6"] and out[-1]["say"] == "¿Así lo mando?"
+    await talk("agrégale que lleven refrescos", "va, mándalo")
+    assert sent == [(COMPAS, "Llego a las 6, lleven refrescos")]
+
+
+async def test_modify_without_saying_what_asks_and_then_takes_the_new_text(post, outbox):
+    talk, sent, _, _ = post
+    out = await talk(ORDER, "modifícalo")
+    assert out[-1]["say"] == "¿Cómo lo pongo?" and cards(outbox)[-1]["open"] and not sent
+    await talk("ya no voy, perdón")
+    assert cards(outbox)[-1]["text"] == "Ya no voy, perdón" and not cards(outbox)[-1]["open"] and not sent
+    await talk("sí")
+    assert sent == [(COMPAS, "Ya no voy, perdón")]
+
+
+async def test_the_notch_sends_what_it_shows(post, outbox):
+    talk, sent, _, brain = post
+    await talk(ORDER)
+    cid = next(iter(brain.pending))
+    await brain.handle({"type": "confirm_edit", "id": cid, "on": True})
+    await talk("sí")
+    assert not sent and brain.pending and len(cards(outbox)) == 1
+    await brain.handle({"type": "confirm_reply", "id": cid, "ok": True, "text": "Llego a las 7\ncon Ana"})
+    await talk()
+    assert sent == [(COMPAS, "Llego a las 7\ncon Ana")] and not brain.pending and not brain.notes
+
+
+async def test_leaving_the_editor_goes_back_to_asking(post, outbox):
+    talk, sent, _, brain = post
+    await talk(ORDER)
+    cid = next(iter(brain.pending))
+    for on in (True, False):
+        await brain.handle({"type": "confirm_edit", "id": cid, "on": on})
+        await talk()
+    assert brain.pending and not sent
+    await talk("no")
+    assert not sent and not brain.pending
+
+
+@pytest.mark.parametrize("text", ["x" * 2001, "\x07"])
+async def test_a_text_that_does_not_fit_is_not_sent(post, text):
+    talk, sent, _, brain = post
+    await talk(ORDER)
+    await brain.handle({"type": "confirm_reply", "id": next(iter(brain.pending)), "ok": True, "text": text})
+    await talk()
+    assert not sent and not brain.pending
+
+
+async def test_another_order_drops_the_message(post):
+    talk, sent, _, _ = post
+    await talk(ORDER)
+    await talk("manda un mensaje al grupo Escuela 3B que ya voy")
+    await talk("sí")
+    assert sent == [(ESCUELA, "Ya voy")]
+
+
 ME = "5210000000009@s.whatsapp.net"
 
 

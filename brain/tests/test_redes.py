@@ -89,6 +89,17 @@ async def test_discord_sends_after_the_yes():
     assert motor.sent == [("Juan", "Ya llegué")] and asked == ["¿Le mando a Juan por Discord: «Ya llegué»?"]
 
 
+async def test_discord_types_the_changed_text_in_one_line():
+    motor = FakeDiscord()
+    tools, _, _ = box(motor)
+
+    async def ask(ready):
+        return ready.put("ya no voy\nperdón")
+
+    out = await tools.run("message_send", {"network": "discord", "to": "juan", "text": "ya llegué"}, ask=ask)
+    assert out.ok and motor.sent == [("Juan", "ya no voy perdón")]
+
+
 async def test_without_a_yes_nothing_is_typed():
     motor = FakeDiscord()
     out, _ = await send(motor, answer=False)

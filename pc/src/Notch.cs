@@ -7,7 +7,7 @@ using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images, Ask }
 
 public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Cursor, Calm, AlertDone, Feed, Game }
 
@@ -339,6 +339,7 @@ public sealed partial class Notch
             if (_open <= 0f) return 0;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
+            if (_kind == NotchKind.Ask && !_editing && _in.Under == NotchKind.Idle && _askAge > 1f) return 0;
             if (_kind == NotchKind.Images && _in.Under == NotchKind.Idle && _picsAge > 1.4f) return 0;
             return _hz;
         }
@@ -514,6 +515,7 @@ public sealed partial class Notch
             _open = _openV = _pre = _preV = 0f;
             _sizeV = Vector2.Zero;
             if (_moving) _spots.Hide();
+            EndEdit(false);
             _pressNotch = _moving = _gliding = false;
             _prevLmb = Win32.KeyDown(0x01);
             return;
@@ -547,7 +549,7 @@ public sealed partial class Notch
             _origin = new Vector2I(Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Y));
             MoveWindow();
         }
-        bool through = !_moving && !_pressNotch && !_pressFrog && Taken(desk);
+        bool through = !_moving && !_pressNotch && !_pressFrog && !_editing && Taken(desk);
         if (through != _through)
         {
             _through = through;
@@ -586,6 +588,7 @@ public sealed partial class Notch
         }
         _subs.Step(dt, input.Talking);
         StepPictures(dt);
+        StepAsk(dt);
         _openTarget = _kind != NotchKind.Idle || _hover || Peek || RestMode != "barra" || TimerOn || WatchOn ? 1f : 0f;
         if (_openTarget > 0f) SysStats.Want();
         _target = Layout();
@@ -609,7 +612,7 @@ public sealed partial class Notch
         FindHot(local);
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), _oy));
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), _oy));
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;
@@ -869,6 +872,7 @@ public sealed partial class Notch
             case NotchKind.Drop: return new Vector2(250, Row);
             case NotchKind.Alert: return new Vector2(380, 60);
             case NotchKind.Images: return PicturesLayout();
+            case NotchKind.Ask: return AskLayout();
         }
         return new Vector2(_subs.On ? Mathf.Clamp(_subs.Widest + SlotW + 26f, 200f, SubWide + SlotW + 30f) : 200f, Row);
     }
@@ -913,11 +917,12 @@ public sealed partial class Notch
         if (lmb && !_prevLmb)
         {
             if (live && _in.Docked && _slot.HasPoint(local)) { _pressFrog = true; _pressAt = cur; }
+            else if (OnEdit(local)) { }
             else if (live && GameTap(local)) { }
             else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(_open < 0.5f ? Reach : 3f).HasPoint(local))
             {
                 _pressNotch = true;
-                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : _kind != NotchKind.Images && !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
+                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : _kind is not (NotchKind.Images or NotchKind.Ask) && !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
                 _pressAt = cur;
                 _grab = cur - (Vector2)_origin;
             }
@@ -1058,6 +1063,7 @@ public sealed partial class Notch
             case NotchKind.Detail: PaintTop(a); PaintPanel(o, a); break;
             case NotchKind.Alert: PaintAlert(o, a); break;
             case NotchKind.Images: PaintPictures(o, c, a); break;
+            case NotchKind.Ask: PaintAsk(o, c, a); break;
             case NotchKind.Listening: PaintListening(o, c, a); break;
             case NotchKind.Thinking: PaintThinking(o, c, a); break;
             case NotchKind.Dock: PaintDock(o, c, a); break;
@@ -1486,12 +1492,13 @@ public partial class Frog
         {
             if (a == "--notch-demo") _notchDemo = true;
             if (a.StartsWith("--notch-shot=")) { _notchDemo = true; _notchShot = a[13..]; }
+            if (a.StartsWith("--notch-only=")) _notchOnly = a[13..];
         }
-        _notch = new Notch(this) { Out = Send, Dropped = f => { if (f.Length > 0) Eat(f[0]); } };
+        _notch = new Notch(this) { Out = Send, Dropped = f => { if (f.Length > 0) Eat(f[0]); }, Answered = Answer };
         _docked = Config.GetBool("docked", false) && Config.GetString("notch", "principal") is not ("apagado" or "off" or "no");
     }
 
-    bool NotchTalks => _notch is { Visible: true } && _confirmId == null;
+    bool NotchTalks => _notch is { Visible: true };
 
     void NotchAlert(JsonElement root)
     {
@@ -1569,12 +1576,13 @@ public partial class Frog
         if (talk == NotchKind.Idle) _alertT = Mathf.Max(0f, _alertT - dt);
         if (dragging && _notch.DockZone(_cursor)) input.Kind = NotchKind.Dock;
         else if (!dragging && _notch.FileOver(_cursor, dt)) input.Kind = NotchKind.Drop;
+        else if (_notch.Asked) input.Kind = NotchKind.Ask;
         else if (_notch.Pictures) input.Kind = NotchKind.Images;
         else if (talk != NotchKind.Idle) input.Kind = talk;
         else if (_alertT > 0f) input.Kind = NotchKind.Alert;
         if (_notchDemo) DemoNotch(ref input);
         _notch.Update(dt, input, _desk, _userHidden);
-        if (_docked && (!_notch.Enabled || _confirmId != null))
+        if (_docked && (!_notch.Enabled || _confirmId != null && !_notch.Visible))
         {
             var a = _desk.AreaAt(_cursor).Work;
             Undock(new Vector2(a.Position.X + a.Size.X * 0.5f, a.Position.Y + R * 2f), false);
@@ -1613,19 +1621,19 @@ public partial class Frog
     }
 
     int _demoStep = -1, _shotStep = -1;
-    string _notchShot;
+    string _notchShot, _notchOnly;
 
     void DemoNotch(ref NotchInput input)
     {
-        var steps = Notch.DemoSteps;
+        var steps = _notchOnly == null ? Notch.DemoSteps : Array.FindAll(Notch.DemoSteps, s => s.StartsWith(_notchOnly));
         int step = (int)(_time / 2f) % steps.Length;
         if (step != _demoStep)
         {
             if (_demoStep < 0) NotchData.Demo();
             _notch.DemoStep(steps[step]);
         }
-        input.Kind = Enum.TryParse<NotchKind>(steps[step], out var dk) ? dk : NotchKind.Idle;
-        _notch.Peek = !Enum.TryParse<NotchKind>(steps[step], out _);
+        input.Kind = Enum.TryParse<NotchKind>(steps[step].Split('-')[0], out var dk) ? dk : NotchKind.Idle;
+        _notch.Peek = !Enum.TryParse<NotchKind>(steps[step].Split('-')[0], out _);
         input.Connected = true;
         if (step != _demoStep)
         {

@@ -65,7 +65,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Los chats están en una base SQLite en memoria (`Chats` en `whatsapp.py`).
 - El resultado de leer o buscar chats no se manda a ningún modelo de IA. Con la voz de Gemini se muestra escrito y no se lee.
 - Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
-- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación.
+- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. Sale en el notch (o en el globo si lo apagaste) y puedes decir sí, no o qué cambiar; si cambias algo hablando, te lo enseña otra vez antes de enviar. Lo que corriges ahí no pasa por ningún modelo ni se guarda. Si no contestas, no se envía.
 - Desvincular cierra la sesión y borra la carpeta.
 
 ## Redes
