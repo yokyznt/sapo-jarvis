@@ -11,6 +11,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -131,26 +132,35 @@ class Chats:
         rows = self.db.execute("SELECT chat, sender, mine, ts, text FROM msgs WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?", (like, limit)).fetchall()
         return [{"chat": self.name(c), "who": "yo" if mine else self.name(s or c), "ts": ts, "text": t} for c, s, mine, ts, t in rows]
 
+    def groups(self) -> list[str]:
+        return [n for (n,) in self.db.execute("SELECT name FROM chats WHERE jid LIKE '%@g.us' AND name<>''")]
+
     def find(self, query: str) -> list[tuple[str, str]]:
         digits = "".join(c for c in query if c.isdigit())
         if len(digits) >= 10 and not any(c.isalpha() for c in query):
             hits = [j for (j,) in self.db.execute("SELECT jid FROM people UNION SELECT jid FROM chats") if j.endswith("@s.whatsapp.net") and j.split("@")[0].endswith(digits[-10:])]
             return [(j, self.name(j)) for j in hits]
-        q = norm(query)
-        for prefix in ("mi ", "la ", "el ", "al ", "grupo "):
-            q = q.removeprefix(prefix)
+        whole = norm(query)
+        only = whole.startswith("grupo ")
+        whole = whole.removeprefix("grupo ")
+        q = re.sub(r"^(?:(?:mi|mis|la|las|el|los|al|del|de|grupo) )+(?=.)", "", whole)
         if not q:
             return []
         seen: dict[str, tuple[int, int, str]] = {}
         rows = self.db.execute(
             "SELECT p.jid, p.name, p.saved, COALESCE(c.ts,0) FROM people p LEFT JOIN chats c ON c.jid=p.jid UNION ALL SELECT jid, name, 1, ts FROM chats WHERE jid LIKE '%@g.us' AND name<>''"
         ).fetchall()
+        if only:
+            rows = [r for r in rows if is_group(r[0])]
         for jid, name, saved, ts in rows:
             n = norm(name)
             words = n.split()
-            score = 4 if n == q else 3 if words[: len(q.split())] == q.split() else 2 if set(q.split()) <= set(words) else 1 if len(q) >= 3 and q in n else 0
+            score = 5 if n == whole else 4 if n == q else 3 if words[: len(q.split())] == q.split() else 2 if set(q.split()) <= set(words) else 1 if len(q) >= 3 and q in n else 0
             if score:
                 seen[jid] = (score * 2 + int(saved), ts, name)
+        if not seen and len(q) >= 4:
+            near = {jid: (max(SequenceMatcher(None, x, norm(name)).ratio() for x in {q, whole}), ts, name) for jid, name, _, ts in rows}
+            seen = {jid: (1, ts, name) for jid, (r, ts, name) in near.items() if r >= 0.8}
         if not seen:
             return []
         top = max(s for s, _, _ in seen.values())

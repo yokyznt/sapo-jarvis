@@ -1393,6 +1393,12 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 talk = talks.pop(str(msg.get("id")), None)
                 if talk is not None:
                     talk.end()
+            elif kind == "confirm" and isinstance(msg.get("say"), str) and msg["say"]:
+                state["asked"] = time.monotonic()
+                if barge is not None:
+                    barge.said.append(msg["say"])
+                if should_speak(state, conf):
+                    await sayings.put((speaker.gen, msg["say"]))
             elif kind == "say" and msg.get("text"):
                 if msg.get("listen") is True:
                     state["asked"] = time.monotonic()

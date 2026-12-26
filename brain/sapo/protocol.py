@@ -116,8 +116,11 @@ def decode(raw: str | bytes) -> dict[str, Any]:
     raise ProtocolError(f"tipo desconocido: {kind!r}")
 
 
-def confirm(cid: str, text: str) -> dict[str, Any]:
-    return {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
+def confirm(cid: str, text: str, aloud: str = "") -> dict[str, Any]:
+    msg = {"type": "confirm", "id": cid, "text": text[:MAX_SAY]}
+    if aloud:
+        msg["say"] = aloud
+    return msg
 
 
 def say(text: str, mood: str = "sarcastic", urgent: bool = False, private: bool = False, listen: bool = False) -> dict[str, Any]:

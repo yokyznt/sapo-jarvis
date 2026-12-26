@@ -37,7 +37,7 @@ Emit = Callable[[dict[str, Any]], Awaitable[None]]
 See = Callable[[bytes, str], Awaitable[str]]
 Handler = Callable[[dict[str, Any], Ask | None], Awaitable[str]]
 
-YES = {"si", "sip", "simon", "dale", "va", "ok", "okay", "hazlo", "claro", "adelante", "confirmo", "yes", "orale", "sale"}
+YES = {"si", "sip", "simon", "dale", "va", "ok", "okay", "hazlo", "claro", "adelante", "confirmo", "yes", "orale", "sale", "mandalo", "mandaselo", "mandaselos", "envialo", "enviaselo", "enviaselos"}
 NO = {"no", "nel", "nop", "cancela", "cancelar", "cancelalo", "alto", "espera", "nada"}
 FOLDERS = {
     "documentos": "documents",
