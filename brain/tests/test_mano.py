@@ -27,8 +27,8 @@ def element(n, role, label, **kw):
 
 
 class FakeMotor:
-    def __init__(self, windows, elements=(), refuse=None):
-        self.windows, self.elements, self.refuse = windows, list(elements), refuse or {}
+    def __init__(self, windows, elements=(), refuse=None, tree=""):
+        self.windows, self.elements, self.refuse, self.tree = windows, list(elements), refuse or {}, tree
         self.calls, self.alive, self.shade = [], False, 0
 
     async def start(self):
@@ -43,7 +43,8 @@ class FakeMotor:
             return {"windows": self.windows, "images": []}
         if name == "get_window_state":
             self.shade = (self.shade + 40) % 250
-            return {"images": [picture(self.shade)], "screenshot_width": 200, "screenshot_height": 100, "snapshot_id": "s1", "elements": self.elements}
+            tree = {"tree_markdown": self.tree} if a.get("tree_format") in ("markdown", "both") else {}
+            return {"images": [picture(self.shade)], "screenshot_width": 200, "screenshot_height": 100, "snapshot_id": "s1", "elements": self.elements, **tree}
         error = self.refuse.get((name, a.get("delivery_mode", "")))
         if error:
             raise error
@@ -480,3 +481,39 @@ async def test_the_window_you_were_using_comes_back():
     h = hand(motor, [go({"accion": "click", "n": 0}), DONE], front=lambda: front[0], back=give)
     ok, _ = await h.run("dale ok", "notepad")
     assert ok and back == [9] and front == [9]
+
+
+TREE = """- Window "Planes"
+  - Pane "Planes"
+    - [0] Document "Planes" [value="http://x/" actions=[text]]
+      - Text "Plan Pro"
+      - [1] Text "Incluye 120 GB" [actions=[text]]
+      - Text "Plan "Joven"" [id=joven]
+      - [2] Text [actions=[text]]
+      - [3] Text "Incluye 60 GB" [actions=[text]]
+        - DataItem "Mes"
+        - DataItem "Total"
+        - DataItem "Ver"
+      - [4] Hyperlink "Ver" [actions=[invoke]]
+      - Text "Ver"
+      - Image "Mapa"
+"""
+
+
+async def test_titles_and_tables_without_a_number_are_read_in_order():
+    items = [element(0, "Document", "Planes"), element(1, "Text", "Incluye 120 GB"), element(2, "Text", ""), element(3, "Text", "Incluye 60 GB"), element(4, "Hyperlink", "Ver")]
+    motor = FakeMotor([NOTES], items, tree=TREE)
+    h = hand(motor, [go({"accion": "click", "n": 4}), DONE])
+    assert (await h.run("dime el plan", "notepad"))[0]
+    rows = h.prompts[0].split("toca", 1)[1]
+    found = [rows.index(t) for t in ("[0] Document", "- Plan Pro", "[1] Text", '- Plan "Joven"', "[3] Text", "- Mes | Total\n", "[4] Hyperlink", "- Mapa")]
+    assert found == sorted(found)
+    assert "- Ver" not in rows and "Pane" not in rows
+    assert motor.done("click")[0]["element_token"] == "s1:4"
+
+
+async def test_a_window_with_only_loose_text_is_still_read():
+    h = hand(FakeMotor([NOTES], tree='- Text "Folio 81"\n' + '- DataItem "x"\n' * 5000), [DONE])
+    assert (await h.run("dime el folio", "notepad"))[0]
+    assert "- Folio 81\n" in h.prompts[0] and "(ninguno" not in h.prompts[0]
+    assert len(h.prompts[0]) < 9000
