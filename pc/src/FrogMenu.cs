@@ -157,13 +157,13 @@ public partial class Frog
         int fs = MenuFont;
         float u = MenuUnit, disc = 58f * u, tagH = 22f * u, extra = R - _baseR;
         var area = _desk.AreaAt(_pos).Work;
-        float side = 128f * u + extra + disc * 0.5f + 8f * u;
+        float side = 150f * u + extra + disc * 0.5f + 8f * u;
         bool left = _pos.X - side < area.Position.X, right = _pos.X + side > area.End.X;
-        float from = -156f, to = -24f, rx = 128f * u + extra, ry = 118f * u + extra;
+        float from = -162f, to = -18f, rx = 150f * u + extra, ry = 130f * u + extra;
         if (left != right)
         {
             (from, to) = left ? (-94f, -4f) : (-176f, -86f);
-            rx = ry = 168f * u + extra;
+            rx = ry = 220f * u + extra;
         }
         bool below = _pos.Y - ry - disc < area.Position.Y;
         for (int i = 0; i < _menu.Count; i++)

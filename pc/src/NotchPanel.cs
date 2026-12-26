@@ -843,7 +843,9 @@ public sealed partial class Notch
         {
             var kind = KindOf(ids[at]);
             if (narrow && (kind is "calendario" or "apps" or "juego")) break;
-            int n = 1, most = Most(kind, narrow), start = at;
+            int n = 1, most = Most(kind, narrow), start = at, run = 1;
+            while (at + run < ids.Count && KindOf(ids[at + run]) == kind) run++;
+            if (kind == "herramienta") most = Mathf.CeilToInt(run / Mathf.Ceil(run / (float)most));
             while (n < most && at + n < ids.Count && KindOf(ids[at + n]) == kind) n++;
             float want = Tall(kind), tall = Mathf.Min(want, Least(kind)), next = used + (rows.Count > 0 ? Pad : 0f) + tall;
             if (next > room) break;
