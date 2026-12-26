@@ -22,6 +22,7 @@ log = logging.getLogger("sapo.llm")
 GAME_MODEL = "gemini-3.5-flash-lite"
 AGENT_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
 DRIVE_SECONDS = 8.0
+DRIVE_LEAD = 2.5
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
@@ -630,19 +631,41 @@ class Router:
             return msg["content"]
         return await self.see(image, prompt)
 
+    async def race(self, call: Callable[[str], Awaitable[dict[str, Any]]], models: list[str]) -> dict[str, Any] | None:
+        runs = {asyncio.ensure_future(self.try_gemini(call, models, force=self.game))}
+        try:
+            done, runs = await asyncio.wait(runs, timeout=DRIVE_LEAD)
+            if not done and len(models) > 1:
+                runs.add(asyncio.ensure_future(self.try_gemini(call, models[1:], force=self.game)))
+            while True:
+                for run in done:
+                    if run.result() is not None:
+                        return run.result()
+                if not runs:
+                    return None
+                done, runs = await asyncio.wait(runs, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for run in runs:
+                run.cancel()
+
     async def drive(self, image: bytes, prompt: str, schema: dict[str, Any], hard: bool = False) -> str:
         message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
         first = (*AGENT_MODELS, GAME_MODEL) if hard else (GAME_MODEL, *AGENT_MODELS)
         now = self.clock()
         models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: self.model_retry.get(m, 0.0) > now)
 
+        asked: set[str] = set()
+
         async def call(model: str) -> dict[str, Any]:
+            if model in asked:
+                raise GeminiError("ya le pregunté a ese", backoff=False)
+            asked.add(model)
             try:
-                return await asyncio.wait_for(self.gemini.generate(model, [message], schema=schema, temperature=0.1, max_tokens=900), DRIVE_SECONDS)
+                return await asyncio.wait_for(self.gemini.generate(model, [message], schema=schema, temperature=0.1, max_tokens=1500), DRIVE_SECONDS)
             except TimeoutError:
                 raise GeminiError("gemini tardó demasiado") from None
 
-        msg = await self.try_gemini(call, models, force=self.game)
+        msg = await self.race(call, models)
         if msg is not None:
             return msg["content"]
         if self.game:
