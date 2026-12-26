@@ -11,8 +11,9 @@ import pytest
 from PIL import Image
 from sapo.brain import pieces
 from sapo.mano import MotorError, Win
+from sapo.precios import Offer
 from sapo.tools import SEEN, Toolbox
-from sapo.vista import Look, Vista, VistaError, due, light, read_rows, wants
+from sapo.vista import Look, Vista, VistaError, buying, due, light, read_rows, wants
 
 from tests.conftest import FakeLLM
 
@@ -182,6 +183,66 @@ async def test_searches_when_the_screen_is_not_enough(eyes):
     eyes.answers.append({"busca": "precio aero"})
     await eyes.v.solve(Look("ver", "está barata esta laptop"))
     assert "dato de precio aero" in eyes.asked[1].prompt
+
+
+async def test_compares_the_price_with_other_stores(eyes):
+    asked, titles = [], ["Mouse G502 X"]
+
+    async def prices(product, seen):
+        asked.append((product, seen))
+        return [Offer("Walmart", titles[-1], 900)]
+
+    eyes.v.prices = prices
+    eyes.answers += [{"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}, {"respuesta": "Está caro."}]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert asked == [("Logitech G502", 1099.0)] and out["respuesta"] == "Está caro."
+    assert len(eyes.asked) == 2 and "Walmart: $900.00" in eyes.asked[1].prompt and eyes.asked[1].images == []
+    titles.append("Mouse Logitech G502")
+    eyes.answers += [{"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "Walmart está en 900 pesos" in out["respuesta"] and len(eyes.asked) == 3
+    asked.pop()
+    eyes.answers += [{"producto": ""}, {"respuesta": "No veo un producto."}]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert len(asked) == 1 and out["respuesta"] == "No veo un producto."
+    await eyes.v.solve(Look("ver", "qué dice aquí"))
+    assert len(asked) == 1 and len(eyes.asked) == 6
+
+
+async def test_never_judges_a_price_it_could_not_compare(eyes):
+    rows = []
+
+    async def prices(product, seen):
+        return rows
+
+    eyes.v.prices = prices
+    goods = {"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}
+    eyes.answers += [None]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "No pude comparar" in out["respuesta"] and len(eyes.asked) == 1
+    eyes.answers += [goods]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "No encontré Logitech G502" in out["respuesta"] and len(eyes.asked) == 2
+    rows.append(Offer("Walmart", "Mouse G502 X", 900))
+    eyes.answers += [goods, None]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert "No estoy seguro" in out["respuesta"] and "Walmart hay uno parecido en 900 pesos" in out["respuesta"]
+
+
+@pytest.mark.parametrize("text", ["cuál de estas laptops me conviene comprar", "cuánto cuesta esto", "cuál es la más barata de esta página", "qué dice aquí"])
+def test_what_is_already_on_screen_needs_no_stores(text):
+    assert not buying(Look("ver", text))
+
+
+@pytest.mark.parametrize("text", ["está caro esto", "es buen precio", "compara este precio con otras tiendas", "busca esto más barato", "lo encuentras más barato en otro lado", "dónde lo venden más barato", "sapo, está barato?"])
+def test_price_questions_look_at_the_screen(text):
+    look = wants(text)
+    assert look is not None and look.mode == "ver" and buying(look)
+
+
+@pytest.mark.parametrize("text", ["cuánto cuesta el iphone 16", "busca tenis baratos", "compara el iphone 16 con el s25", "es caro vivir en querétaro"])
+def test_other_price_questions_do_not(text):
+    assert wants(text) is None
 
 
 async def test_secrets_never_leave(eyes):
@@ -389,3 +450,14 @@ async def test_a_busy_model_gets_another_try(monkeypatch):
     router = llm.Router(MagicMock(), MagicMock(), gemini=Eyes())
     assert await router.reason([b"x"], "p", {}, local=False) == {"respuesta": "listo"}
     assert len(asked) == len(set(asked)) + 1
+
+
+@pytest.mark.parametrize("text", ["q hay en mi pantalla", "q dice aqui", "xq me sale este error", "tmb q dice aqui", "q estoy viendo", "dóónde está más barato esto", "Reume esta página", "explcame este error", "cual es la respuesta corecta"])
+def test_understands_chat_spelling_and_misheard_words(text):
+    look = wants(text)
+    assert look is not None and look.question == text
+
+
+@pytest.mark.parametrize("text", ["explícale esto a mi mamá", "haz un resumen de la segunda guerra", "dnd venden tacos", "q onda", "xq el cielo es azul", "k haces", "busca una página de tenis"])
+def test_chat_spelling_does_not_open_the_eyes(text):
+    assert wants(text) is None

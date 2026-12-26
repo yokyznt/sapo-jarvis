@@ -6,6 +6,7 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -28,7 +29,7 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import imagenes, linea, portapapeles, roblox, vista
+from . import imagenes, linea, portapapeles, recado, roblox, vista
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
@@ -48,6 +49,9 @@ QUIET_CROAKS = {"petted": "feliz", "thrown": "sorpresa", "woke": "corto", "stole
 URGENT_WIN = {"battery_low", "offline"}
 HERMES_WAIT = 40
 MOVES = ("contesta", "sigue", "toca")
+DRAFT_LIFE = 60.0
+DROPPED = recado.Letter(net="")
+SENDING = ("¿Le mando a ", "¿Escribo en ")
 
 
 class Spoken:
@@ -152,6 +156,7 @@ class Brain:
         self.ctx = Ctx()
         self.agent = Agent(self.run_call, self.announce, lambda: self.clock(), max_pasos=max_calls)
         self.pending: dict[str, asyncio.Future] = {}
+        self.draft: tuple[recado.Letter | None, float] = (None, 0.0)
         self.config = config or static_config()
         self.attention = attention
         self.capture = capture
@@ -882,12 +887,56 @@ class Brain:
         finally:
             await self.send(thinking(False))
 
+    def mailing(self, text: str) -> recado.Letter | None:
+        if "whatsapp_send" not in getattr(self.tools, "tools", {}):
+            return None
+        letter = recado.wants(text)
+        draft, at = self.draft
+        if letter is not None or draft is None:
+            return letter
+        self.draft = (None, 0.0)
+        if self.clock() - at > DRAFT_LIFE or self.fast(text) is not None:
+            return None
+        return recado.fill(draft, text) or DROPPED
+
+    async def mail(self, letter: recado.Letter) -> Reply:
+        self.draft = (None, 0.0)
+        if letter is DROPPED:
+            return Reply("Va, no mando nada.", "happy")
+        wa = self.tools.whatsapp if letter.net == "whatsapp" else None
+        if wa is not None and not wa.linked:
+            await self.tools.open_prefs("whatsapp")
+            return Reply("WhatsApp no está vinculado. Te abrí Preferencias: escanea el código con tu celular y me lo vuelves a pedir.", "annoyed")
+        if wa is not None and wa.store is not None:
+            letter = recado.unglue(letter, wa.store.groups())
+        if letter.lacks:
+            self.draft = (letter, self.clock())
+            if letter.lacks == "to":
+                return Reply("¿A qué grupo?" if letter.group else "¿A quién se lo mando?", "curious", listen=True)
+            return Reply("¿Qué les digo?" if letter.group else "¿Qué le digo?", "curious", listen=True)
+        name, args = letter.call()
+        await self.send(thinking(True))
+        try:
+            async with self.lock:
+                done = await self.agent.correr([{"function": {"name": name, "arguments": args}}])
+        finally:
+            await self.send(thinking(False))
+        result = done[-1][1] if done else None
+        if result is not None and result.ok:
+            return Reply("Va, no mandé nada." if "no mandé" in result.text else "Listo, ya lo mandé.", "happy")
+        if result is not None and "no encontré a" in result.text:
+            self.draft = (replace(letter, to=""), self.clock())
+            return Reply("No encontré ese grupo. ¿Cómo se llama?" if letter.group else "No encontré ese chat. ¿Cómo se llama?", "curious", listen=True)
+        if result is not None and "Dime cuál" in result.text:
+            self.draft = (replace(letter, to=""), self.clock())
+        return self.verdict(done) or self.canned("tool_failed", motivo="no pude mandarlo")
+
     async def ask(self, question: str) -> bool:
         cid = uuid.uuid4().hex[:8]
         future = asyncio.get_running_loop().create_future()
         self.pending[cid] = future
         await self.send(thinking(False))
-        await self.send(confirm(cid, question))
+        await self.send(confirm(cid, question, "¿Lo mando?" if question.startswith(SENDING) else ""))
         try:
             return bool(await asyncio.wait_for(future, self.confirm_timeout))
         except TimeoutError:
@@ -1255,6 +1304,11 @@ class Brain:
             hand.stop()
             self.agent.cancelar()
             return
+        letter = self.mailing(text) if self.macro_for(text) is None else None
+        if letter is not None:
+            self.last_heard_chat = self.clock()
+            await self.deliver(await self.mail(letter))
+            return
         move = self.steers(text)
         if move in ("suelta", "llama"):
             self.memory.add_message("user", text)
@@ -1336,7 +1390,8 @@ class Brain:
 
     async def on_phone(self, text: str) -> str:
         self.aside = False
-        reply = await self.respond_full(text)
+        letter = self.mailing(text)
+        reply = await self.mail(letter) if letter is not None else await self.respond_full(text)
         self.remember(reply)
         return reply.say
 

@@ -304,6 +304,14 @@ async def test_a_question_from_the_cursor_opens_the_ear():
         assert lis.chatting
 
 
+async def test_a_confirmation_is_spoken_and_takes_a_yes():
+    async for got, say, until, _, _, _ in talk([{"type": "confirm", "id": "a", "text": "¿Le mando a Ana: «Hola»?", "say": "¿Lo mando?"}], ["sí"]):
+        assert await until(lambda: SOFT in got)
+        say()
+        assert await until(lambda: any(m["type"] == "chat" for m in got))
+    assert [m for m in got if m["type"] == "chat"] == [chat("sí", True)]
+
+
 async def test_session_stays_closed_when_nobody_asked():
     async for got, _, until, lis, mic, out in talk([{"type": "say", "text": "Ya van dos horas."}], []):
         assert await until(lambda: {"type": "speaking", "on": False} in got and not mic.muted.is_set())

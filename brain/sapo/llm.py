@@ -34,6 +34,7 @@ REASON_GAP = 4.0
 QUICK_GAP = 2.5
 SLOW_FOR = 180.0
 BUSY_TRIES = 2
+DAY_REST = 3600.0
 BUSY_REST = 0.6
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
@@ -485,7 +486,7 @@ class Router:
                     except GeminiError as e:
                         log.warning("%s (%s)", e.reason, model)
                         if e.backoff:
-                            self.model_retry[model] = self.clock() + self.model_cooldown
+                            self.model_retry[model] = self.clock() + (DAY_REST if "por hoy" in e.reason else self.model_cooldown)
                         if "(503)" in e.reason and again[model] > 0:
                             again[model] -= 1
                             left.append(model)

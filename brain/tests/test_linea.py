@@ -257,3 +257,8 @@ async def test_look_it_up_takes_the_last_question(make_brain, memory):
 
 def test_date_of_news():
     assert entries(rss(("A", "B", "https://a.mx")), True)[0]["day"] == date(2026, 12, 23)
+
+
+@pytest.mark.parametrize("short,full", [("q precio tiene el iphone 17", "qué precio tiene el iphone 17"), ("q noticias hay", "qué noticias hay")])
+def test_chat_spelling_searches_the_same(short, full):
+    assert linea.wants(short) == linea.wants(full) != ""
