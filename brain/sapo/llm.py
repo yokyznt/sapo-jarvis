@@ -30,6 +30,12 @@ DRIVE_BLINK = 3.0
 REASON_MODELS = (GAME_MODEL, "gemini-3.1-flash-lite", "gemini-3-flash-preview")
 REASON_SECONDS = 12.0
 REASON_LIMIT = 45.0
+REASON_GAP = 4.0
+QUICK_GAP = 2.5
+SLOW_FOR = 180.0
+BUSY_TRIES = 2
+DAY_REST = 3600.0
+BUSY_REST = 0.6
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
@@ -384,6 +390,7 @@ class Router:
         self.game = False
         self.tasks: set[asyncio.Task] = set()
         self.model_retry: dict[str, float] = {}
+        self.slow: dict[str, float] = {}
         self.model_cooldown = 120.0
         self.first_token = 1.5
         self.cloud_wait = 5.0
@@ -456,6 +463,44 @@ class Router:
             wait = min(self.max_backoff, self.base_backoff * 2 ** (self.failures - 1))
             self.retry_at = self.clock() + wait
             log.warning("Gemini no respondió con ningún modelo; uso Ollama y reintento en %.0f s", wait)
+        return None
+
+    async def relay_race(self, call: Callable[[str], Awaitable[dict[str, Any]]], models: list[str], gap: float) -> dict[str, Any] | None:
+        if not self.gemini_ready(force=True):
+            return None
+        left = list(models)
+        again = dict.fromkeys(models, BUSY_TRIES)
+        running: dict[asyncio.Future[dict[str, Any]], str] = {}
+        try:
+            while left or running:
+                if left:
+                    model = left.pop(0)
+                    running[asyncio.ensure_future(call(model))] = model
+                done, _ = await asyncio.wait(running, timeout=gap if left else None, return_when=asyncio.FIRST_COMPLETED)
+                if not done:
+                    self.slow[next(reversed(running.values()))] = self.clock() + SLOW_FOR
+                for task in done:
+                    model = running.pop(task)
+                    try:
+                        out = task.result()
+                    except GeminiError as e:
+                        log.warning("%s (%s)", e.reason, model)
+                        if e.backoff:
+                            self.model_retry[model] = self.clock() + (DAY_REST if "por hoy" in e.reason else self.model_cooldown)
+                        if "(503)" in e.reason and again[model] > 0:
+                            again[model] -= 1
+                            left.append(model)
+                            if len(left) == 1:
+                                await asyncio.sleep(BUSY_REST)
+                        continue
+                    self.model_retry.pop(model, None)
+                    self.failures = 0
+                    self.last = "gemini"
+                    return out
+        finally:
+            for task in running:
+                task.cancel()
+            await asyncio.gather(*running, return_exceptions=True)
         return None
 
     async def complete(self, messages: Messages, lite: bool = False) -> str:
@@ -699,7 +744,7 @@ class Router:
         message = {"role": "user", "content": prompt, "images": [base64.b64encode(i).decode() for i in images]}
         first = (*AGENT_MODELS, *reversed(REASON_MODELS)) if hard else REASON_MODELS
         now = self.clock()
-        models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: self.model_retry.get(m, 0.0) > now)
+        models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: max(self.model_retry.get(m, 0.0), self.slow.get(m, 0.0)) > now)
 
         async def call(model: str) -> dict[str, Any]:
             msg = await self.gemini.generate(model, [message], schema=schema, temperature=0.2, max_tokens=8000, thinking=level, timeout=REASON_SECONDS)
@@ -713,7 +758,7 @@ class Router:
             return out
 
         with contextlib.suppress(TimeoutError):
-            out = await asyncio.wait_for(self.try_gemini(call, models, force=True), REASON_LIMIT)
+            out = await asyncio.wait_for(self.relay_race(call, models, REASON_GAP if level == "high" else QUICK_GAP), REASON_LIMIT)
             if out is not None:
                 return out
         if self.game or not local:

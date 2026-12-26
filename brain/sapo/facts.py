@@ -21,9 +21,16 @@ PREC = {"+": 1, "-": 1, "*": 2, "/": 2, "^": 3}
 SHOW = {"+": "+", "-": "−", "*": "×", "/": "÷", "^": "^"}
 
 
+SHORT = {"q": "que", "k": "que", "xq": "por que", "pq": "por que", "porq": "por que", "xk": "por que", "tmb": "", "tmbn": "", "tb": "", "dnd": "donde"}
+
+
 def plain(text: str) -> str:
     text = unicodedata.normalize("NFD", text.lower())
     return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+
+def unshort(text: str) -> str:
+    return " ".join(w for w in (SHORT.get(w, w) for w in text.split()) if w)
 
 
 def number(raw: str) -> float:

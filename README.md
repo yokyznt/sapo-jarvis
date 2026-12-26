@@ -26,7 +26,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | 🎙️ **Te escucha y te contesta** | Di *"Oye sapo"* y te responde con voz (Gemini o 100 % local). Después de contestarte te escucha 8 s más para que sigas la plática sin repetir su nombre. Clic derecho → **Hablarle** para escribirle. |
 | 🖥️ **Controla tu PC** | Abre apps y páginas, sube el volumen, pone música, te recuerda cosas, toma notas y acomoda ventanas. Lo irreversible (apagar, borrar) siempre te lo pregunta. |
 | 📄 **Resume archivos** | Le sueltas un archivo encima y te dice de qué trata. |
-| 👀 **Ve tu pantalla** | *"¿Cuál es la respuesta?"*, *"¿por qué sale este error?"*, *"recuérdame esta entrega"*, *"¿dónde le pico?"*, *"avísame cuando termine la descarga"*. Lee la ventana, razona y contesta sobre eso. |
+| 👀 **Ve tu pantalla** | *"¿Cuál es la respuesta?"*, *"¿por qué sale este error?"*, *"recuérdame esta entrega"*, *"¿dónde le pico?"*, *"avísame cuando termine la descarga"*. Lee la ventana, razona y contesta sobre eso. También compara el precio de lo que ves con Amazon, Walmart y Liverpool: *"¿está caro esto?"*. |
 | 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
 | 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, temporizador y el estado del sapo. Tú eliges qué va en cada lado. |
 | 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
