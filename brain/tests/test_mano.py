@@ -4,7 +4,7 @@ import json
 from unittest.mock import MagicMock
 
 import pytest
-from sapo.mano import Hand, MotorError, Refused, Stop, combo, parse_plan
+from sapo.mano import Hand, MotorError, Refused, Stop, changes, combo, find_item, parse_plan, with_ending
 from sapo.ordenes import al_mando, llama_cursor, route, sigue_cursor, suelta_cursor, te_toca
 from sapo.protocol import ProtocolError, decode
 from sapo.tools import Toolbox
@@ -517,3 +517,282 @@ async def test_a_window_with_only_loose_text_is_still_read():
     assert (await h.run("dime el folio", "notepad"))[0]
     assert "- Folio 81\n" in h.prompts[0] and "(ninguno" not in h.prompts[0]
     assert len(h.prompts[0]) < 9000
+
+
+PAD = [element(1, "Button", "Siete"), element(2, "Button", "Tres"), element(3, "Button", "Cuatro")]
+
+
+async def test_a_wrong_number_is_fixed_with_the_name():
+    motor = FakeMotor([NOTES], PAD)
+    h = hand(motor, [go({"accion": "click", "que": "Tres", "n": 1}, {"accion": "click", "que": "«Cuatro»", "n": 99}, {"accion": "click", "que": "Siete", "n": 1}), DONE])
+    assert (await h.run("marca 347", "notepad"))[0]
+    assert [a["element_token"] for a in motor.done("click")] == ["s1:2", "s1:3", "s1:1"]
+
+
+async def test_a_name_that_is_not_there_is_not_clicked():
+    motor = FakeMotor([NOTES], PAD)
+    h = hand(motor, [go({"accion": "click", "que": "Enviar", "n": 1}), DONE])
+    await h.run("dale enviar", "notepad")
+    assert not motor.done("click") and "es «Siete», no «Enviar»" in h.prompts[1]
+
+
+def test_finding_by_name():
+    items = {1: element(1, "Button", "Eliminar dos"), 2: element(2, "Button", "Dos"), 3: element(3, "Edit", "", value="x"), 4: element(4, "Button", "+")}
+    assert find_item(items, 1, "Dos") is items[2]
+    assert find_item(items, 3, "Buscar") is items[3]
+    assert find_item(items, 1, "") is items[1]
+    assert find_item(items, 9, "nada") is None
+    assert find_item(items, 1, "+") is items[4]
+    assert find_item(items, 1, "botón eliminar dos") is items[1]
+
+
+def typed(value, after, **kw):
+    motor = FakeMotor([NOTES], [element(0, "Edit", "Nombre", value=value)], **kw)
+    inner = motor.call
+
+    async def call(name, /, **a):
+        out = await inner(name, **a)
+        field = motor.elements[0]
+        if name == "type_text":
+            motor.elements = [{**field, "value": after(field["value"], a["text"])}]
+        elif name == "set_value":
+            motor.elements = [{**field, "value": a["value"]}]
+        elif name == "hotkey":
+            motor.elements = [{**field, "value": ""}]
+        return out
+
+    motor.call = call
+    return motor
+
+
+async def test_writing_replaces_what_was_there():
+    for refuse in ({}, {("set_value", ""): Refused("no")}):
+        motor = typed("Nueva carpeta", lambda old, new: old + new, refuse=refuse)
+        assert (await hand(motor, [go({"accion": "escribir", "n": 0, "texto": "Fotos"}), DONE]).run("ponle Fotos", "notepad"))[0]
+        assert motor.elements[0]["value"] == "Fotos"
+
+
+async def test_writing_can_add_and_never_wipes_a_long_text():
+    for old, more in (("Hola", True), ("uno\ndos", False)):
+        motor = typed(old, lambda a, b: a + b)
+        assert (await hand(motor, [go({"accion": "escribir", "n": 0, "texto": " tres", "agrega": more}), DONE]).run("agrega tres", "notepad"))[0]
+        assert motor.elements[0]["value"] == old + " tres" and not motor.done("set_value")
+
+
+async def test_it_is_told_what_changed():
+    motor = FakeMotor([NOTES], [element(0, "ListItem", "foto1.jpg"), element(1, "ListItem", "Fotos"), element(2, "ListItem", "nota.txt")])
+    inner = motor.call
+
+    async def call(name, /, **a):
+        if name == "drag":
+            motor.elements = motor.elements[1:]
+        return await inner(name, **a)
+
+    motor.call = call
+    h = hand(motor, [go({"accion": "arrastrar", "que": "foto1.jpg", "n": 0, "que2": "Fotos", "n2": 1}), DONE])
+    assert (await h.run("mete la foto", "notepad"))[0]
+    assert "arrastrar «foto1.jpg» hasta «Fotos»; → se fue «foto1.jpg»" in h.prompts[1]
+
+
+def test_changes_are_short_and_hide_passwords():
+    old = {i: element(i, "Button", f"b{i}") for i in range(9)} | {20: element(20, "CheckBox", "Modo", selected=False), 21: element(21, "Edit", "Clave", is_password=True, value="a")}
+    new = {**old, 20: element(20, "CheckBox", "Modo", selected=True), 21: element(21, "Edit", "Clave", is_password=True, value="secreta"), 30: element(30, "Text", "Listo")}
+    assert changes(old, new) == "salió «Listo»; «Modo» ahora marcado"
+    assert changes(old, {40: element(40, "Text", "Otra")}) == "cambió casi toda la pantalla"
+    assert changes(old, old) == ""
+
+
+async def test_clearing_a_calculator_or_a_search_is_not_dangerous():
+    for win, label in ((window(5, 50, "ApplicationFrameHost.exe", "Calculadora"), "Borrar"), (NOTES, "Borrar búsqueda")):
+        motor = FakeMotor([win], [element(0, "Button", label)])
+        assert (await hand(motor, [go({"accion": "click", "n": 0}), DONE]).run("empieza de cero"))[0]
+        assert motor.done("click")
+    motor = FakeMotor([NOTES], [element(0, "Button", "Borrar")])
+    assert not (await hand(motor, [go({"accion": "click", "n": 0})]).run("empieza de cero"))[0]
+
+
+async def test_several_things_are_picked_with_a_key_held():
+    motor = FakeMotor([NOTES], [element(0, "ListItem", "a"), element(1, "ListItem", "b")])
+    assert (await hand(motor, [go({"accion": "click", "n": 0}, {"accion": "click", "n": 1, "con": "ctrl"}), DONE]).run("marca los dos"))[0]
+    assert "modifier" not in motor.done("click")[0] and motor.done("click")[1]["modifier"] == ["ctrl"]
+
+
+async def test_a_window_it_opens_does_not_keep_your_focus():
+    front, back = [9], []
+    motor = FakeMotor([NOTES], [element(0, "Button", "Ok")])
+    inner = motor.call
+
+    async def call(name, /, **a):
+        out = await inner(name, **a)
+        if name == "launch_app":
+            front[0] = 77
+        return out
+
+    def give(window):
+        back.append(window)
+        front[0] = window
+
+    motor.call = call
+    assert (await hand(motor, [go({"accion": "click", "n": 0}), DONE], front=lambda: front[0], back=give).run("dale", "Paint"))[0]
+    assert back == [9] and front == [9]
+
+
+def folder(edit=False, stuck=False):
+    row = element(0, "ListItem", "tarea.docx", value="tarea.docx", actions=["invoke", "select", "set_value"])
+    motor = FakeMotor([window(5, 50, "explorer.exe", "real")], [row, *([element(1, "Edit", "tarea.docx", value="tarea.docx")] if edit else [])])
+    inner = motor.call
+
+    async def call(name, /, **a):
+        out = await inner(name, **a)
+        if name == "set_value" and a["element_token"] == "s1:1":
+            motor.elements = [row]
+        elif name == "set_value" and not stuck:
+            motor.elements = [{**row, "label": a["value"], "value": a["value"]}]
+        return out
+
+    motor.call = call
+    return motor
+
+
+@pytest.mark.parametrize(("edit", "n"), [(False, 0), (True, 0), (True, 1)])
+async def test_renaming_a_file_never_opens_it(edit, n):
+    motor = folder(edit)
+    h = hand(motor, [go({"accion": "escribir", "n": n, "texto": "Tarea final"}, {"accion": "tecla", "tecla": "enter"}), DONE])
+    assert (await h.run("ponle Tarea final", "explorer"))[0]
+    assert motor.done("set_value")[-1]["element_token"] == "s1:0" and motor.elements[0]["label"] == "Tarea final.docx"
+    assert not motor.done("press_key") and not motor.done("type_text")
+    assert "ya quedó guardado" in h.prompts[1]
+
+
+async def test_a_name_that_did_not_stick_is_told():
+    h = hand(folder(stuck=True), [go({"accion": "escribir", "n": 0, "texto": "Tarea final"}), DONE])
+    await h.run("ponle Tarea final", "explorer")
+    assert "no quedó el nombre" in h.prompts[1]
+
+
+async def test_a_repeated_name_is_not_forced():
+    motor = folder()
+    motor.elements.append(element(3, "ListItem", "Tarea final.docx", value="Tarea final.docx"))
+    h = hand(motor, [go({"accion": "escribir", "n": 0, "texto": "Tarea final"}), DONE])
+    await h.run("ponle Tarea final", "explorer")
+    assert "ya hay algo que se llama" in h.prompts[1] and not motor.done("set_value")
+
+
+async def test_a_warning_that_blocks_the_motor_does_not_end_the_task():
+    motor = folder()
+    inner, tries = motor.call, []
+
+    async def call(name, /, **a):
+        if name == "set_value" and not tries:
+            tries.append(a)
+            raise MotorError("el motor del cursor no contestó")
+        return await inner(name, **a)
+
+    motor.call = call
+    h = hand(motor, [go({"accion": "escribir", "n": 0, "texto": "Tarea final"}), DONE])
+    assert (await h.run("ponle Tarea final", "explorer"))[0]
+    assert motor.alive and "salió un aviso" in h.prompts[1] and motor.done("start_session")
+
+
+async def test_enter_still_works_everywhere_else():
+    motor = folder()
+    plans = [go({"accion": "escribir", "n": 0, "texto": "x"}), go({"accion": "click", "n": 0}, {"accion": "tecla", "tecla": "enter"}), DONE]
+    assert (await hand(motor, plans).run("ponle x y ábrelo", "explorer"))[0]
+    assert motor.done("press_key")
+
+
+def test_endings_are_kept():
+    assert with_ending("tarea.docx", "Final") == "Final.docx"
+    assert with_ending("tarea.docx", "Final.pdf") == "Final.pdf"
+    assert with_ending("Nueva carpeta", "Fotos") == "Fotos"
+    assert with_ending("version 1.5", "Otra") == "Otra"
+
+
+async def test_a_file_that_was_only_selected_was_not_moved():
+    refused = Refused("SendInput inserted fewer drag moves", "tool_invocation_failed")
+    for refuse in ({}, {("drag", "foreground"): refused}):
+        motor = FakeMotor([NOTES], [element(0, "ListItem", "foto1.jpg"), element(1, "ListItem", "Fotos")], refuse=refuse)
+        h = hand(motor, [go({"accion": "arrastrar", "n": 0, "n2": 1}), DONE])
+        await h.run("mete la foto", "notepad")
+        assert [a.get("delivery_mode") for a in motor.done("drag")] == [None, "foreground"]
+        assert "arrastrar falló" in h.prompts[1] and "dale Pegar" in h.prompts[1]
+
+
+@pytest.mark.parametrize("mine", [5, 9])
+async def test_an_app_that_comes_up_by_itself_gives_the_focus_back(mine):
+    front, back = [mine], []
+    motor = FakeMotor([NOTES], [element(0, "ListItem", "Fotos")])
+    inner = motor.call
+
+    async def call(name, /, **a):
+        if name == "double_click":
+            front[0] = 5
+        return await inner(name, **a)
+
+    def give(window):
+        back.append(window)
+        front[0] = window
+
+    motor.call = call
+    assert (await hand(motor, [go({"accion": "doble_click", "n": 0}), DONE], front=lambda: front[0], back=give).run("entra", "notepad"))[0]
+    assert front == [mine] and back == ([] if mine == 5 else [9])
+
+
+async def test_copying_changes_nothing_on_screen_but_it_worked():
+    motor, clip = FakeMotor([NOTES], [element(0, "Button", "Copiar")]), [1]
+    inner = motor.call
+
+    async def call(name, /, **a):
+        if name == "click":
+            clip[0] += 1
+        out = await inner(name, **a)
+        return {**out, "images": [picture()]} if name == "get_window_state" else out
+
+    motor.call = call
+    h = hand(motor, [go({"accion": "click", "n": 0}), DONE], clip=lambda: clip[0])
+    assert (await h.run("copia eso", "notepad"))[0]
+    assert "click «Copiar» (ya quedó en el portapapeles)" in h.prompts[1] and "OJO" not in h.prompts[1]
+    motor.call = inner
+    h = hand(motor, [go({"accion": "click", "n": 0}), DONE], clip=lambda: 1)
+    assert (await h.run("copia eso", "notepad"))[0] and "portapapeles" not in h.prompts[1]
+
+
+async def test_choosing_an_option_that_is_already_open_is_a_click():
+    motor = FakeMotor([NOTES], [element(0, "ComboBox", "Ordenar por", value="Más relevantes"), element(1, "ListItem", "Menor precio"), element(2, "Button", "Borrar todo")])
+    assert (await hand(motor, [go({"accion": "elegir", "n": 1, "que2": "Menor precio"}), DONE]).run("ordena", "notepad"))[0]
+    assert motor.done("click")[0]["element_token"] == "s1:1"
+    motor.calls.clear()
+    assert not (await hand(motor, [go({"accion": "elegir", "n": 2})]).run("ordena", "notepad"))[0]
+    assert not motor.done("click")
+
+
+async def test_repeating_the_same_step_with_other_words_is_being_stuck():
+    motor = FakeMotor([NOTES], [element(0, "ComboBox", "Orden")])
+    inner = motor.call
+
+    async def call(name, /, **a):
+        out = await inner(name, **a)
+        return {**out, "images": [picture()]} if name == "get_window_state" else out
+
+    motor.call = call
+    h = hand(motor, [go({"accion": "elegir", "n": 0, **({"que": "Orden"} if i % 2 else {"que2": "Orden"})}) for i in range(20)])
+    ok, note = await h.run("ordena", "notepad")
+    assert not ok and "atoré" in note and len(h.prompts) < 6
+
+
+async def test_a_window_it_opened_cannot_take_the_focus_later():
+    front, looks = [9], [0]
+    motor = FakeMotor([], [element(0, "Button", "Ok")])
+    inner = motor.call
+
+    async def call(name, /, **a):
+        if name == "get_window_state":
+            looks[0] += 1
+            if looks[0] == 6:
+                front[0] = 77
+        return await inner(name, **a)
+
+    motor.call = call
+    h = hand(motor, [*[go({"accion": "esperar"})] * 6, DONE], front=lambda: front[0], back=lambda w: front.__setitem__(0, w))
+    assert (await h.run("espera", "Ajustes"))[0]
+    assert looks[0] >= 6 and front == [9]
