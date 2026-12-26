@@ -22,6 +22,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `api.frankfurter.dev`, `open.er-api.com`, `api.coingecko.com` | Preguntas de cambio de moneda o cripto | Solo las monedas |
 | `www.bing.com`, `es.wikipedia.org`, `news.google.com` | Preguntas que hay que consultar en internet | Las palabras de esa pregunta. También se leen hasta tres páginas de los resultados, que ven tu IP |
 | `www.bing.com`, `es.wikipedia.org`, `api.openverse.org`, `commons.wikimedia.org` | Cuando pides imágenes de algo | Las palabras de lo que buscas, con el filtro para adultos activo. Las miniaturas se bajan de esos servicios, no de la página original; esa solo se abre si haces clic en la imagen |
+| `www.amazon.com.mx`, `www.walmart.com.mx`, `www.liverpool.com.mx` | Cuando preguntas si algo de tu pantalla está caro o dónde está más barato | El nombre del producto. Ven tu IP; sin tu cuenta ni cookies de tu navegador |
 | `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
 | `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
 | `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |

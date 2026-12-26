@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import asyncio
+import html
+import json
+import logging
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from statistics import median
+from typing import Any
+
+import httpx
+
+from .facts import plain
+
+log = logging.getLogger("sapo.precios")
+
+WAIT = 6.0
+EACH = 2
+NEAR = (0.4, 2.5)
+UNITS = frozenset("gb tb hz mm ml kg g w l mah pulgadas".split())
+EXTRAS = frozenset(
+    "funda fundas estuche case cover carcasa mica protector almohadilla almohadillas cojin cojines repuesto repuestos refaccion soporte base cable cargador correa control skin calcomania compatible compatibles adaptador bateria kit reemplazo".split()
+)
+USED = re.compile(r"\b(?:reacondicionad[oa]s?|renovad[oa]s?|usad[oa]s?|refurbished|renewed|seminuev[oa]s?|open box)\b")
+LOOSE = frozenset("de del la el los las con para por y en un una negro negra blanco blanca azul rojo gris plata color nuevo nueva original mexico".split())
+Get = Callable[..., Awaitable[Any]]
+
+
+@dataclass(frozen=True)
+class Offer:
+    store: str
+    title: str
+    price: float
+    used: bool = False
+    match: float = 1.0
+
+
+def clean(raw: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", raw)).split())
+
+
+def amount(raw: Any) -> float:
+    try:
+        return float(re.sub(r"[^\d.]", "", str(raw)) or 0)
+    except ValueError:
+        return 0.0
+
+
+def amazon(page: str) -> list[tuple[str, float]]:
+    out = []
+    for block in page.split('data-component-type="s-search-result"')[1:]:
+        name = re.search(r"(?s)<h2[^>]*>(.*?)</h2>", block)
+        cost = re.search(r'class="a-price"[^>]*><span class="a-offscreen">([^<]*)<', block)
+        if name and cost:
+            out.append((clean(name[1]), amount(cost[1])))
+    return out
+
+
+def walmart(page: str) -> list[tuple[str, float]]:
+    data = re.search(r'(?s)<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page)
+    if data is None:
+        return []
+    stacks = json.loads(data[1])["props"]["pageProps"]["initialData"]["searchResult"]["itemStacks"]
+    items = [i for s in stacks for i in s.get("items") or [] if i.get("name")]
+    return [(clean(i["name"]), amount(i.get("price"))) for i in items if (i.get("availabilityStatusV2") or {}).get("value", "IN_STOCK") == "IN_STOCK"]
+
+
+def liverpool(page: str) -> list[tuple[str, float]]:
+    found = re.findall(r'"title":"([^"]+)","priceInfo":\{"salePrice":([\d.]+),"listPrice":\{[^}]*\}(?:,"promoPrice":\{"price":([\d.]+))?', page.replace('\\"', '"'))
+    return [(clean(name), amount(promo or sale)) for name, sale, promo in found]
+
+
+STORES: dict[str, tuple[str, str, Callable[[str], list[tuple[str, float]]]]] = {
+    "Amazon": ("https://www.amazon.com.mx/s", "k", amazon),
+    "Walmart": ("https://www.walmart.com.mx/search", "q", walmart),
+    "Liverpool": ("https://www.liverpool.com.mx/tienda", "s", liverpool),
+}
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", re.sub(r"(?<=\w)-(?=\w)", "", plain(text)))
+
+
+def exact(token: str, have: list[str]) -> bool:
+    if len(token) > 3 and not token.isdigit():
+        return token in "".join(have)
+    return token in have or any(h.startswith(token) and h[len(token):] in UNITS for h in have)
+
+
+def same(product: str, title: str) -> float:
+    want, have = [w for w in words(product) if w not in LOOSE and w not in UNITS], words(title)
+    if not want or (EXTRAS & set(have[:4])) - set(want):
+        return 0.0
+    if any(c.isdigit() for w in want for c in w) and not all(exact(w, have) for w in want if any(c.isdigit() for c in w)):
+        return 0.0
+    first = min((have.index(w) for w in want if w in have), default=0)
+    if {"para", "for", "compatible"} & set(have[:first]):
+        return 0.0
+    part = sum(w in have or w.rstrip("s") in have or exact(w, have) for w in want) / len(want)
+    return part if part >= 0.6 else 0.0
+
+
+async def store(get: Get, name: str, product: str) -> list[Offer]:
+    url, key, read = STORES[name]
+    try:
+        page = await asyncio.wait_for(get(url, {key: product}, "text"), WAIT)
+        rows = await asyncio.to_thread(read, page)
+    except (httpx.HTTPError, httpx.InvalidURL, OSError, KeyError, TypeError, ValueError) as e:
+        log.info("%s no dio precios: %s", name, type(e).__name__)
+        return []
+    return [Offer(name, title, cost, USED.search(plain(title)) is not None, part) for title, cost in rows if cost > 0 and (part := same(product, title))]
+
+
+async def offers(get: Get, product: str, seen: float = 0.0) -> list[Offer]:
+    found = [o for part in await asyncio.gather(*(store(get, n, product) for n in STORES)) for o in part]
+    if not found:
+        return []
+    low, high = (seen * NEAR[0], seen * NEAR[1]) if seen > 0 else (0.35 * median(o.price for o in found), float("inf"))
+    out = []
+    for name in STORES:
+        out += sorted((o for o in found if o.store == name and low <= o.price <= high), key=lambda o: (o.used, -round(o.match, 1), o.price))[:EACH]
+    return sorted(out, key=lambda o: (o.used, o.price))
+
+
+def gap(price: float, seen: float) -> str:
+    if seen <= 0:
+        return ""
+    return " (igual)" if abs(price - seen) < 1 else f" (${abs(price - seen):,.2f} {'menos' if price < seen else 'más'})"
+
+
+async def compare(get: Get, product: str, seen: float = 0.0) -> str:
+    product = " ".join(product.split())[:120]
+    found = await offers(get, product, seen) if product else []
+    return "\n".join(f"{o.store}: ${o.price:,.2f}{gap(o.price, seen)}{' (reacondicionado o usado)' if o.used else ''}, {o.title[:140]}" for o in found)

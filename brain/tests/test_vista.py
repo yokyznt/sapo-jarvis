@@ -12,7 +12,7 @@ from PIL import Image
 from sapo.brain import pieces
 from sapo.mano import MotorError, Win
 from sapo.tools import SEEN, Toolbox
-from sapo.vista import Look, Vista, VistaError, due, light, read_rows, wants
+from sapo.vista import Look, Vista, VistaError, buying, due, light, read_rows, wants
 
 from tests.conftest import FakeLLM
 
@@ -182,6 +182,41 @@ async def test_searches_when_the_screen_is_not_enough(eyes):
     eyes.answers.append({"busca": "precio aero"})
     await eyes.v.solve(Look("ver", "está barata esta laptop"))
     assert "dato de precio aero" in eyes.asked[1].prompt
+
+
+async def test_compares_the_price_with_other_stores(eyes):
+    asked = []
+
+    async def prices(product, seen):
+        asked.append((product, seen))
+        return "Walmart: $900.00, Mouse G502"
+
+    eyes.v.prices = prices
+    eyes.answers += [{"producto": "Logitech G502", "precio": 1099, "tienda": "Tecno"}, {"respuesta": "Está caro."}]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert asked == [("Logitech G502", 1099.0)] and out["respuesta"] == "Está caro."
+    assert len(eyes.asked) == 2 and "Walmart: $900.00" in eyes.asked[1].prompt and eyes.asked[1].images == []
+    eyes.answers += [{"producto": ""}, {"respuesta": "No veo un producto."}]
+    out, _ = await eyes.v.solve(Look("ver", "está caro esto"))
+    assert len(asked) == 1 and out["respuesta"] == "No veo un producto."
+    await eyes.v.solve(Look("ver", "qué dice aquí"))
+    assert len(asked) == 1 and len(eyes.asked) == 5
+
+
+@pytest.mark.parametrize("text", ["cuál de estas laptops me conviene comprar", "cuánto cuesta esto", "cuál es la más barata de esta página", "qué dice aquí"])
+def test_what_is_already_on_screen_needs_no_stores(text):
+    assert not buying(Look("ver", text))
+
+
+@pytest.mark.parametrize("text", ["está caro esto", "es buen precio", "compara este precio con otras tiendas", "busca esto más barato", "lo encuentras más barato en otro lado", "dónde lo venden más barato", "sapo, está barato?"])
+def test_price_questions_look_at_the_screen(text):
+    look = wants(text)
+    assert look is not None and look.mode == "ver" and buying(look)
+
+
+@pytest.mark.parametrize("text", ["cuánto cuesta el iphone 16", "busca tenis baratos", "compara el iphone 16 con el s25", "es caro vivir en querétaro"])
+def test_other_price_questions_do_not(text):
+    assert wants(text) is None
 
 
 async def test_secrets_never_leave(eyes):
