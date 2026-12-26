@@ -427,8 +427,17 @@ def front_window() -> int:
 
 
 def give_back(window: int) -> None:
-    if sys.platform == "win32":
-        ctypes.windll.user32.SetForegroundWindow(window)
+    if sys.platform != "win32":
+        return
+    user32 = ctypes.windll.user32
+    now = user32.GetForegroundWindow()
+    me, other = ctypes.windll.kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(now, None)
+    tied = bool(other) and other != me and bool(user32.AttachThreadInput(me, other, True))
+    try:
+        user32.SetForegroundWindow(window)
+    finally:
+        if tied:
+            user32.AttachThreadInput(me, other, False)
 
 
 def unfold(window: int) -> None:
@@ -696,9 +705,14 @@ class Hand:
         try:
             await self.motor.call(tool, **args, delivery_mode="foreground")
         finally:
-            now = await asyncio.to_thread(self.front)
-            if before and before != self.win.id and now == self.win.id:
+            if before and before != self.win.id:
+                await self.restore(before, self.win.id)
+
+    async def restore(self, before: int, mine: int) -> None:
+        for _ in range(4):
+            if await asyncio.to_thread(self.front) == mine:
                 await asyncio.to_thread(self.back, before)
+            await self.sleep(0.1)
 
     async def press(self, tool: str, ways: list[dict[str, Any]], **extra: Any) -> None:
         assert self.win is not None

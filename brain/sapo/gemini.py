@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -8,13 +9,22 @@ log = logging.getLogger("sapo.gemini")
 
 Messages = list[dict[str, Any]]
 BASE = "https://generativelanguage.googleapis.com/v1beta"
+QUOTA_WAIT = 20.0
 
 
 class GeminiError(Exception):
-    def __init__(self, reason: str, backoff: bool = True):
+    def __init__(self, reason: str, backoff: bool = True, wait: float | None = None):
         super().__init__(reason)
         self.reason = reason
         self.backoff = backoff
+        self.wait = wait
+
+
+def quota_wait(body: str) -> float:
+    if "PerDay" in body:
+        return 0.0
+    told = re.search(r'"retryDelay":\s*"([\d.]+)s"', body)
+    return float(told[1]) if told else QUOTA_WAIT
 
 
 def to_contents(messages: Messages) -> tuple[str, list[dict[str, Any]]]:
@@ -127,11 +137,12 @@ class Gemini:
             config.pop("thinkingConfig")
             r = await self.post(model, body, key)
         if r.status_code == 429:
-            raise GeminiError("gemini sin cupo (429)")
+            wait = quota_wait(r.text)
+            raise GeminiError("gemini sin cupo (429)" if wait else "gemini sin cupo por hoy (429)", wait=wait)
         if r.status_code in (401, 403) or (r.status_code == 400 and "api key" in r.text.lower()):
-            raise GeminiError(f"gemini rechazó la key ({r.status_code})")
+            raise GeminiError(f"gemini rechazó la key ({r.status_code})", wait=0.0)
         if r.status_code == 404:
-            raise GeminiError(f"gemini no conoce el modelo {model}")
+            raise GeminiError(f"gemini no conoce el modelo {model}", wait=0.0)
         if r.status_code >= 500:
             raise GeminiError(f"gemini caído ({r.status_code})")
         if r.status_code != 200:

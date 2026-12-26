@@ -23,6 +23,9 @@ GAME_MODEL = "gemini-3.5-flash-lite"
 AGENT_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash")
 DRIVE_SECONDS = 8.0
 DRIVE_LEAD = 2.5
+DRIVE_REST = 60.0
+DRIVE_TRIES = 3
+DRIVE_BLINK = 3.0
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
@@ -389,6 +392,7 @@ class Router:
         self.gpu_game = False
         self.unload_after = 60.0
         self.reload_after = 30.0
+        self.pause: Callable[[float], Awaitable[Any]] = asyncio.sleep
 
     @property
     def big_model(self) -> str:
@@ -655,6 +659,7 @@ class Router:
         models = sorted(dict.fromkeys((*first, *self.gemini_models(self.config.brain.gemini_model))), key=lambda m: self.model_retry.get(m, 0.0) > now)
 
         asked: set[str] = set()
+        waits: list[float] = []
 
         async def call(model: str) -> dict[str, Any]:
             if model in asked:
@@ -663,11 +668,24 @@ class Router:
             try:
                 return await asyncio.wait_for(self.gemini.generate(model, [message], schema=schema, temperature=0.1, max_tokens=1500), DRIVE_SECONDS)
             except TimeoutError:
+                waits.append(DRIVE_BLINK)
                 raise GeminiError("gemini tardó demasiado") from None
+            except GeminiError as e:
+                waits.append(DRIVE_BLINK if e.wait is None else e.wait)
+                raise
 
-        msg = await self.race(call, models)
-        if msg is not None:
-            return msg["content"]
+        for left in reversed(range(DRIVE_TRIES)):
+            asked.clear()
+            waits.clear()
+            msg = await self.race(call, models)
+            if msg is not None:
+                return msg["content"]
+            rest = min((w for w in waits if w > 0), default=0.0) if waits else self.retry_at - self.clock()
+            if not left or not 0 < rest <= DRIVE_REST:
+                break
+            log.info("el cursor espera a Gemini %.0f s", rest)
+            await self.pause(rest + 0.5)
+            self.retry_at = 0.0
         if self.game:
             return ""
         reply = await self.ollama.post_chat(self.model, [message], self.gpu, fmt=schema, num_predict=900, temperature=0.1)

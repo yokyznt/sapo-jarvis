@@ -424,6 +424,43 @@ async def test_do_it_yourself_takes_the_last_request(make_brain):
     assert "modo oscuro" in h.prompts[-1]
 
 
+async def test_the_cursor_waits_for_the_quota_and_gives_up_when_the_day_is_over():
+    from sapo import llm
+    from sapo.gemini import GeminiError
+
+    naps, state = [], {"wait": 21.0, "until": 1}
+
+    class Eyes:
+        def has_key(self):
+            return True
+
+        async def generate(self, model, messages, **kw):
+            if len(naps) < state["until"]:
+                raise GeminiError("sin cupo", wait=state["wait"])
+            return {"content": model}
+
+    async def nap(seconds):
+        naps.append(seconds)
+
+    router = llm.Router(MagicMock(), MagicMock(), gemini=Eyes())
+    router.game, router.pause = True, nap
+    assert await router.drive(b"x", "p", {}) == llm.GAME_MODEL and naps == [21.5]
+    naps.clear()
+    state["until"] = 9
+    assert await router.drive(b"x", "p", {}) == "" and naps == [21.5, 21.5]
+    naps.clear()
+    router.retry_at, state["wait"] = 0.0, 0.0
+    assert await router.drive(b"x", "p", {}) == "" and not naps
+
+
+def test_the_quota_tells_how_long_to_wait():
+    from sapo.gemini import QUOTA_WAIT, quota_wait
+
+    minute = '{"details": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}, {"retryDelay": "34.2s"}]}'
+    assert quota_wait(minute) == 34.2 and quota_wait("") == QUOTA_WAIT
+    assert quota_wait(minute.replace("PerMinute", "PerDay")) == 0.0
+
+
 async def test_the_window_you_were_using_comes_back():
     front, back = [9], []
     motor = FakeMotor([NOTES], [element(0, "Button", "Ok")], refuse={("click", ""): Refused("no se deja", "background_unavailable", "refused")})
