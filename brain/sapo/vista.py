@@ -43,6 +43,10 @@ TELL = r"(?:mira|checa|revisa|ve|velo|observa|fijate|lee|leeme|explica|explicame
 OTHER = re.compile(r"\b(?:graba\w*|bloquea\w*|captura|screenshot|brillo|apaga\w*|prende\w*|comparte\w*|divide\w*|pantalla completa|minimiza\w*|maximiza\w*|abre|abrir|cierra|cerrar|fondo de|pantalla del? (?:\w+ )?(?:celular|cel|telefono|tele|television|tablet|iphone|inicio|carga))\b")
 HANDS = re.compile(r"\b(?:escribe\w*|dale|haz clic|da clic|pon|ponle|ponme|pone|manda\w*|envia\w*|sube\w*|baja\w*|cambia\w*|limpia\w*|mueve\w*|quita\w*|borra\w*|guarda\w*|copia\w*|pega|llena\w*|busca\w*|juega|control\w*|usa|calibra\w*|compr\w+|rompi\w*)\b")
 PLACE = re.compile(r"\baqui (?:cerca|en (?:mexico|la casa|mi casa|la ciudad|mi ciudad|el cuarto|la escuela))\b")
+QUICK = re.compile(
+    rf"\b(?:que (?:hay|ves|miras|tengo|sale|aparece|se ve|estas? viendo|estoy viendo|estaba|esta|es|dice)|de que (?:trata|va|es|habla)|describe\w*|resume\w*|resumen|traduce\w*|lee(?:me)?)\b(?=.*\b(?:{SCREEN}|{NEAR}|ahi|eso|{THIS}|{THINGS})\b|$)"
+)
+DEEP = re.compile(r"\b(?:respuestas?|error\w*|fall\w+|problemas?|ejercicios?|preguntas?|examen\w*|quiz|incisos?|correct\w+|mal|muevo|jugada|conviene|mejor|por que|como|cuant\w+|calcula\w*|resuelve\w*|compara\w*|tarea|cuenta|codigo)\b")
 SPOKEN = re.compile(r"\b(?:esto|eso|esta pregunta) (?:de|que (?:te|me|dij\w+|dic\w+))\b")
 
 LOOK = (
@@ -160,6 +164,11 @@ def wants(text: str, fresh: bool = False) -> Look | None:
         return Look("ver", text, True)
     tries = [s] if tail == s or re.search(r"\bes[aeo]s?\b", tail) else [s, tail]
     return Look("ver", text, named) if any(rx.match(t) for rx in LOOK for t in tries) else None
+
+
+def light(look: Look) -> bool:
+    s = flat(look.question)
+    return look.mode in ("copiar", "nota") or look.mode == "ver" and QUICK.search(s) is not None and DEEP.search(s) is None
 
 
 def schema(mode: str) -> dict[str, Any]:
@@ -382,7 +391,7 @@ class Vista:
         )
 
     async def think(self, look: Look, shots: list[Shot], found: str = "", hard: bool = False) -> dict[str, Any]:
-        out = await self.reason([s.image for s in shots], self.prompt(look, shots, found), schema(look.mode), hard=hard)
+        out = await self.reason([s.image for s in shots], self.prompt(look, shots, found), schema(look.mode), hard=hard, level="low" if light(look) and not hard else "high")
         if not out or not str(out.get("respuesta") or "").strip():
             raise VistaError("vi la pantalla pero no me alcanzó para contestarte, vuélveme a preguntar")
         return out
