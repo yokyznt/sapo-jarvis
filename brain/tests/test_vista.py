@@ -7,11 +7,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from PIL import Image
-
 from sapo.brain import pieces
 from sapo.mano import MotorError, Win
 from sapo.tools import SEEN, Toolbox
 from sapo.vista import Look, Vista, VistaError, due, read_rows, wants
+
 from tests.conftest import FakeLLM
 
 NOW = datetime(2026, 12, 26, 9, 0)
@@ -181,6 +181,11 @@ async def test_other_monitor_only_when_named(eyes):
     assert [w.id for w in await eyes.v.choose("qué dice aquí")] == [1]
     assert [w.id for w in await eyes.v.choose("qué dice la otra pantalla")] == [2]
     assert [w.id for w in await eyes.v.choose("compara las dos pantallas")] == [1, 2]
+    for ahead in (1, 2):
+        eyes.v.front = lambda ahead=ahead: ahead
+        assert [w.id for w in await eyes.v.choose("qué dice la pantalla de arriba")] == [2]
+        assert [w.id for w in await eyes.v.choose("qué dice el monitor de abajo")] == [1]
+    eyes.v.front = lambda: 1
     assert [w.id for w in await eyes.v.choose("qué error hay en code")] == [2]
 
 

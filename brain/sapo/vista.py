@@ -320,7 +320,13 @@ class Vista:
             return [named]
         first = wins[0]
         other = next((w for w in wins if self.monitor(w) != self.monitor(first)), None)
-        if re.search(r"\b(?:otra pantalla|otro monitor|segunda pantalla|segundo monitor|pantalla de arriba|monitor de arriba)\b", s):
+        place = re.search(r"\b(?:pantalla|monitor) de (arriba|abajo)\b", s)
+        if place is not None:
+            if other is None:
+                raise VistaError("solo veo ventanas en un monitor")
+            pair = sorted((first, other), key=lambda w: w.top + w.height / 2)
+            return [pair[0] if place[1] == "arriba" else pair[1]]
+        if re.search(r"\b(?:otra pantalla|otro monitor|segunda pantalla|segundo monitor)\b", s):
             if other is None:
                 raise VistaError("en el otro monitor no veo nada abierto")
             return [other]
