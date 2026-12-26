@@ -29,12 +29,12 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import borrador, imagenes, linea, portapapeles, recado, roblox, vista
+from . import borrador, imagenes, lectura, linea, portapapeles, recado, roblox, silencio, vista
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
 from .sinrepetir import Once, once
-from .protocol import MAX_SAY, action, confirm, confirm_done, croak, feed, hermes_order, hermes_write, humor, next_id, quiet, say, say_end, say_part, say_start, thinking
+from .protocol import MAX_SAY, action, calla, confirm, confirm_done, croak, feed, hermes_order, hermes_write, humor, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import EXACT, FOUND, SEEN, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
 
@@ -51,6 +51,9 @@ HERMES_WAIT = 40
 MOVES = ("contesta", "sigue", "toca")
 DRAFT_LIFE = 60.0
 EDITING = 240.0
+SHUT = 1800.0
+WRITING = 6.0
+ALOUD = 260
 DROPPED = recado.Letter(net="")
 
 
@@ -118,6 +121,8 @@ class Brain:
         self.llm = llm
         self.ambient = ambient or Ambient(clock=clock)
         self.ambient_state = ambient_state
+        self.shut_until = 0.0
+        self.asked = ""
         self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
         self.hermes_seen = float("-inf")
         self.hermes_orders: dict[str, asyncio.Future] = {}
@@ -252,6 +257,10 @@ class Brain:
     async def on_heard(self, text: str) -> None:
         if not self.listening_all() or not self.hears_ambient():
             return
+        if silencio.calla(text):
+            await self.shut_up(text)
+        if self.shut():
+            return
         text = " ".join(text.split())
         laugh = laughing(text)
         if len(text) < 6 and not laugh:
@@ -351,7 +360,7 @@ class Brain:
         await self.send({"type": "notch_alert", "id": 0, "secs": self.config.avisos.segundos, **alert})
         if level == "notch" or not line:
             return
-        if self.hushed() and not force:
+        if (self.hushed() or self.shut() and alert["kind"] != "reminder") and not force:
             if keep:
                 self.hermes_pending = (self.hermes_pending + [clip(line, MAX_SAY)])[-3:]
             return
@@ -467,11 +476,24 @@ class Brain:
                 return rule.action
         return None
 
+    def shut(self) -> bool:
+        return self.clock() < self.shut_until
+
+    async def shut_up(self, text: str) -> None:
+        self.shut_until = self.clock() + SHUT
+        self.draft = (None, 0.0)
+        self.hush()
+        self.answer(False)
+        await self.send(calla())
+        await self.send(thinking(False))
+        if toggle(text) is False:
+            self.set_ambient(False)
+
     def callado(self) -> bool:
         return self.app_action() == "callado"
 
     def quiet(self) -> bool:
-        return self.game or self.callado() or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
+        return self.game or self.shut() or self.callado() or (self.attention is not None and self.config.brain.attention and self.attention.quiet)
 
     def quiet_cause(self) -> str | None:
         if self.game:
@@ -501,7 +523,7 @@ class Brain:
         cause = self.quiet_cause()
         if cause == "game" and self.attention is not None and self.config.brain.attention and self.attention.call:
             cause = "call"
-        if self.hermes_pending and not self.hushed():
+        if self.hermes_pending and not self.hushed() and not self.shut():
             pending, self.hermes_pending = self.hermes_pending, []
             for line in pending:
                 await self.say_hermes(line)
@@ -917,8 +939,17 @@ class Brain:
             if letter.lacks == "to":
                 return Reply("¿A qué grupo?" if letter.group else "¿A quién se lo mando?", "curious", listen=True)
             return Reply("¿Qué les digo?" if letter.group else "¿Qué le digo?", "curious", listen=True)
-        name, args = letter.call()
         await self.send(thinking(True))
+        if letter.write:
+            text = await self.pen(letter.write, letter.group)
+            if self.shut():
+                return Reply("", "happy")
+            letter = replace(letter, text=text or letter.text, write="")
+            if not letter.text:
+                await self.send(thinking(False))
+                self.draft = (letter, self.clock())
+                return Reply("¿Qué les digo?" if letter.group else "¿Qué le digo?", "curious", listen=True)
+        name, args = letter.call()
         try:
             async with self.lock:
                 done = await self.agent.correr([{"function": {"name": name, "arguments": args}}])
@@ -934,12 +965,18 @@ class Brain:
             self.draft = (replace(letter, to=""), self.clock())
         return self.verdict(done) or self.canned("tool_failed", motivo="no pude mandarlo")
 
+    def aloud(self, note: borrador.Note) -> str:
+        said, body = silencio.flat(self.asked), silencio.flat(note.body)
+        if body and body in said:
+            return "¿Lo mando?"
+        return f"Le puse: {note.body.rstrip('.')}. ¿Lo mando?" if len(note.body) <= ALOUD else "Te lo dejé escrito. ¿Lo mando?"
+
     async def ask(self, question: str) -> bool:
         cid = uuid.uuid4().hex[:8]
         note = question if isinstance(question, borrador.Note) else None
         if note is not None:
             self.notes[cid] = note
-        aloud: str | None = "¿Lo mando?" if note is not None else ""
+        aloud: str | None = self.aloud(note) if note is not None else ""
         await self.send(thinking(False))
         try:
             while True:
@@ -972,7 +1009,28 @@ class Brain:
             note.held = on
             self.answer(None, cid)
 
-    def rewrite(self, text: str) -> bool:
+    async def on_reading(self, order: lectura.Order) -> Reply:
+        try:
+            line = await asyncio.to_thread(lectura.apply, order)
+        except (OSError, ValueError) as e:
+            log.warning("no pude guardar qué mensajes leo: %s", type(e).__name__)
+            return Reply("No pude guardar ese cambio.", "annoyed")
+        if order.op not in ("tell", "off", "no") and not self.config.voice.enabled:
+            line += " Pero mi voz está apagada: enciéndela en Preferencias."
+        return Reply(clip(line, MAX_SAY), "happy", private=order.op == "tell")
+
+    async def pen(self, brief: str, group: bool, now: str = "") -> str:
+        ask = f"Pedido: {brief}\nPara: {'un grupo de amigos' if group else 'una persona'}" + (f"\nTexto actual: {now}" if now else "")
+        try:
+            raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": self.persona.strings["compose"]}, {"role": "user", "content": ask}], lite=True), WRITING)
+            text = " ".join(parse_reply(raw).say.split()).strip(' "“”«»')
+        except Exception as e:
+            log.info("no pude redactar: %s", type(e).__name__)
+            text = ""
+        good = text and len(text) <= 400 and not re.search(r"[\[\]{}<>]", text)
+        return text if good else now or recado.stock(brief, group)
+
+    async def rewrite(self, text: str) -> bool:
         cid, note = next(iter(self.notes.items()), ("", None))
         if note is None or recado.wants(text) is not None:
             return False
@@ -986,6 +1044,12 @@ class Brain:
             return True
         elif what == borrador.SEND:
             self.answer(True, cid)
+        elif what == borrador.WRITE:
+            before = note.body
+            body = await self.pen(body, note.to.lower().startswith("grupo"), before)
+            if self.notes.get(cid) is note and not note.held and note.body == before and note.put(body):
+                note.open = False
+                self.answer(self.aloud(note), cid)
         elif not body:
             note.open = True
             self.answer("¿Cómo lo pongo?", cid)
@@ -1097,6 +1161,8 @@ class Brain:
             self.recent.add(reply.say)
 
     async def deliver(self, reply: Reply) -> None:
+        if self.shut():
+            return
         if not reply.private:
             reply.mood = self.giggle.mood(reply.mood)
             reply.say = once(self.giggle.text(reply.say)) or (self.persona.canned("funny", self.rng) if reply.say else "")
@@ -1345,8 +1411,16 @@ class Brain:
 
     async def on_chat(self, text: str, macros: bool = True, follow: bool = False) -> None:
         self.interacted()
+        if silencio.calla(text) and self.macro_for(text) is None:
+            await self.shut_up(text)
+            return
+        was, self.shut_until = self.shut(), 0.0
+        if was and silencio.speaks(text):
+            await self.deliver(Reply("Ya volví. ¿Qué onda?", "happy"))
+            return
+        self.asked = text
         if self.pending:
-            if self.notes and self.rewrite(text):
+            if self.notes and await self.rewrite(text):
                 return
             answer = parse_yes_no(text) if not self.notes else None
             self.answer(bool(answer))
@@ -1356,6 +1430,10 @@ class Brain:
         if hand is not None and hand.busy and roblox.stops(text):
             hand.stop()
             self.agent.cancelar()
+            return
+        reading = lectura.understand(text) if self.macro_for(text) is None else None
+        if reading is not None:
+            await self.deliver(await self.on_reading(reading))
             return
         letter = self.mailing(text) if self.macro_for(text) is None else None
         if letter is not None:

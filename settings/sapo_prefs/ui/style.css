@@ -418,3 +418,5 @@ select option { background: #18181b; color: var(--ink); }
 .tour-group { margin-top: 0; padding-bottom: 16px; }
 .tour-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 28px; }
 @media (prefers-reduced-motion: reduce) { .tour * { transition: none; } }
+#read-hint { margin-bottom: 10px; }
+#read-box .keyline { margin-bottom: 12px; }

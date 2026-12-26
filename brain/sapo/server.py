@@ -216,6 +216,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         tools.attach_mixer(mixer)
     feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer)
     feed.speak = brain.give_notice
+    feed.whatsapp = lambda: whatsapp.ready
+    whatsapp.on_mail = feed.mail
     feed.open_chat = lambda session: brain.order_hermes("open", session, "")
     feed.bridged = lambda: config.brain.hermes and brain.hermes_alive()
     try:

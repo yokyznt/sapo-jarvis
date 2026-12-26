@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 LAUGH = re.compile(r"\b(?:(?:ja|je|ji|js|ka){2,}\w*|(?:ja |je ){2,}|xd+|jsjs\w*|lol)\b")
-OFF = re.compile(r"\b(deja de escuchar(me)?( todo)?|ya no me escuches|no me escuches|deja de oir(me)?|apaga (el|tu) oido|no escuches lo que digo)\b")
+OFF = re.compile(r"\b((?:deja|para) de escuchar(me)?( todo)?|ya no (?:me )?escuches|no (?:me )?escuches|(?:deja|para) de oir(me)?|apaga (el|tu) oido|no escuches lo que digo)\b")
 ON = re.compile(r"\b(escuchame siempre|vuelve a escuchar(me)?|escucha todo|prende (el|tu) oido|escuchame todo el tiempo)\b")
 HERMES = re.compile(
     r"^(?:oye\s+)?(?:sapo\s*,?\s*)?(?:porfa\s+)?(?:dile|escribele|escribe|mandale|manda|pidele|preguntale|pregunta|ponle|pon)\s+(?:a|en|al)\s+(?:el\s+)?(?:chat\s+de\s+)?hermes\s*(?:que\s+|en\s+el\s+chat\s+|esto\s*:?\s*|lo\s+siguiente\s*:?\s*|:\s*|,\s*)?(.+)$",

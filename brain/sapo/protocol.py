@@ -183,6 +183,10 @@ def hush() -> dict[str, Any]:
     return {"type": "hush"}
 
 
+def calla() -> dict[str, Any]:
+    return {"type": "calla"}
+
+
 def action(name: str) -> dict[str, Any]:
     return {"type": "action", "name": name if name in ACTIONS else "none"}
 

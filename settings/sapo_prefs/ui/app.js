@@ -554,8 +554,50 @@ function renderChips() {
   }));
 }
 
+const READ_FROM = { personas: "Lee a cada persona. Los grupos no, salvo los que agregues abajo.", todos: "Lee todo, también los grupos.", elegidos: "Solo lee lo que agregues en «Siempre leer»." };
+
+async function setReading(key, value) {
+  const r = await pywebview.api.reading_set(key, value);
+  S.reading = r.reading;
+  renderReading();
+  if (!r.ok) toast(r.error);
+  return r.ok;
+}
+
+function renderReading() {
+  const r = S.reading;
+  $("#read-box").hidden = !["leer", "quien"].includes(S.config.avisos.mensajes);
+  $("#read-from").textContent = READ_FROM[r.de];
+  $$("#read-de button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.v === r.de);
+    b.onclick = () => setReading("de", b.dataset.v);
+  });
+  for (const key of ["si", "no"]) {
+    $("#read-" + key).replaceChildren(...r[key].map(name => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.append(name);
+      const x = document.createElement("button");
+      x.textContent = "×";
+      x.title = "Quitar " + name;
+      x.setAttribute("aria-label", "Quitar " + name);
+      x.onclick = () => setReading(key, S.reading[key].filter(n => n !== name));
+      chip.append(x);
+      return chip;
+    }));
+    const inp = $(`#read-${key}-in`);
+    const add = async () => {
+      const name = inp.value.trim();
+      if (name && await setReading(key, [...S.reading[key], name])) inp.value = "";
+    };
+    $(`#read-${key}-add`).onclick = add;
+    inp.onkeydown = e => { if (e.key === "Enter") add(); };
+  }
+}
+
 function renderNotices() {
   const a = S.config.avisos;
+  renderReading();
   const cloud = S.config.voice.engine !== "local";
   const hint = $("#read-hint");
   hint.hidden = !["leer", "quien"].includes(a.mensajes);

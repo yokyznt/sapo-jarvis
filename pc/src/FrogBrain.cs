@@ -133,6 +133,7 @@ public partial class Frog
                 case "humor":
                     SetHumor(root.GetProperty("name").GetString() ?? "", root.GetProperty("seconds").GetSingle());
                     break;
+                case "calla": Shut(); break;
                 case "feed": AskFood(); break;
                 case "prefs":
                     var tab = root.GetProperty("tab").GetString();
@@ -282,6 +283,11 @@ public partial class Frog
     void Hush()
     {
         Send(new Dictionary<string, object> { ["type"] = "hush" });
+        Shut();
+    }
+
+    void Shut()
+    {
         _owed = "";
         _notch?.HushText();
         if (_streaming) _hushedId = _sayId;
