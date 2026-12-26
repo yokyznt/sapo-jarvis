@@ -142,3 +142,20 @@ async def test_without_a_session_it_says_so_first(post):
     out = await talk("manda un mensaje a un grupo de whatsapp")
     assert "no está vinculado" in out[0]["text"] and not sent
 
+
+ME = "5210000000009@s.whatsapp.net"
+
+
+@pytest.mark.parametrize("said", ["mis notas personales de whatsapp", "mi mismo", "mi mismo número", "mi número", "mis notas de whatsapp", "mi propio chat"])
+async def test_a_note_to_myself_goes_to_my_own_number(post, said):
+    talk, sent, wa, _ = post
+    wa.store.person("5210000000008@s.whatsapp.net", "Notas Número Mi Mismo", True)
+    await wa.on({"ev": "me", "jid": ME})
+    out = await talk(f"manda un mensaje a {said} que diga comprar leche", "sí")
+    assert out[0]["text"] == "¿Le mando a tu propio chat: «Comprar leche»?" and sent == [(ME, "Comprar leche")]
+
+
+async def test_without_my_number_nobody_gets_the_note(post):
+    talk, sent, _, _ = post
+    out = await talk("manda un mensaje a mis notas que diga comprar leche")
+    assert "tu número" in out[-1]["text"] and not sent

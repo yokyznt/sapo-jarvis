@@ -43,6 +43,9 @@ def folder() -> Path:
     return home_dir() / "whatsapp"
 
 
+MYSELF = re.compile(r"(?:mi|yo|mi mismo|yo mismo|mi (?:mismo |propio )?(?:numero|chat|whatsapp)(?: (?:mismo|propio|personal|de notas))?|(?:mi |mis |el chat de |las )?notas(?: (?:personales|mias))?|(?:el )?chat conmigo(?: mismo)?|conmigo(?: mismo)?)")
+
+
 def is_group(jid: str) -> bool:
     return jid.endswith("@g.us")
 
@@ -189,6 +192,7 @@ class WhatsApp:
         self.status = "off"
         self.error = ""
         self.me = ""
+        self.mine = ""
         self.qr = ""
         self.proc: Any = None
         self.store: Chats | None = None
@@ -306,6 +310,8 @@ class WhatsApp:
             self.me = str(msg.get("me") or self.me)
             self.retry = 5.0
             self.set("on")
+        elif ev == "me":
+            self.mine = str(msg.get("jid") or self.mine)
         elif ev == "off" and self.status == "on":
             self.set("reconnecting")
         elif ev in FATAL:
@@ -379,7 +385,7 @@ class WhatsApp:
         if self.store is not None:
             self.store.close()
             self.store = None
-        self.me = ""
+        self.me = self.mine = ""
         for _ in range(20):
             shutil.rmtree(self.path, ignore_errors=True)
             if not self.path.exists():
@@ -451,7 +457,12 @@ class WhatsApp:
         return fit([f"{h['chat']} ({when(h['ts'])}): {short(h['text'], 80)}" for h in hits])
 
     def pick(self, who: str) -> tuple[str, str]:
-        hits = self.need().find(who)
+        store = self.need()
+        if MYSELF.fullmatch(norm(who)):
+            if not self.mine:
+                raise WhatsAppError("todavía no sé cuál es tu número; pídemelo otra vez en un momento")
+            return self.mine, "tu propio chat"
+        hits = store.find(who)
         if not hits:
             raise WhatsAppError(f"no encontré a {who} en tus chats ni contactos")
         if len(hits) > 1:
