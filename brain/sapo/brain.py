@@ -52,7 +52,7 @@ MOVES = ("contesta", "sigue", "toca")
 DRAFT_LIFE = 60.0
 EDITING = 240.0
 SHUT = 1800.0
-WRITING = 6.0
+WRITING = 3.5
 ALOUD = 260
 DROPPED = recado.Letter(net="")
 
@@ -969,7 +969,7 @@ class Brain:
         said, body = silencio.flat(self.asked), silencio.flat(note.body)
         if body and body in said:
             return "¿Lo mando?"
-        return f"Le puse: {note.body.rstrip('.')}. ¿Lo mando?" if len(note.body) <= ALOUD else "Te lo dejé escrito. ¿Lo mando?"
+        return f"Le puse: {note.body.rstrip('.')}{'' if note.body.endswith(('?', '!', '…')) else '.'} ¿Lo mando?" if len(note.body) <= ALOUD else "Te lo dejé escrito. ¿Lo mando?"
 
     async def ask(self, question: str) -> bool:
         cid = uuid.uuid4().hex[:8]
