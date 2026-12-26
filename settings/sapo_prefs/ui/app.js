@@ -5,7 +5,7 @@ let savedTimer = 0;
 let pairTimer = 0;
 
 const ENERGY = { Zen: "Casi no se mueve. Ideal para concentrarte.", Normal: "Brinca y curiosea de vez en cuando.", Travieso: "Más inquieto y juguetón." };
-const FOOD = { apagada: "Solo come lo que tú le des.", poca: "Aparece cuando ya tiene mucha hambre.", normal: "Aparece cuando le va dando hambre y va por ella.", mucha: "Aparece seguido, aunque tenga poca hambre." };
+const FOOD = { apagada: "Solo come lo que tú le des.", poca: "Aparece cada 5 horas, más o menos.", normal: "Aparece cada 2 o 3 horas.", mucha: "Aparece cada media hora, más o menos." };
 const LISTEN = {
   siempre: "Oye todo y decide cuándo meterse a la plática.",
   palabra: "Solo despierta cuando dices la palabra clave.",
@@ -900,17 +900,11 @@ function gallery() {
 }
 
 const ROOM = { izq: 14, der: 14, pag: 20 };
-const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], abajo: ["energia", "animo", "hambre", "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"] };
-const level = (id, color, v) => `<defs><linearGradient id="lv-${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="${v}" stop-color="${color}"/><stop offset="${v}" stop-color="${color}" stop-opacity=".28"/></linearGradient></defs>`;
-const ICONS = {
-  energia: level("energia", "#f2c14e", 0.8) + '<path d="M13.8 2 5.5 13.2h5.2L9.2 22l9.3-12h-5.6z" fill="url(#lv-energia)" stroke="#f2c14e" stroke-width="1" stroke-linejoin="round"/>',
-  animo: level("animo", "#ef7d95", 0.7) + '<path d="M12 21C4.500 15.500 2.500 12 2.500 8.600 2.500 5.700 4.700 3.700 7.300 3.700c2 0 3.700 1.100 4.700 2.900 1-1.800 2.700-2.900 4.700-2.900 2.600 0 4.800 2 4.800 4.900 0 3.400-2 6.900-9.500 12.400z" fill="url(#lv-animo)"/>',
-  hambre: level("hambre", "#7fd08a", 0.8) + '<path d="M12 7.400C10.600 6 8.700 5.600 7 6.100 4.300 6.900 3 9.500 3.200 12.600 3.500 17 6.300 21.500 9 21.500c1.200 0 1.900-.6 3-.6s1.800.6 3 .6c2.700 0 5.500-4.500 5.800-8.900.2-3.100-1.100-5.700-3.800-6.500-1.700-.5-3.600-.1-5 1.300z" fill="url(#lv-hambre)"/><path d="M12.200 5.600c.2-2.200 1.700-3.700 4-3.900-.1 2.300-1.700 3.800-4 3.900z" fill="#7fd08a"/>',
-};
+const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], abajo: ["titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"] };
 const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock", ajustes: "settings", flecha: "chevron-up", titulo: "layout-grid" };
 const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
 const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
-const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", animo: "70%", energia: "80%", hambre: "80%", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
+const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 
 const itemOf = id => (S.notch_widgets || []).find(w => w.id === id) || {};
 const blocksOf = page => (S.notch_widgets || []).filter(w => w.page === page).map(w => w.id);
@@ -930,7 +924,7 @@ function widgetName(id) {
   return w ? w.name : id;
 }
 
-const PETS = ["energia", "animo", "hambre"], BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"], TAB_ONLY = [...PETS, ...LOW_ONLY];
+const BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"], TAB_ONLY = LOW_ONLY;
 const KINDS = {
   reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip",
   reproductor: "player", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel",
@@ -944,7 +938,7 @@ const groupOf = zone => zone === "izq" || zone === "der" ? "top" : zone;
 const zonesOf = group => group === "top" ? ["izq", "der"] : [group];
 const fits = (group, id) => group === "pag" ? !!PAGES[id] : group === "top" ? !LOW_ONLY.includes(id) && !itemOf(id).page : !BAR_ONLY.includes(id) && (group === "abajo" || !TAB_ONLY.includes(id));
 const inRow = id => !TAB_ONLY.includes(id);
-const boxOf = (zone, id) => $(zone === "pag" ? "#nn-pages" : groupOf(zone) === "top" ? `#nn .zone[data-zone="${zone}"] .zitems` : PETS.includes(id) ? "#nn .zpets" : LOW_ONLY.includes(id) ? "#nn .ztitle" : "#nn .zrows");
+const boxOf = (zone, id) => $(zone === "pag" ? "#nn-pages" : groupOf(zone) === "top" ? `#nn .zone[data-zone="${zone}"] .zitems` : LOW_ONLY.includes(id) ? "#nn .ztitle" : "#nn .zrows");
 
 function flow(ids, room, side, at = 0) {
   const rows = [];
@@ -1013,7 +1007,7 @@ const brand = id => `<g fill="${BRAND_COLOR[id]}">${BRANDS[id]}</g>`;
 
 function icon(id) {
   if (id === "sapo") return '<svg class="wfrog" viewBox="0 0 44 36" aria-hidden="true"><use href="#frog" width="44" height="36"/></svg>';
-  const art = ICONS[id] || (BRANDS[id] ? brand(id) : id === "ia" ? brand("claude") : glyph(WIDGET_GLYPH[id] || itemOf(id).icon || "sparkles"));
+  const art = BRANDS[id] ? brand(id) : id === "ia" ? brand("claude") : glyph(WIDGET_GLYPH[id] || itemOf(id).icon || "sparkles");
   return `<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">${art}</svg>`;
 }
 
@@ -1189,7 +1183,7 @@ const BLOCKS = {
   game: () => `<span class="flies">${icon2("bug").repeat(4)}</span>${icon("sapo")}`,
   accounts: iaCards,
 };
-const BARE = ["sapo", "sonido", "animo", "energia", "hambre", "temporizador", "cronometro", "ajustes", "flecha"];
+const BARE = ["sapo", "sonido", "temporizador", "cronometro", "ajustes", "flecha"];
 
 function lookOf(id, zone) {
   const val = `<b data-val>${id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || ""}</b>`;
@@ -1200,7 +1194,6 @@ function lookOf(id, zone) {
     return ["w-top", (id === "reloj" || id === "fecha" ? "" : icon(id)) + val];
   }
   if (id === "titulo") return ["w-name", PAGES[view][1]];
-  if (PETS.includes(id)) return ["w-pet", icon(id)];
   const kind = kindOf(id);
   if (BLOCKS[kind]) return ["w-block b-" + kind, BLOCKS[kind](id)];
   if (kind === "card") return ["nn-card", CARDS[id]()];
@@ -1290,7 +1283,6 @@ function paintLow(l) {
   $("#nn .zone-low").dataset.zone = zone;
   $("#nn .nplus-w").dataset.add = zone;
   $$("#nn-pages .w").forEach(n => { const on = n.dataset.id === view; n.classList.toggle("on", on); n.setAttribute("aria-current", on ? "page" : "false"); });
-  $("#nn .zpets").replaceChildren(...l.abajo.filter(id => PETS.includes(id)).map(id => widget(id, "abajo")));
   $("#nn .ztitle").replaceChildren(...l.abajo.filter(id => LOW_ONLY.includes(id)).map(id => widget(id, "abajo")));
   $("#nn .zrows").replaceChildren(...main.rows.map(r => rowEl(r, zone)), ...rest.rows.map(r => rowEl(r, zone, true)));
   tick();

@@ -55,21 +55,6 @@
     "desc": "Espacio usado del disco de Windows."
   },
   {
-    "id": "animo",
-    "name": "Ánimo",
-    "desc": "Qué tan contento está el sapo."
-  },
-  {
-    "id": "energia",
-    "name": "Energía",
-    "desc": "Qué tan despierto está."
-  },
-  {
-    "id": "hambre",
-    "name": "Comida",
-    "desc": "Qué tan lleno está el sapo."
-  },
-  {
     "id": "musica",
     "name": "Música",
     "desc": "Lo que suena, con anterior, pausa y siguiente."
@@ -319,6 +304,13 @@
     "desc": "El sapo se queda quieto.",
     "page": "herramientas",
     "icon": "moon"
+  },
+  {
+    "id": "t_comida",
+    "name": "Darle comida",
+    "desc": "Le das algo de comer: recupera su color y se le pasa el enojo.",
+    "page": "herramientas",
+    "icon": "apple"
   },
   {
     "id": "lista_copiados",

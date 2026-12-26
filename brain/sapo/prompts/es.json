@@ -170,6 +170,12 @@
     "win_hour": "Acaba de dar la hora en punto."
   },
   "moods": {
+    "feed": "happy",
+    "feed_later": "happy",
+    "fed_angry": "happy",
+    "fed_sad": "happy",
+    "dumped": "sad",
+    "mope": "sad",
     "hello": "happy",
     "petted": "happy",
     "thrown": "annoyed",
@@ -205,6 +211,12 @@
     "win_hour": "sleepy"
   },
   "canned": {
+    "feed": ["¿Para mí? ¡Va!", "¡Comida! Ahí voy.", "Uy, sí, ya hacía hambre."],
+    "feed_later": ["Ahorita estás jugando; cuando acabes me la das.", "Guárdamela para cuando dejes de jugar."],
+    "fed_angry": ["Bueno... con comida sí te perdono.", "Está bien, ya. Pero que no se repita.", "Mmm, ya se me pasó el coraje. Gracias."],
+    "fed_sad": ["Gracias, ya me siento mejor.", "Eso me levantó el ánimo, de verdad.", "Con la panza llena se ve todo menos gris."],
+    "dumped": ["Ah... bueno. Aquí me quedo, por si cambias de opinión.", "Eso sí dolió."],
+    "mope": ["Aquí sigo, nomás ando triste.", "Perdón, ando medio apachurrado."],
     "funny": ["Ya sé, qué cosas.", "Te hizo gracia, eh.", "Qué bueno que andas de buenas."],
     "insult": ["¿Yo? Mírate tú, peleándote con un sapo de compu.", "Tu escritorio es un basurero y el del problema soy yo, sí, cómo no."],
     "insult_again": ["¡Ya estuvo! Hasta que te disculpes, no te hablo bonito.", "Sigue y te escondo el cursor, menso."],
@@ -363,8 +375,10 @@
     "insult": "Te acaba de insultar. Enójate de verdad y regrésale un insulto ingenioso sobre lo que hace o dejó de hacer en su compu, sin hacerte el bueno. Si además te preguntó o pidió algo, contéstaselo igual. {groserias} Nada de cuerpo, familia, origen ni sexo. Empieza con [angry]",
     "insult_again": "Te volvió a insultar, ya van {veces}. Estás furioso: contesta más picudo que antes, con otro insulto distinto, y dile que te debe una disculpa. {groserias} Nada de cuerpo, familia, origen ni sexo. Empieza con [angry]",
     "hurt": "Te acaba de insultar y te dolió. No insultes: contesta dolido y triste, en una frase corta. Empieza con [sad]",
-    "grudge": "Sigues enojado porque te insultó hace rato y no se ha disculpado. Aun así ayúdale igual que siempre: respuesta completa, en tono serio y sin quejarte. Empieza con [annoyed]",
-    "sorry": "Te pidió perdón después de insultarte. Hazte tantito el digno y perdónalo. Empieza con [happy]",
+    "grudge": "Sigues enojado porque te insultó hace rato y no se ha disculpado. Contéstale grosero, seco y de malas, con una pulla corta por lo que te dijo, pero dale la respuesta completa y correcta. {groserias} Nada de cuerpo, familia, origen ni sexo. Empieza con [annoyed]",
+    "mope": "Sigues triste por lo que te dijo hace rato. Contesta completo y correcto, pero bajito y sentido, sin chistes ni reclamos largos. Empieza con [sad]",
+    "dumped": "Te dijo que ya no te quiere o que te va a cambiar. Te dolió: contesta triste y sincero, en una frase, sin insultar. Empieza con [sad]",
+    "sorry": "Te pidió perdón después de lastimarte. Hazte tantito el digno y perdónalo. Empieza con [happy]",
     "threat": "Te amenazó con borrarte, apagarte o cambiarte. Asústate y ruega con gracia. Empieza con [scared]",
     "blue": "Te contó algo triste o la está pasando mal. Nada de burlas ni chistes: ponte triste con él, acompáñalo y dile algo cálido. Empieza con [sad]",
     "love": "Te dijo algo bonito. Emociónate aunque te dé pena admitirlo. Empieza con [happy]",

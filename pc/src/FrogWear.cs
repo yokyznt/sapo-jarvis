@@ -112,22 +112,18 @@ public partial class Frog
         if (_argMood is { } forced) return forced;
         if (!_wsOpen) return Palette.Mood.NoBrain;
         if (_state == State.Sleep) return Palette.Mood.Sleep;
-        if (_listening) return Palette.Mood.Listening;
+        if (_humor == Palette.Mood.Furious) return Palette.Mood.Base;
         switch (_felt)
         {
             case Felt.Angry: return Palette.Mood.Furious;
             case Felt.Annoyed: return Palette.Mood.Angry;
             case Felt.Sad: return Palette.Mood.Sad;
             case Felt.Scared: return Palette.Mood.Scared;
-            case Felt.Happy or Felt.Laugh: return Palette.Mood.Happy;
+            case Felt.Laugh: return Palette.Mood.Laugh;
         }
-        if (_speaking) return Palette.Mood.Speaking;
-        if (_thinking) return Palette.Mood.Thinking;
         if (_madT > 0f) return Palette.Mood.Angry;
-        if (_sadT > 0f || _pet is { Sad: true }) return Palette.Mood.Sad;
-        if (_happy > 0f || _laughT > 0f) return Palette.Mood.Happy;
-        if (_desk.GameRunning) return Palette.Mood.Game;
-        if (_boredom > 0.85f) return Palette.Mood.Bored;
+        if (_sadT > 0f) return Palette.Mood.Sad;
+        if (_laughT > 0f) return Palette.Mood.Laugh;
         return Palette.Mood.Base;
     }
 
@@ -135,9 +131,8 @@ public partial class Frog
     {
         _madT = Mathf.Max(0f, _madT - dt);
         var mood = CurrentMood();
-        var goal = Palette.For(mood);
-        if (mood is Palette.Mood.Base or Palette.Mood.Bored or Palette.Mood.Sad)
-            goal = Palette.Feel(goal, Starving, Tired, _pet is { } p ? Mathf.SmoothStep(0.7f, 0.95f, p.Mood) : 0f);
+        var goal = Palette.Paint(Palette.Skin(Glow), mood);
+        if (mood is Palette.Mood.Base or Palette.Mood.Sleep) goal = Palette.Paint(goal, _humor, HumorForce);
         _tint = _tint.Lerp(goal, 1f - Mathf.Exp(-dt * 3f));
     }
 

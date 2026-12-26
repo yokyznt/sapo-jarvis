@@ -8,21 +8,12 @@ namespace Sapo;
 
 public sealed class Pet
 {
-    const float Hour = 3600f;
+    const float Rest = 1800f, Fade = 12600f, Longest = 60f;
     static readonly string FilePath = Path.Combine(Config.Dir, "mascota.json");
 
-    public float Energy { get; private set; } = 0.8f;
-    public float Mood { get; private set; } = 0.65f;
-    public float Hunger { get; private set; } = 0.2f;
-    public bool Asleep { get; private set; }
-    public int HourNow => DateTime.Now.Hour;
-    public bool Night => HourNow >= 23 || HourNow < 7;
-    public bool Sleepy => Energy < 0.22f || (Night && Energy < 0.5f);
-    public bool Hungry => Hunger > 0.7f;
-    public bool Sad => Mood < 0.3f;
-    public float BoredRate => Mathf.Lerp(1.7f, 0.7f, Mood);
+    public float Glow { get; private set; } = 1f;
 
-    float _saveT = 60f;
+    float _idle, _saveT = 60f;
     bool _dirty;
     readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     double _last;
@@ -32,74 +23,36 @@ public sealed class Pet
         var p = new Pet();
         try
         {
-            if (!File.Exists(FilePath)) return p;
-            if (JsonNode.Parse(File.ReadAllText(FilePath)) is not JsonObject o) return p;
-            p.Energy = Clamp01(o["energy"]?.GetValue<float>() ?? p.Energy);
-            p.Mood = Clamp01(o["mood"]?.GetValue<float>() ?? p.Mood);
-            p.Hunger = Clamp01(o["hunger"]?.GetValue<float>() ?? p.Hunger);
-            if (DateTime.TryParse(o["saved"]?.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var saved))
-            {
-                float away = (float)Math.Clamp((DateTime.UtcNow - saved.ToUniversalTime()).TotalSeconds, 0, 48 * Hour);
-                p.Energy = Clamp01(p.Energy + away / (2.5f * Hour));
-                p.Hunger = Clamp01(p.Hunger + away / (10f * Hour));
-                p.Mood = Mathf.Lerp(p.Mood, 0.55f, Mathf.Clamp(away / (12f * Hour), 0f, 1f));
-            }
+            if (File.Exists(FilePath) && JsonNode.Parse(File.ReadAllText(FilePath)) is JsonObject o && o["glow"] is { } glow) p.Glow = Clamp01(glow.GetValue<float>());
         }
         catch (Exception) { }
         return p;
     }
 
-    public void Step(bool asleep, bool playing, float boredom)
+    public void Step(bool away)
     {
         double now = _clock.Elapsed.TotalSeconds;
-        float dt = (float)Math.Min(now - _last, 12 * Hour);
+        float dt = (float)Math.Min(now - _last, Longest);
         _last = now;
-        if (dt > 5f) asleep = true;
-        Asleep = asleep;
-        if (asleep) Energy += dt / (2.5f * Hour);
-        else Energy -= dt / ((Night ? 4f : 14f) * Hour);
-        if (playing) Energy -= dt / (0.5f * Hour);
-        Hunger += dt / (10f * Hour);
-        float target = 0.68f - 0.35f * Hunger - 0.3f * Mathf.Max(0f, 0.4f - Energy) / 0.4f - 0.25f * boredom;
-        Mood = Mathf.MoveToward(Mood, Mathf.Clamp(target, 0.05f, 0.9f), dt / (1.5f * Hour));
-        Energy = Clamp01(Energy);
-        Hunger = Clamp01(Hunger);
-        Mood = Clamp01(Mood);
-        _dirty = true;
+        if (away) return;
+        _idle += dt;
+        if (_idle > Rest && Glow > 0f)
+        {
+            Glow = Clamp01(Glow - dt / Fade);
+            _dirty = true;
+        }
         _saveT -= dt;
         if (_saveT <= 0f) Save();
     }
 
-    public void On(string ev)
-    {
-        switch (ev)
-        {
-            case "petted": Mood += 0.1f; Energy += 0.01f; break;
-            case "dancing": Mood += 0.06f; Energy -= 0.03f; break;
-            case "thrown": Mood -= 0.05f; Energy -= 0.02f; break;
-            case "ignored": Mood -= 0.04f; break;
-            case "talked": Mood += 0.02f; break;
-            default: return;
-        }
-        Energy = Clamp01(Energy);
-        Hunger = Clamp01(Hunger);
-        Mood = Clamp01(Mood);
-        _dirty = true;
-    }
+    public void Touch() => _idle = 0f;
 
-    public void Boost(float energy, float mood)
+    public void Feed()
     {
-        Energy = Clamp01(Energy + energy);
-        Mood = Clamp01(Mood + mood);
+        _idle = 0f;
+        Glow = 1f;
         _dirty = true;
-    }
-
-    public void Feed(float amount)
-    {
-        Mood = Clamp01(Mood + 0.04f + 0.1f * Hunger);
-        Hunger = Clamp01(Hunger - amount);
-        Energy = Clamp01(Energy + 0.02f);
-        _dirty = true;
+        Save();
     }
 
     public void Save()
@@ -109,48 +62,54 @@ public sealed class Pet
         try
         {
             Directory.CreateDirectory(Config.Dir);
-            var o = new JsonObject
-            {
-                ["energy"] = MathF.Round(Energy, 4),
-                ["mood"] = MathF.Round(Mood, 4),
-                ["hunger"] = MathF.Round(Hunger, 4),
-                ["saved"] = DateTime.UtcNow.ToString("o")
-            };
             var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(tmp, new JsonObject { ["glow"] = MathF.Round(Glow, 4) }.ToJsonString());
             File.Move(tmp, FilePath, true);
             _dirty = false;
         }
         catch (Exception) { }
     }
 
-    static float Clamp01(float v) => float.IsFinite(v) ? Mathf.Clamp(v, 0f, 1f) : 0.5f;
+    static float Clamp01(float v) => float.IsFinite(v) ? Mathf.Clamp(v, 0f, 1f) : 1f;
 }
 
 public partial class Frog
 {
     Pet _pet;
-    bool _petEating;
-    float _petBubbleT;
+    Palette.Mood _humor = Palette.Mood.Base;
+    float _humorLeft, _humorAll = 1f, _argGlow = -1f;
+    bool _given;
 
-    float PetBoredRate => _pet?.BoredRate ?? 1f;
+    float Glow => _argGlow >= 0f ? _argGlow : _pet?.Glow ?? 1f;
+    float HumorForce => _humor == Palette.Mood.Base ? 0f : Mathf.Clamp(2f * _humorLeft / _humorAll, 0f, 1f);
 
     void SetupPet()
     {
         _pet = Sapo.Pet.Load();
+        _foodIn = NextFood();
         TreeExiting += () => _pet?.Save();
-        GD.Print($"mascota: energia {_pet.Energy:0.00} animo {_pet.Mood:0.00} hambre {_pet.Hunger:0.00}");
     }
 
-    void UpdatePet()
+    void UpdatePet(float dt)
     {
+        if (_humor != Palette.Mood.Base && (_humorLeft -= dt) <= 0f) _humor = Palette.Mood.Base;
         if (_pet == null) return;
-        bool eating = _eatT >= 0f;
-        if (eating && !_petEating) { _pet.Feed(_biteValue); _biteValue = 0.35f; }
-        _petEating = eating;
-        if (_bubbleT + 0.001f < _petBubbleT) _pet.On("talked");
-        _petBubbleT = _bubbleT;
-        bool asleep = _state == State.Sleep || _dormant || _calm;
-        _pet.Step(asleep, _state is State.Dance or State.Held, _boredom);
+        if (_listening || _thinking || _chatOpen || _state == State.Held) _pet.Touch();
+        _pet.Step(_desk.GameRunning || _userHidden);
+    }
+
+    void SetHumor(string name, float seconds)
+    {
+        _humor = name switch { "angry" => Palette.Mood.Furious, "sad" => Palette.Mood.Sad, "scared" => Palette.Mood.Scared, "love" => Palette.Mood.Love, _ => Palette.Mood.Base };
+        _humorLeft = _humorAll = Mathf.Max(1f, seconds);
+    }
+
+    void Fed()
+    {
+        _pet?.Feed();
+        SetHumor("", 0f);
+        _felt = Felt.None;
+        _madT = _sadT = 0f;
+        SendEvent("fed");
     }
 }
