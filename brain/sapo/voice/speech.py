@@ -74,6 +74,10 @@ def live_setup(model: str, voice: str, prompt: str = LIVE_READER, temperature: f
     }}
 
 
+class Stuck(TtsError):
+    pass
+
+
 class LiveSession:
     def __init__(
         self,
@@ -86,6 +90,7 @@ class LiveSession:
         max_age: float = 480.0,
         timeout: float = 20.0,
         first: float = 6.0,
+        quick: float = 0.95,
         settings: Callable[[], tuple[bool, str, str]] | None = None,
         reader: Callable[[], str] | None = None,
         temperature: float = 0.0,
@@ -100,6 +105,9 @@ class LiveSession:
         self.max_age = max_age
         self.timeout = timeout
         self.first = first
+        self.quick = quick
+        self.hasty = False
+        self.slow = False
         self.settings = settings
         self.reader = reader
         self.temperature = temperature
@@ -218,6 +226,8 @@ class LiveSession:
         if not self.available():
             raise TtsError("live descansando")
         with self.lock:
+            quick = self.hasty and not self.slow
+            self.slow = False
             for attempt in (0, 1):
                 fresh = self.stale()
                 got = False
@@ -226,7 +236,7 @@ class LiveSession:
                 try:
                     if fresh:
                         self.open()
-                    for block in self.turn(text):
+                    for block in self.turn(text, self.quick if quick else self.first):
                         got = True
                         yield block
                     done = True
@@ -234,6 +244,14 @@ class LiveSession:
                     self.close()
                     self.later()
                     raise
+                except Stuck as e:
+                    if quick:
+                        self.slow = True
+                        ws, self.ws = self.ws, None
+                        threading.Thread(target=quiet_close, args=(ws,), daemon=True).start()
+                        self.later()
+                        raise
+                    err = str(e)
                 except TtsError as e:
                     err = str(e)
                 except Exception as e:
@@ -249,7 +267,8 @@ class LiveSession:
                     self.fail()
                     raise TtsError(err)
 
-    def turn(self, text: str) -> Iterator[np.ndarray]:
+    def turn(self, text: str, first: float | None = None) -> Iterator[np.ndarray]:
+        first = self.first if first is None else first
         ws = self.ws
         if ws is None:
             raise TtsError("live cerrado")
@@ -262,10 +281,14 @@ class LiveSession:
         stale = skip = self.pending
         self.pending = False
         while True:
-            left = start + (self.timeout if heard else self.first) - time.monotonic()
+            left = start + (self.timeout if heard else first) - time.monotonic()
+            late = TtsError if heard else Stuck
             if left <= 0:
-                raise TtsError("live tardó demasiado")
-            msg = json.loads(ws.recv(timeout=left))
+                raise late("live tardó demasiado")
+            try:
+                msg = json.loads(ws.recv(timeout=left))
+            except TimeoutError:
+                raise late("live tardó demasiado") from None
             if msg.get("error"):
                 raise TtsError("live respondió error")
             if "goAway" in msg:
@@ -401,6 +424,20 @@ def review(text: str, samples: np.ndarray, said: str = "", score: float = 1.0) -
     if len(text) >= 20 and pace > 0.2:
         return samples, 0.6
     return samples, 1.0
+
+
+def cut_short(text: str, said: str) -> bool:
+    want, got = words(text), words(said)
+    return "—" not in said and 0 < len(got) < len(want) and got == want[: len(got)]
+
+
+def whole(text: str, heard: str) -> bool:
+    from difflib import SequenceMatcher
+
+    want, got = words(text), words(heard)
+    if len(want) < 3 or not got or SequenceMatcher(None, want[-1], got[-1]).ratio() < 0.75:
+        return False
+    return SequenceMatcher(None, " ".join(want), " ".join(got)).ratio() >= 0.88
 
 
 def quiet_close(ws) -> None:

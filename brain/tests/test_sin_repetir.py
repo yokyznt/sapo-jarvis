@@ -5,7 +5,7 @@ import pytest
 from sapo.protocol import caption, relayed
 from sapo.sinrepetir import Once, once, smooth
 from sapo.voice.client import TAKES, Speaker
-from sapo.voice.speech import GEMINI_RATE, TtsCache, review, twice
+from sapo.voice.speech import GEMINI_RATE, TtsCache, cut_short, review, twice, whole
 
 from .test_voice_stream import Dialer, FakeLive, FakeOut, FakeVoice, phrases_of, session_with
 
@@ -148,3 +148,33 @@ def test_a_retry_uses_the_free_connection_instead_of_queueing():
     Speaker(FakeVoice(), live=first, spare=second, output=out).say_parts(["yo te aviso cuando acabe.", "tres cuatro."])
     assert [t for _, t in first.calls] == ["yo te aviso cuando acabe."] * 2
     assert [t for _, t in second.calls] == ["tres cuatro."]
+
+
+@pytest.mark.parametrize("heard,good", [
+    ("Mañana llueve en la tarde, llévate chamarra", True),
+    ("manana yueve en la tarde llevate chamara", True),
+    ("Mañana llueve en la tarde, llévate", False),
+    ("Mañana llueve en la", False),
+    ("chamarra", False),
+    ("", False),
+])
+def test_the_whole_phrase_is_told_from_a_cut_one(heard, good):
+    assert whole("Mañana llueve en la tarde, llévate chamarra.", heard) is good
+
+
+def test_only_a_short_transcript_deserves_a_second_look():
+    text = "yo te aviso cuando acabe."
+    assert cut_short(text, "yo te aviso")
+    assert not any(cut_short(text, said) for said in ("", "yo te aviso —", text, "otra cosa"))
+
+
+@pytest.mark.parametrize("heard,calls", [("yo te aviso cuando acabe", 1), ("yo te aviso", TAKES), ("", TAKES)])
+def test_a_complete_phrase_with_a_short_transcript_is_not_asked_again(heard, calls):
+    class Short(FakeLive):
+        def speak(self, text):
+            yield from super().speak(text)
+            self.last_said = "yo te aviso"
+
+    live, out = Short(seconds=1.8), FakeOut()
+    Speaker(FakeVoice(), live=live, output=out, hear=lambda samples: heard).say("yo te aviso cuando acabe.")
+    assert len(live.calls) == calls and out.audio().size

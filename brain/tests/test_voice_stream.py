@@ -608,3 +608,36 @@ def test_live_session_reader_follows_accent_and_reopens():
     assert len(dialer.made) == 2 and "rioplatense" in prompt and "México" not in prompt
     assert live.shape == ("gemini-3.8-live", "Aoede", prompt)
     assert reader("klingon") == LIVE_READER
+
+
+class MuteWs(FakeWs):
+    def send(self, raw):
+        if "setup" in json.loads(raw):
+            super().send(raw)
+
+
+def test_a_connection_that_does_not_start_hands_the_phrase_to_the_other():
+    first, second = Dialer(MuteWs()), Dialer()
+    live, spare = (session_with(d, quick=0.1, first=3.0) for d in (first, second))
+    live.warm()
+    spare.warm()
+    start = time.perf_counter()
+    samples, grade = Speaker(FakeVoice(), live=live, spare=spare, output=FakeOut()).read("hola sapito", 0, 5.0)
+    assert time.perf_counter() - start < 1.0
+    assert samples.size and grade == 1.0 and live.fails == 0
+    assert len(second.made[0].sent) == 2
+
+
+def test_when_both_are_slow_it_waits_instead_of_jumping_forever():
+    dialers = [Dialer(*(MuteWs() for _ in range(40))) for _ in range(2)]
+    live, spare = (session_with(d, quick=0.05, first=0.3) for d in dialers)
+    start = time.perf_counter()
+    with pytest.raises(TtsError):
+        Speaker(FakeVoice(), live=live, spare=spare, output=FakeOut()).read("hola sapito", 0, 0.2)
+    assert time.perf_counter() - start < 2.5
+
+
+def test_a_single_connection_keeps_its_patience():
+    live = session_with(Dialer(FakeWs()), quick=0.0)
+    Speaker(FakeVoice(), live=live, output=FakeOut())
+    assert not live.hasty and len(list(live.speak("hola sapito"))) == 3
