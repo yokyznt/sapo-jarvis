@@ -250,3 +250,24 @@ async def test_lyrics_follow_the_song_and_the_block(feed, tmp_path):
     (tmp_path / "config.json").write_text('{"pc": {"notch": "apagado"}}')
     await feed.step_lyrics()
     assert feed.state["lyrics"] is None and asked == ["A", "C"]
+
+
+async def test_messages_are_noted_without_their_text_and_told_on_return(feed, tmp_path):
+    now, idle = [1000.0], [0.0]
+    feed.away.clock, feed.away.idle = lambda: now[0], lambda: idle[0]
+    idle[0] = 700.0
+    await feed.step_away()
+    await feed.tell([{"id": 1, "app": "Discord", "title": "Ana", "text": "secreto", "at": ""}, {"id": 2, "app": "Steam", "title": "Oferta", "text": "", "at": ""}])
+    assert "secreto" not in str(feed.away.kept) and "Oferta" not in str(feed.away.kept)
+    feed.sent.clear()
+    now[0], idle[0] = 1100.0, 1.0
+    await feed.step_away()
+    await feed.step_away()
+    alerts = [m for m in feed.sent if m["type"] == "notch_alert"]
+    assert [a["text"] for a in alerts] == ["Te escribió Ana por Discord. Hubo avisos de Steam."] and alerts[0]["title"] == "Mientras no estabas"
+
+
+async def test_muted_messages_are_not_noted(feed, tmp_path):
+    (tmp_path / "config.json").write_text('{"avisos": {"mensajes": "no", "silencio": ["Steam"]}}')
+    await feed.tell([{"id": 1, "app": "Discord", "title": "Ana", "text": "x", "at": ""}, {"id": 2, "app": "Steam", "title": "y", "text": "", "at": ""}])
+    assert not feed.away.kept

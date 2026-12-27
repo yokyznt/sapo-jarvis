@@ -126,6 +126,7 @@ class Brain:
         self.ambient_off = bool(ambient_state is not None and ambient_state.is_file())
         self.hermes_seen = float("-inf")
         self.hermes_orders: dict[str, asyncio.Future] = {}
+        self.away: Any = None
         self.agents = Agents()
         self.agents.hermes_order = self.order_hermes
         self.agents.announce = self.agent_done
@@ -357,6 +358,8 @@ class Brain:
             level = "notch"
         if level == "no":
             return
+        if self.away and not force and alert["kind"] in ("hermes", "ask"):
+            self.away.note(alert["kind"], alert["app"])
         await self.send({"type": "notch_alert", "id": 0, "secs": self.config.avisos.segundos, **alert})
         if level == "notch" or not line:
             return

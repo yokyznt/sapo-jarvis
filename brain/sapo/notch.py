@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from .ausencia import Ausencia, span
 from .avisos import ia_line, is_chat, message_line, other_line
 from .baterias import low, read_batteries
 from .config import DEFAULT_BLACKLIST, AvisosConfig, home_dir
@@ -281,7 +282,7 @@ def changed_music(old: dict | None, new: dict | None, elapsed: float) -> bool:
 
 
 class NotchFeed:
-    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries, lyrics=None):
+    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries, lyrics=None, away=None):
         self.home = home or home_dir()
         self.send = send
         self.reminders = reminders or Reminders(self.home / "recordatorios.json")
@@ -293,6 +294,7 @@ class NotchFeed:
         self.mixer = mixer
         self.batteries = batteries
         self.lyrics = lyrics or Letras()
+        self.away = away or Ausencia()
         self.tired: set[str] = set()
         self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None}
         self.music_at = 0.0
@@ -355,6 +357,11 @@ class NotchFeed:
             fresh = [i for i in fresh if "whatsapp" not in i["app"].lower()]
         fresh = [i for i in fresh if i["app"].lower() not in conf.silencio and not (i["app"].lower() == "hermes" and self.bridged()) and not any(t in (i["title"], i["text"]) for t in self.own)]
         chats = [i for i in fresh if is_chat(i["app"])]
+        for i in chats if conf.mensajes != "no" else ():
+            self.away.note("message", i["app"], i["title"])
+        for i in fresh if conf.otras != "no" else ():
+            if not is_chat(i["app"]):
+                self.away.note("notice", i["app"])
         if chats and conf.mensajes != "no":
             await self.tell_chats(chats, conf.mensajes)
             return
@@ -409,9 +416,15 @@ class NotchFeed:
         if fresh:
             await self.tell(fresh)
 
+    async def step_away(self) -> None:
+        back = self.away.step()
+        if back:
+            await self.announce({"kind": "message", "app": f"{span(back[0])} fuera", "title": "Mientras no estabas", "text": back[1], "secs": 15}, "notch")
+
     async def step_reminders(self) -> None:
         for it in self.reminders.take_due():
             self.own = [*self.own, it["text"]][-5:]
+            self.away.note("reminder", "Recordatorio", it["text"])
             await self.announce({"kind": "reminder", "app": "Recordatorio", "title": it["text"], "text": ""}, self.rules().recordatorios, f"Recordatorio: {it['text']}.", keep=True)
             notify = self.notify()
             if notify:
@@ -496,7 +509,7 @@ class NotchFeed:
             if self.mixer is not None:
                 jobs.append(self.loop(self.step_audio, 2, "volumen"))
             jobs.append(self.loop(self.step_batteries, 60, "baterías"))
-            jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_lyrics, 1, "letra"), self.loop(self.step_notices, 2, "avisos")]
+            jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_lyrics, 1, "letra"), self.loop(self.step_notices, 2, "avisos"), self.loop(self.step_away, 3, "ausencia")]
         await asyncio.gather(*jobs)
 
     async def clip(self, do: str, cid: str) -> None:

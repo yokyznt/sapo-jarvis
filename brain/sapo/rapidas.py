@@ -15,7 +15,7 @@ Call = tuple[str, dict[str, Any]]
 
 NO_WINDOW = 0x08000000
 MAX_LATER = 24 * 60
-PRIVATE = {"ip", "notas", "nota", "nota_borra", "descarga"}
+PRIVATE = {"ausencia", "ip", "notas", "nota", "nota_borra", "descarga"}
 RISKY = {".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".reg", ".lnk", ".com", ".hta", ".msix", ".appx"}
 PARTIAL = {".crdownload", ".part", ".tmp", ".partial", ".ini"}
 BROWSERS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "arc")
@@ -85,6 +85,7 @@ FIXED: tuple[tuple[str, Call], ...] = (
     (r"(?:cancela|quita|borra|elimina)(?:me|r)? (?:todos los|todas las|mis|los|las) (?:timers|temporizadores|alarmas|recordatorios)", ("quick", {"kind": "timer_quita", "all": True})),
     (r"cuanto (?:tiempo )?(?:le )?(?:falta|queda)(?: (?:para|a|al|en|de))?(?: que (?:suene|acabe|termine|se acabe))? ?(?:el |la |mi )?(?:timer|temporizador|alarma|recordatorio)", ("quick", {"kind": "timer_falta"})),
     (r"(?:que|cual) (?:cancion|rola|musica) (?:es (?:esta|esa|la que (?:suena|esta sonando))|esta sonando|suena|estoy escuchando)|como se llama (?:esta|esa|la) (?:cancion|rola)(?: que (?:suena|esta sonando))?|(?:quien|de quien) (?:canta|es) (?:esta|esa)(?: cancion| rola)?|que (?:esta sonando|suena)", ("quick", {"kind": "cancion"})),
+    (r"(?:de )?que me (?:perdi|he perdido)(?: (?:mientras|cuando|ahora que) no (?:estaba|estuve))?|me perdi de algo|(?:que|quien(?:es)?) (?:paso|hubo|llego|me llego|me escribio|me escribieron|me mando mensaje|me hablo) (?:mientras|cuando|ahora que) (?:no (?:estaba|estuve)|andaba fuera|estaba fuera|me fui)", ("quick_private", {"kind": "ausencia"})),
     (r"(?:que notas tengo|cuales son mis notas|(?:lee|leeme|dime|ensename) (?:mis|las) notas)", ("quick_private", {"kind": "notas"})),
     (r"(?:lee|leeme|dime|cual es|que dice) (?:mi |la )ultima nota", ("quick_private", {"kind": "nota"})),
     (r"(?:borra|elimina|quita) (?:mi |la )ultima nota", ("quick_private", {"kind": "nota_borra"})),
@@ -462,6 +463,11 @@ class Quick:
             return sorted(folder.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
         except OSError:
             return []
+
+    async def do_ausencia(self, a, ask) -> str:
+        if self.box.away is None:
+            raise self.fail("todavía no puedo ver qué llegó")
+        return self.box.away.answer()
 
     async def do_notas(self, a, ask) -> str:
         files = self.notes()

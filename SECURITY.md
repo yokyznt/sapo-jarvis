@@ -81,6 +81,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 ## Avisos
 
 - El sapo lee las notificaciones que Windows ya te muestra. Los avisos no se mandan a ningún modelo de lenguaje.
+- Para decirte qué te perdiste anota quién escribió, de qué app y a qué hora, sin el texto del mensaje, y mira cuánto llevas sin tocar el teclado o el mouse. Son hasta 80 avisos, solo en memoria (`ausencia.py`).
 - De fábrica los mensajes solo salen en el notch. Si eliges «Leer» o «Decir quién» y usas la voz de Gemini, lo que diga pasa por Google para convertirlo en audio. Con la voz local no sale de tu PC.
 - Con WhatsApp vinculado, los mensajes nuevos salen de esa conexión, solo de memoria. Tú eliges de quién leer; de fábrica no lee grupos.
 - Si un aviso parece traer un código o una contraseña, no se lee en voz alta.

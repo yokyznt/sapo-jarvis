@@ -30,6 +30,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
 | 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, temporizador y la letra de la canción que suena, al ritmo. Tú eliges qué va en cada lado. Antes de mandar un mensaje te enseña para quién es y qué dice: contestas sí, no, o lo modificas ahí mismo. Si le pides mandar un saludo, él lo redacta. |
 | 📨 **Lee tus mensajes** | Te lee en voz alta lo que te mandan. Tú eliges de quién: personas, grupos o solo los que digas. Con «cállate» se calla al instante. |
+| 👋 **¿Qué me perdí?** | Si dejas la PC más de 10 minutos, al volver te enseña en el notch quién te escribió y qué pasó. También se lo puedes preguntar. |
 | 💚 **Tiene humor** | Verde si todo va bien. Si lo insultas se pone rojo y grosero, triste se pone azul y si lo ignoras horas se va apagando. Dale de comer o discúlpate y vuelve al verde. |
 | 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
 | 🔄 **Se actualiza solo** | Revisa GitHub cada media hora y se instala en silencio cuando no estás jugando. |
