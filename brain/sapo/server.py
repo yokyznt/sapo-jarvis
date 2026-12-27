@@ -221,6 +221,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     if tools:
         tools.away = brain.away
         tools.dia = brain.dia
+        tools.quick.tell = brain.disk_notice
+        tools.quick.rooms().blacklist = lambda: config.brain.blacklist
     feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer, away=brain.away, day=brain.dia)
     feed.speak = brain.give_notice
     feed.whatsapp = lambda: whatsapp.ready

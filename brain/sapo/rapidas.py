@@ -1,3 +1,4 @@
+import asyncio
 import ctypes
 import os
 import random
@@ -9,13 +10,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus
 
+from . import acomodo
 from .pc import norm
 
 Call = tuple[str, dict[str, Any]]
 
 NO_WINDOW = 0x08000000
 MAX_LATER = 24 * 60
-PRIVATE = {"ausencia", "dia", "dia_tope", "ip", "notas", "nota", "nota_borra", "descarga"}
+PATIENCE = 4.0
+PRIVATE = {"acomodo", "pesados", "ausencia", "dia", "dia_tope", "ip", "notas", "nota", "nota_borra", "descarga"}
 RISKY = {".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".reg", ".lnk", ".com", ".hta", ".msix", ".appx"}
 PARTIAL = {".crdownload", ".part", ".tmp", ".partial", ".ini"}
 BROWSERS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "arc")
@@ -78,6 +81,12 @@ FIXED: tuple[tuple[str, Call], ...] = (
     (rf"(?:cuanta (?:ram|memoria)(?: ram)? (?:estoy usando|uso|tengo(?: libre)?|me queda|queda(?: libre)?)|como (?:va|esta|anda) la (?:ram|memoria)|cuanta (?:ram|memoria) (?:usa|tiene) {PC})", ("quick", {"kind": "ram"})),
     (rf"que (?:app|programa|cosa)? ?(?:esta )?(?:usando|usa|consume|consumiendo|gasta|gastando|come|comiendo) (?:mas|tanta) (?:ram|memoria)(?: ram)?(?: en {PC})?", ("quick", {"kind": "tragones"})),
     (rf"como (?:esta|va|anda) {PC}|(?:cuanto cpu|cuanto procesador) (?:estoy usando|uso)", ("quick", {"kind": "pc"})),
+    (rf"por que (?:va|esta|anda|se siente|corre)(?: tan| muy| bien)? (?:lent[oa]|trabad[oa]|pesad[oa])(?: {PC})?|por que {PC} (?:va|esta|anda|se siente|corre)(?: tan| muy| bien)? (?:lent[oa]|trabad[oa]|pesad[oa])", ("quick", {"kind": "lenta"})),
+    (rf"por que (?:{PC} )?se (?:traba|alenta|congela|pasma)(?: tanto| mucho)?(?: {PC})?|{PC} (?:va|esta|anda)(?: muy| bien| super)? (?:lent[oa]|trabad[oa])|(?:que (?:tiene|le pasa a)|revisa|checa) {PC}", ("quick", {"kind": "lenta"})),
+    (r"(?:que|cual)(?: app| programa| ventana)? (?:no (?:esta respondiendo|responde)|se (?:trabo|congelo|pasmo)|esta (?:trabad[oa]|congelad[oa]))", ("quick", {"kind": "trabado"})),
+    (r"(?:cierra|cierrame|quita|mata|termina) (?:lo|la app|el programa|la ventana|las apps|los programas) que (?:no (?:esta respondiendo|responden?)|se (?:trabo|congelo|pasmo)|esta (?:trabad[oa]|congelad[oa]))", ("quick_pc", {"kind": "trabado", "end": True})),
+    (rf"que (?:apps |programas |cosas )?se (?:abren?|prenden?|inician?) (?:sol[oa]s? )?(?:con windows|al (?:prender|iniciar|encender)(?: {PC})?|cuando (?:prendo|enciendo|inicio) {PC})", ("quick", {"kind": "arranque"})),
+    (r"(?:abre|abreme|ensename) (?:las )?(?:apps|aplicaciones|programas) de inicio", ("quick_pc", {"kind": "ajustes", "page": "inicio"})),
     (r"cuanto (?:espacio|disco|almacenamiento)(?: libre)? (?:me )?(?:queda|tengo)(?: libre)?", ("quick", {"kind": "disco"})),
     (r"(?:que|cual es mi) (?:ip|direccion ip)(?: tengo)?", ("quick_private", {"kind": "ip"})),
     (r"(?:estoy conectado a|tengo|hay|si tengo|funciona el) internet", ("quick", {"kind": "internet"})),
@@ -118,6 +127,7 @@ FIXED: tuple[tuple[str, Call], ...] = (
 TABLE = tuple((re.compile(rx), call) for rx, call in FIXED)
 
 BATTERY = re.compile(r"(?:cuant[ao]|que tanta|como (?:va|esta|anda) (?:de|la)|que) (?:bateria|pila|carga)(?: (?:le |me )?(?:queda|tienen?|hay|traen?)(?: (?:al|a|en|de))?| (?:del|de))?(?: (?:mis|mi|los|las|el|la) (.+)| (audifonos|mouse|raton|control|teclado|laptop|compu))?")
+HEAVY = re.compile(r"que (?:es lo que )?(?:me )?(?:ocupa|pesa|llena|gasta)(?: mas)?(?: espacio)?(?: (?:en|de|a))?(?: el| mis| la)?(?: carpeta(?: de)?)? ?(?:disco(?: duro)? ?([a-z])?|(descargas|documentos|videos|escritorio|imagenes))")
 DISK = re.compile(r"cuanto (?:espacio|almacenamiento)(?: libre)? (?:me |le )?(?:queda|tengo|tiene|hay)(?: libre)? (?:en|al?)(?: el)? (?:disco )?(?:duro )?([a-z])")
 NUMBER = re.compile(r"(?:dime|dame|elige|escoge|piensa(?: en)?)? ?(?:un )?numero (?:al azar |random )?(?:del|de|entre)(?: el)? (\d{1,6}) (?:al?|y|hasta)(?: el)? (\d{1,6})")
 TIMER = re.compile(rf"(?:pon|ponme|haz|hazme|inicia|activa|empieza|quiero|dame)(?: un| una| el)? (?:timer|temporizador|cronometro|alarma|cuenta regresiva) (?:de|en|por|para|a|dentro de) ({SPAN})(?: (?:para|de|que diga) (.+))?|(?:timer|temporizador) (?:de )?({SPAN})")
@@ -136,6 +146,7 @@ FULL = re.compile(r"(?:pon|haz)(?:me)? (?:a )?(.+?) en (?:pantalla completa|gran
 TUBE = re.compile(r"(?:busca|buscame|buscar) (?:en (?:youtube|yt) (.+)|(.+) en (?:youtube|yt))")
 RADIO = re.compile(r"(?:apaga|prende|enciende|activa|desactiva|quita|conecta|abre)(?:me)? (?:el |las |los |mis |mi )?(bluetooth|wifi|wi fi|internet|no molestar|modo no molestar|notificaciones|audifonos)")
 PAGES = {
+    "inicio": ("ms-settings:startupapps", "las apps de inicio"),
     "bluetooth": ("ms-settings:bluetooth", "Bluetooth"),
     "audifonos": ("ms-settings:bluetooth", "Bluetooth"),
     "wifi": ("ms-settings:network-wifi", "Wi-Fi"),
@@ -222,6 +233,10 @@ def wants(text: str) -> Call | None:
         return timer(m[1], spoken(text, m[2]))
     if m := REMIND_LATE.fullmatch(t):
         return timer(m[2], spoken(text, m[1]))
+    if call := acomodo.wants(t):
+        return call
+    if m := HEAVY.fullmatch(t):
+        return "quick_private", {"kind": "pesados", "drive": m[1] or "", "folder": m[2] or ""}
     if m := DISK.fullmatch(t):
         return "quick", {"kind": "disco", "drive": m[1]}
     if m := BATTERY.fullmatch(t):
@@ -397,6 +412,10 @@ class Quick:
         self.box = box
         self.machine = machine or Machine()
         self.rng = rng or random.Random()
+        self.health: Any = None
+        self.layouts: Any = None
+        self.tell: Any = None
+        self.scanning: asyncio.Task | None = None
 
     def fail(self, why: str) -> Exception:
         from .tools import ToolError
@@ -422,6 +441,117 @@ class Quick:
     async def do_tragones(self, a, ask) -> str:
         hogs = await self.box.call(self.machine.hogs)
         return "Lo que más RAM usa: " + ", ".join(f"{n} con {gigas(b)} gigas" for n, b in hogs) + "."
+
+    def doctor(self) -> Any:
+        if self.health is None:
+            from .salud import Health
+
+            self.health = Health()
+        return self.health
+
+    async def do_lenta(self, a, ask) -> str:
+        from .salud import verdict
+
+        seen = await self.box.call(self.doctor().look)
+        hogs = await self.box.call(self.machine.hogs)
+        return verdict(seen, await self.box.call(self.machine.disks), hogs[0][0] if hogs else "")
+
+    async def do_trabado(self, a, ask) -> str:
+        stuck = await self.box.call(self.doctor().hung)
+        if not stuck:
+            return "Todo está respondiendo."
+        names = " y ".join(dict.fromkeys(n for _, n in stuck))
+        if not a.get("end"):
+            return f"No responde {names}. Si quieres, dime «cierra lo que no responde»."
+        if not await self.box.confirmed(ask, f"¿Cierro {names}? Lo que no hayas guardado ahí se pierde."):
+            return "Va, espero a que reaccione."
+        left = [n for pid, n in stuck if not await self.box.call(self.doctor().end, pid, n)]
+        if left:
+            raise self.fail(f"Windows no me dejó cerrar {' y '.join(dict.fromkeys(left))}")
+        return f"Listo, cerré {names}."
+
+    async def do_arranque(self, a, ask) -> str:
+        names = await self.box.call(self.doctor().startup)
+        if not names:
+            return "Ninguna app se abre sola con Windows."
+        more = f" y {len(names) - 8} más" if len(names) > 8 else ""
+        return f"Con Windows se abren {len(names)}: {', '.join(names[:8])}{more}. Para quitar alguna, dime «abre las apps de inicio»."
+
+    async def do_pesados(self, a, ask) -> str:
+        folder, drive = str(a.get("folder") or ""), str(a.get("drive") or "").upper()
+        if folder:
+            key = {"descargas": "downloads", "documentos": "documents", "videos": "videos", "escritorio": "desktop", "imagenes": "pictures"}[folder]
+            root, where = self.box.pc.folder(key), folder
+        else:
+            if not drive:
+                disks = await self.box.call(self.machine.disks)
+                drive = min(disks, key=lambda d: d[1])[0] if disks else "C"
+            root, where = Path(f"{drive}:/"), f"el disco {drive}"
+        if self.scanning and not self.scanning.done():
+            return "Todavía estoy revisando el disco; te aviso en cuanto acabe."
+        job = asyncio.create_task(self.heaviest(root, where))
+        done, _ = await asyncio.wait({job}, timeout=PATIENCE if self.tell else None)
+        if done:
+            return job.result()
+        self.scanning = asyncio.create_task(self.tell_later(job))
+        return f"Estoy revisando {where}; tarda unos minutos y te aviso."
+
+    async def tell_later(self, job: asyncio.Task) -> None:
+        await self.tell(await job)
+
+    async def heaviest(self, root: Path, where: str) -> str:
+        top, whole = await self.box.call(self.doctor().heavy, root)
+        if not top:
+            return f"No hallé nada pesado en {where}."
+        text = ", ".join(f"{n} con {gigas(b)} gigas" if b >= 1024**3 / 20 else f"{n} con {max(1, b >> 20)} megas" for n, b in top)
+        return f"Lo que más ocupa en {where}: {text}." + ("" if whole else " No alcancé a revisar todo, puede ser más.")
+
+    def rooms(self) -> Any:
+        if self.layouts is None:
+            self.layouts = acomodo.Acomodos(self.box.pc, lambda: self.machine.areas(0)[1])
+        return self.layouts
+
+    async def do_acomodo(self, a, ask) -> str:
+        rooms, do, name = self.rooms(), a["do"], str(a.get("name") or "").strip()
+        names = await self.box.call(rooms.names)
+        if do == "lista":
+            return f"Tienes {len(names)}: {', '.join(names)}." if names else "No tienes acomodos. Pon tus ventanas como te gustan y dime «guarda este acomodo como tarea»."
+        if do == "guarda":
+            name = name or "normal"
+            try:
+                apps, old = await self.box.call(rooms.save, name)
+            except LookupError as e:
+                raise self.fail(str(e))
+
+            async def forget() -> None:
+                await self.box.call(rooms.put, name, old)
+
+            self.box.pila.meter(f"el acomodo {name}", forget)
+            return f"{'Cambié' if old else 'Guardé'} el acomodo {name} con {', '.join(apps[:5])}{f' y {len(apps) - 5} más' if len(apps) > 5 else ''}. Para regresarlo, dime «pon mi acomodo de {name}»."
+        key = await self.box.call(rooms.key, name)
+        if key is None:
+            raise self.fail(f"no tengo un acomodo {name}".rstrip() + (f"; tienes {', '.join(names)}" if names else "; primero guarda uno"))
+        if do == "borra":
+            if not await self.box.confirmed(ask, f"¿Borro el acomodo {key}?"):
+                return "Va, lo dejo."
+            await self.box.call(rooms.put, key, None)
+            return f"Listo, borré el acomodo {key}."
+        moved, missing, stuck, before = await self.box.call(rooms.arrange, key)
+        first = list({m["app"].lower(): m for m in reversed(missing)}.values())[::-1]
+        opened = [m for m in first if await self.box.call(rooms.open, m)]
+        if opened:
+            rooms.later(opened)
+        if before:
+
+            async def back() -> None:
+                await self.box.call(rooms.restore, before)
+
+            self.box.pila.meter("las ventanas como estaban", back)
+        text = f"Listo, tu acomodo {key}." if moved or opened else f"No pude poner el acomodo {key}."
+        if opened:
+            text += f" Estoy abriendo {', '.join(Path(m['app']).stem for m in opened)}."
+        failed = stuck + [Path(m["app"]).stem for m in first if m not in opened]
+        return text + (f" No pude con {', '.join(dict.fromkeys(failed))}." if failed else "")
 
     async def do_pc(self, a, ask) -> str:
         cpu = await self.box.call(self.machine.cpu)

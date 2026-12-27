@@ -50,6 +50,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `whatsapp/estado.json` | Estado de la conexión y QR temporal | QR con DPAPI | `whatsapp.py` |
 | `lectura.json` | De quién te lee los mensajes: los contactos y grupos que elegiste | DPAPI | `lectura.py` |
 | `dia.json` | Minutos por app de los últimos 7 días y los avisos de tiempo que pediste para hoy. Solo el nombre del programa: ni títulos, ni páginas, ni lo de tu lista privada. No se guarda si apagas que el sapo vea en qué andas | DPAPI | `dia.py` |
+| `acomodos.json` | Los acomodos de ventanas que guardaste: programa, dónde está instalado, posición y tamaño. Ni títulos, ni páginas, ni lo de tu lista privada | DPAPI | `acomodo.py` |
 | `config.json` | Preferencias | Sin secretos | `store.py`, `Config.cs` |
 | `mascota.json` | Cuánto brilla su color | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |

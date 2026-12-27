@@ -32,6 +32,8 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | 📨 **Lee tus mensajes** | Te lee en voz alta lo que te mandan. Tú eliges de quién: personas, grupos o solo los que digas. Con «cállate» se calla al instante. |
 | 👋 **¿Qué me perdí?** | Si dejas la PC más de 10 minutos, al volver te enseña en el notch quién te escribió y qué pasó. También se lo puedes preguntar. |
 | ⏳ **Tu día** | En el notch ves cuánto llevas hoy en la PC, en qué apps y cómo fue tu semana. O pregúntale: *"¿cuánto llevo en Minecraft?"*, *"¿en qué se me fue el día?"*, *"avísame cuando lleve 2 horas en Minecraft"* |
+| 🪟 **Acomodos** | Pon tus ventanas como te gustan y di *"guarda este acomodo como tarea"*. Luego, con *"pon mi acomodo de tarea"* las regresa a su lugar y abre las que falten. |
+| 🩺 **¿Por qué va lenta?** | Revisa memoria, procesador, disco y programas trabados, y te dice la causa. También *"cierra lo que no responde"*, *"¿qué ocupa más en el disco D?"* y *"¿qué se abre con Windows?"*. Si a Windows se le acaba la memoria, te avisa en el notch. |
 | 💚 **Tiene humor** | Verde si todo va bien. Si lo insultas se pone rojo y grosero, triste se pone azul y si lo ignoras horas se va apagando. Dale de comer o discúlpate y vuelve al verde. |
 | 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
 | 🔄 **Se actualiza solo** | Revisa GitHub cada media hora y se instala en silencio cuando no estás jugando. |
