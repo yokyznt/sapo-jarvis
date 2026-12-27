@@ -33,6 +33,9 @@ WORDS = frozenset(
 
 PEOPLE = frozenset("chavo chavos chava chavas chaval chico jefe pablo papa papi papito pepe saul sara sarah guapo guapa isabel santos sophia simon".split())
 
+SHARDS = frozenset("ap app apo appo apu appu apple aple apos".split())
+BROKEN = 0.55
+
 
 def swap(a: str, b: str) -> float:
     if a == b:
@@ -62,6 +65,15 @@ def limit(sense: int) -> float:
     return REACH * max(0, min(100, sense)) / FAIR
 
 
+def broken(words: list[str], sounds: list[str]) -> int:
+    for i in range(min(2, len(words) - 1)):
+        if sounds[i].endswith("oies") and words[i + 1] in SHARDS:
+            return i + 2
+        if sounds[i].endswith("oie") and words[i + 1] == "es" and i + 2 < len(words) and words[i + 2] in SHARDS:
+            return i + 3
+    return 0
+
+
 def closest(words: list[str], sounds: list[str], name: str) -> tuple[float, int, int, bool]:
     best = (9.0, 0, 0, False)
     for start in range(min(4, len(words))):
@@ -75,8 +87,9 @@ def closest(words: list[str], sounds: list[str], name: str) -> tuple[float, int,
             cost = distance("".join(sounds[start:end]), name) + (SPLIT if len(window) == 2 else 0.0) + (0.0 if called else ALONE)
             if cost < best[0]:
                 best = (cost, start, end, called)
-    return best
+    end = broken(words, sounds) if name == "sapo" else 0
+    return (BROKEN, 1, end, True) if end and BROKEN < best[0] else best
 
 
 def denies(words: list[str], sounds: list[str], known: frozenset[str] = WORDS) -> bool:
-    return any(calling(sounds[i]) and words[i + 1] in known for i in range(min(2, len(words) - 1)))
+    return not broken(words, sounds) and any(calling(sounds[i]) and words[i + 1] in known for i in range(min(2, len(words) - 1)))

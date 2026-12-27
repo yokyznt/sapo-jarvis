@@ -153,3 +153,15 @@ def test_sense_changes_without_restarting():
 def test_other_names_keep_their_exact_match():
     assert not hear("oye sapu", "", 100, "jarvis")[0]
     assert hear("jarvis", "", 100, "jarvis")[0]
+
+
+@pytest.mark.parametrize("said", ["Noyes apo. Cuéntame un chiste", "Noye es apo, cuéntame un chiste", "oyes ap, cuéntame un chiste", "Noye es Aple. cuéntame un chiste"])
+def test_a_name_cut_in_the_wrong_place_still_counts(said):
+    hit = WakeMatcher("sapo", 60).match(said)
+    assert hit.kind == "parece" and hit.rest.lower().endswith("cuéntame un chiste") and not WakeMatcher("sapo", 60).denied(said)
+
+
+@pytest.mark.parametrize("said", ["hoy es apto para todos", "oyes, a poco sí vino", "no oyes a Pablo cuando grita", "hoy es a pocas cuadras", "oye, es apenas martes"])
+def test_common_talk_with_the_same_cut_is_not_his_name(said):
+    hit = WakeMatcher("sapo", 60).match(said)
+    assert not hit.found and hit.kind != "parece"
