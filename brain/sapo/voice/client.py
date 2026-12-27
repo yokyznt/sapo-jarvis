@@ -28,7 +28,7 @@ from .fin import bare, commands, completes, continues, doubtful, hold, mend, ord
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, hails, normalize
-from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, TtsCache, TtsError, Voice, at_rate, begins, mouth_levels, reader, review, words
+from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, Stuck, TtsCache, TtsError, Voice, at_rate, begins, cut_short, mouth_levels, reader, review, whole, words
 from .warp import Warp
 from .worker import Worker
 
@@ -890,9 +890,13 @@ class Speaker:
         speed: Callable[[], float] | None = None,
         patience: float = 8.0,
         spare: LiveSession | None = None,
+        hear: Callable[[np.ndarray], str] | None = None,
     ) -> None:
         self.voice = voice
+        self.hear = hear
         self.lanes = [(one, threading.Lock()) for one in (live, spare) if one is not None]
+        for one, _ in self.lanes:
+            one.hasty = len(self.lanes) > 1
         self.speed = speed or (lambda: 1.0)
         self.patience = patience
         self.laughs = laughs
@@ -1117,47 +1121,65 @@ class Speaker:
         finally:
             blocks.put(None)
 
-    def once(self, text: str, gen: int, turn: int, early: Early | None = None) -> tuple[np.ndarray, float] | None:
-        live, busy = self.lanes[turn % len(self.lanes)]
+    def lane(self, turn: int, again: bool):
+        mine = self.lanes[turn % len(self.lanes)]
+        if again:
+            for one in (mine, *self.lanes):
+                if one[1].acquire(blocking=False):
+                    return one
+        mine[1].acquire()
+        return mine
+
+    def once(self, text: str, gen: int, turn: int, again: bool = False, early: Early | None = None) -> tuple[np.ndarray, float] | None:
+        live, busy = self.lane(turn, again)
         limit = int(acting.longest(text) * GEMINI_RATE)
         got: list[np.ndarray] = []
         size = 0
-        with busy:
-            try:
-                with closing(live.speak(text)) as stream:
-                    for block in stream:
-                        if self.gen != gen:
-                            return None
-                        got.append(block)
-                        size += block.size
-                        if early is not None:
-                            early.feed(got, size, getattr(live, "partial", ""))
-                        if size > limit:
-                            log.warning("live se alargó, corto en %.1f s", size / GEMINI_RATE)
-                            break
-            except TtsError as e:
-                if early is None or not early.on:
-                    raise
-                log.warning("la voz se cortó a media frase: %s", e)
-                return np.concatenate(got), 0.35
+        try:
+            with closing(live.speak(text)) as stream:
+                for block in stream:
+                    if self.gen != gen:
+                        return None
+                    got.append(block)
+                    size += block.size
+                    if early is not None:
+                        early.feed(got, size, getattr(live, "partial", ""))
+                    if size > limit:
+                        log.warning("live se alargó, corto en %.1f s", size / GEMINI_RATE)
+                        break
             said, score = getattr(live, "last_said", ""), live.last_score
-        return review(text, np.concatenate(got), said, score) if got else (np.zeros(0, dtype=np.float32), 0.0)
+        except TtsError as e:
+            if early is None or not early.on:
+                raise
+            log.warning("la voz se cortó a media frase: %s", e)
+            return np.concatenate(got), 0.35
+        finally:
+            busy.release()
+        if not got:
+            return np.zeros(0, dtype=np.float32), 0.0
+        samples, grade = review(text, np.concatenate(got), said, score)
+        if grade == 0.5 and self.hear is not None and size <= limit and cut_short(text, said) and whole(text, self.hear(at_rate(samples, GEMINI_RATE, RATE))):
+            grade = 1.0
+        return samples, grade
 
     def read(self, text: str, gen: int, patience: float, turn: int = 0, early: Early | None = None) -> tuple[np.ndarray, float]:
         until = time.monotonic() + patience
-        best, kept, takes = -1.0, np.zeros(0, dtype=np.float32), 0
+        best, kept, takes, begin = -1.0, np.zeros(0, dtype=np.float32), 0, turn
         while self.gen == gen and takes < TAKES:
             turn += 1
             try:
-                take = self.once(text, gen, turn - 1, early)
+                take = self.once(text, gen, turn - 1, turn - 1 > begin, early)
             except NoVoice:
                 raise
-            except TtsError:
+            except TtsError as e:
                 if time.monotonic() >= until:
                     if kept.size:
                         break
                     raise
-                time.sleep(0.2)
+                if isinstance(e, Stuck):
+                    log.info("live no arranca, paso la frase a la otra conexión")
+                else:
+                    time.sleep(0.2)
                 continue
             if take is None:
                 return kept[:0], 0.0
@@ -1343,7 +1365,7 @@ async def run(args: argparse.Namespace) -> None:
     laughs = build_laughs(conf)
     settled = Settled(lambda: conf.voice.gemini_voice)
     laughs.start(lambda: settled() and conf.voice.enabled and conf.voice.engine == "gemini" and bool(KeyStore().get()))
-    speaker = Speaker(voice, args.salida, live=live, spare=spare, laughs=laughs, speed=lambda: conf.voice.gemini_speed)
+    speaker = Speaker(voice, args.salida, live=live, spare=spare, laughs=laughs, speed=lambda: conf.voice.gemini_speed, hear=stt.transcribe)
     print(f"Modelos listos en {time.perf_counter() - start:.1f} s. Di '{phrase()}'.", flush=True)
     mic_choice = args.mic if args.mic is not None else pick_mic(conf.voice.mic)
     ptt = Ptt(lambda: conf.voice.ptt_key)

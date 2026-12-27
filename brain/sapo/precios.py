@@ -5,6 +5,7 @@ import html
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from itertools import pairwise
@@ -19,6 +20,9 @@ from .facts import plain
 log = logging.getLogger("sapo.precios")
 
 WAIT = 6.0
+GRACE = 0.6
+FRESH = 600.0
+KEEP = 60
 EACH = 2
 NEAR = (0.4, 2.5)
 DEAR = ("Sí está caro ahí, compa.", "Ahí te sale más caro, compa.", "No lo compres ahí, está caro.")
@@ -33,6 +37,7 @@ EXTRAS = frozenset(
 USED = re.compile(r"\b(?:reacondicionad[oa]s?|renovad[oa]s?|usad[oa]s?|refurbished|renewed|seminuev[oa]s?|open box)\b")
 LOOSE = frozenset("de del la el los las con para por y en un una negro negra blanco blanca azul rojo gris plata color nuevo nueva original mexico".split())
 Get = Callable[..., Awaitable[Any]]
+LATE: set[asyncio.Task] = set()
 
 
 @dataclass(frozen=True)
@@ -120,8 +125,52 @@ async def store(get: Get, name: str, product: str) -> list[Offer]:
     return [Offer(name, title, cost, USED.search(plain(title)) is not None, part) for title, cost in rows if cost > 0 and (part := same(product, title))]
 
 
-async def offers(get: Get, product: str, seen: float = 0.0) -> list[Offer]:
-    found = [o for part in await asyncio.gather(*(store(get, n, product) for n in STORES)) for o in part]
+class Memo:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
+        self.kept: dict[tuple[str, str], tuple[float, list[Offer]]] = {}
+
+    async def store(self, get: Get, name: str, product: str) -> list[Offer]:
+        key = name, " ".join(words(product))
+        at, rows = self.kept.get(key, (0.0, []))
+        if rows and self.clock() - at < FRESH:
+            return rows
+        rows = await store(get, name, product)
+        if rows:
+            self.kept.pop(key, None)
+            self.kept[key] = self.clock(), rows
+            while len(self.kept) > KEEP:
+                self.kept.pop(next(iter(self.kept)))
+        return rows
+
+
+def settled(product: str, seen: float, rows: list[Offer]) -> bool:
+    return seen > 0 and any(not o.used and seen * NEAR[0] <= o.price < seen * 0.97 and sure(product, o.title) for o in rows)
+
+
+async def ask_all(ask: Callable[[str], Awaitable[list[Offer]]], product: str, seen: float) -> list[Offer]:
+    tasks = {n: asyncio.ensure_future(ask(n)) for n in STORES}
+    left = set(tasks.values())
+    try:
+        while left:
+            rows = [o for t in tasks.values() if t.done() for o in t.result()]
+            enough = settled(product, seen, rows)
+            done, left = await asyncio.wait(left, timeout=GRACE if enough else None, return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                break
+    except asyncio.CancelledError:
+        for t in left:
+            t.cancel()
+        raise
+    for t in left:
+        LATE.add(t)
+        t.add_done_callback(LATE.discard)
+    return [o for t in tasks.values() if t.done() for o in t.result()]
+
+
+async def offers(get: Get, product: str, seen: float = 0.0, memo: Memo | None = None) -> list[Offer]:
+    ask = (lambda n: memo.store(get, n, product)) if memo else (lambda n: store(get, n, product))
+    found = await ask_all(ask, product, seen)
     if not found:
         return []
     low, high = (seen * NEAR[0], seen * NEAR[1]) if seen > 0 else (0.35 * median(o.price for o in found), float("inf"))

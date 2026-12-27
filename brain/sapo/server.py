@@ -37,7 +37,7 @@ from .roblox import Player
 from .vault import KeyStore
 from .limpieza import clean_old
 from .portapapeles import Clips
-from .precios import offers
+from .precios import Memo, offers
 from .vista import Vista
 from .whatsapp import WhatsApp
 
@@ -211,7 +211,8 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         tools.vista = Vista(tools.hand, router.reason, lambda: config.brain.blacklist)
         tools.vista.talk = lambda: memory.recent_messages(6)
         tools.vista.search = lambda q: search_for(tools, q)
-        tools.vista.prices = lambda product, seen: offers(tools.get, product, seen)
+        seen_prices = Memo()
+        tools.vista.prices = lambda product, seen: offers(tools.get, product, seen, seen_prices)
         tools.vista.notice = brain.watch_notice
     mixer = mezclador.build()
     if tools and mixer:

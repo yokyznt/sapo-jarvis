@@ -377,6 +377,8 @@ class Stt:
         )
 
     def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
+        if samples.size < rate // 10:
+            return ""
         stream = self.rec.create_stream()
         stream.accept_waveform(rate, samples.astype(np.float32))
         self.rec.decode_stream(stream)
