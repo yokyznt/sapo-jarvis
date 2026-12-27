@@ -780,7 +780,7 @@ class Toolbox:
             self.pending[task] = (due, what)
             task.add_done_callback(self.timers.discard)
             task.add_done_callback(lambda t: self.pending.pop(t, None))
-        return f"listo: aviso a las {due:%H:%M} ({round(seconds / 60, 1)} min): {what}"
+        return f"listo: aviso a las {due:%H:%M} ({round(seconds / 60, 1):g} min): {what}"
 
     async def list_timers(self, a, ask) -> str:
         now = self.now()
