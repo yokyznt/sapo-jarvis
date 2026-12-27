@@ -57,6 +57,7 @@ Al abrirlo por primera vez sale una guía: qué sabe hacer, cómo se maneja y c�
 
 - **Gemini (recomendado):** saca una key gratis en [aistudio.google.com/apikey](https://aistudio.google.com/apikey) y pégala en Preferencias → Cerebro. Se guarda cifrada con DPAPI de Windows, nunca en texto plano. En el plan gratis Google puede usar lo que le mandes para mejorar sus productos.
 - **Local:** sin key usa [Ollama](https://ollama.com) (`qwen3.5:4b`) y voz local. Si Gemini falla o se acaba el cupo, piensa con Ollama solo.
+- **Lo de diario no gasta cupo:** timers, ventanas, pestañas, volumen, batería, RAM, disco o «apaga la compu en 30 minutos» se resuelven en tu PC al instante. Si Gemini tarda, el modelo local empieza a pensar al mismo tiempo y contesta el que acabe primero.
 - **Su voz no cambia:** siempre usa la que elegiste. Si Gemini no contesta, lo intenta otra vez con la misma y, si no puede, te lo deja escrito en el globo.
 
 ## Clips

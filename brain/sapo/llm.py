@@ -14,7 +14,7 @@ from typing import Any, Protocol
 import httpx
 
 from .config import LiveConfig, static_config
-from .gemini import Gemini, GeminiError, to_contents
+from .gemini import Gemini, GeminiError, quota_wait, to_contents
 from .hardware import Profile
 from .protocol import ACTIONS, MOODS
 
@@ -35,6 +35,8 @@ QUICK_GAP = 2.5
 SLOW_FOR = 180.0
 BUSY_TRIES = 2
 DAY_REST = 3600.0
+STREAM_LEAD = 2.0
+TOOLS_LEAD = 3.5
 BUSY_REST = 0.6
 CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
@@ -78,7 +80,8 @@ def plain(messages: Messages) -> Messages:
 
 def cloud_error(status: int, text: str, model: str) -> GeminiError:
     if status == 429:
-        return GeminiError("gemini sin cupo (429)")
+        wait = quota_wait(text)
+        return GeminiError("gemini sin cupo (429)" if wait else "gemini sin cupo por hoy (429)", wait=wait)
     if status in (401, 403) or (status == 400 and "api key" in text.lower()):
         return GeminiError(f"gemini rechazó la key ({status})")
     if status == 404:
@@ -390,6 +393,9 @@ class Router:
         self.game = False
         self.tasks: set[asyncio.Task] = set()
         self.model_retry: dict[str, float] = {}
+        self.spent: dict[str, float] = {}
+        self.stream_lead = STREAM_LEAD
+        self.tools_lead = TOOLS_LEAD
         self.slow: dict[str, float] = {}
         self.model_cooldown = 120.0
         self.first_token = 1.5
@@ -439,18 +445,29 @@ class Router:
         ready = [m for m in models if self.model_retry.get(m, 0.0) <= now]
         return ready + [m for m in models if m not in ready]
 
+    def cool(self, model: str, e: GeminiError) -> None:
+        now = self.clock()
+        if "por hoy" in e.reason:
+            self.spent[model] = now + DAY_REST
+            self.model_retry[model] = now + DAY_REST
+        elif e.backoff:
+            self.model_retry[model] = now + (e.wait or self.model_cooldown)
+
+    def unspent(self, models: list[str]) -> list[str]:
+        now = self.clock()
+        return [m for m in models if self.spent.get(m, 0.0) <= now]
+
     async def try_gemini(self, call: Callable[[str], Awaitable[dict[str, Any]]], models: list[str], force: bool = False) -> dict[str, Any] | None:
         if not self.gemini_ready(force):
             return None
         last: GeminiError | None = None
-        for model in models:
+        for model in self.unspent(models):
             try:
                 out = await call(model)
             except GeminiError as e:
                 last = e
                 log.warning("%s (%s)", e.reason, model)
-                if e.backoff:
-                    self.model_retry[model] = self.clock() + self.model_cooldown
+                self.cool(model, e)
                 continue
             self.model_retry.pop(model, None)
             if self.failures:
@@ -468,7 +485,7 @@ class Router:
     async def relay_race(self, call: Callable[[str], Awaitable[dict[str, Any]]], models: list[str], gap: float) -> dict[str, Any] | None:
         if not self.gemini_ready(force=True):
             return None
-        left = list(models)
+        left = self.unspent(models)
         again = dict.fromkeys(models, BUSY_TRIES)
         running: dict[asyncio.Future[dict[str, Any]], str] = {}
         try:
@@ -485,8 +502,7 @@ class Router:
                         out = task.result()
                     except GeminiError as e:
                         log.warning("%s (%s)", e.reason, model)
-                        if e.backoff:
-                            self.model_retry[model] = self.clock() + (DAY_REST if "por hoy" in e.reason else self.model_cooldown)
+                        self.cool(model, e)
                         if "(503)" in e.reason and again[model] > 0:
                             again[model] -= 1
                             left.append(model)
@@ -521,24 +537,27 @@ class Router:
     async def chat_tools(self, messages: Messages, tools: list[dict[str, Any]], temperature: float = 0.1) -> dict[str, Any]:
         order = ("cloud", "ollama") if self.game or self.config.brain.provider == "gemini" else ("ollama", "cloud")
         last: Exception | None = None
-        for source in order:
-            if source == "cloud":
-                model = self.config.brain.gemini_model
-                msg = await self.try_gemini(
-                    lambda m: self.gemini.generate(m, messages, tools=tools, temperature=temperature, max_tokens=self.tool_tokens * 2), self.gemini_models(model), force=True
-                )
-                if msg is not None:
-                    return msg
-                continue
+
+        async def cloud() -> dict[str, Any] | None:
+            models = self.gemini_models(self.config.brain.gemini_model)
+            return await self.try_gemini(lambda m: self.gemini.generate(m, messages, tools=tools, temperature=temperature, max_tokens=self.tool_tokens * 2), models, force=True)
+
+        async def local() -> dict[str, Any] | None:
+            nonlocal last
             try:
-                msg = await asyncio.wait_for(
+                return await asyncio.wait_for(
                     self.ollama.post_chat(self.model, messages, self.gpu, fmt=None, tools=tools, num_predict=self.tool_tokens, temperature=temperature), self.tools_wait
                 )
             except LOCAL_ERRORS as e:
                 last = e
                 log.warning("Ollama no resolvió la herramienta (%r)", e)
-                continue
-            self.last = "ollama"
+                return None
+
+        calls = {"cloud": cloud, "ollama": local}
+        lead = self.tools_lead if order[0] == "cloud" and not self.game else None
+        source, msg = await self.first_of([(name, calls[name]) for name in order], lead)
+        if msg is not None:
+            self.last = "gemini" if source == "cloud" else "ollama"
             return msg
         if self.groq is not None:
             log.warning("sin herramientas locales ni nube, uso Groq sin herramientas")
@@ -547,9 +566,64 @@ class Router:
             raise last
         raise GeminiError("sin cerebro para herramientas")
 
+    async def first_of(self, calls: list[tuple[str, Callable[[], Awaitable[Any]]]], lead: float | None) -> tuple[str, Any]:
+        left = list(calls)
+        running: dict[asyncio.Future[Any], str] = {}
+        try:
+            while left or running:
+                if left:
+                    name, call = left.pop(0)
+                    running[asyncio.ensure_future(call())] = name
+                done, _ = await asyncio.wait(running, timeout=lead if left else None, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    name, out = running.pop(task), task.result()
+                    if out is not None:
+                        return name, out
+        finally:
+            for task in running:
+                task.cancel()
+            await asyncio.gather(*running, return_exceptions=True)
+        return "", None
+
+    async def hedge(self, messages: Messages) -> AsyncIterator[str]:
+        gens = {"cloud": self.stream_cloud(messages), "ollama": self.ollama.stream_chat(self.model, messages, self.gpu, self.stream_tokens)}
+        waits = {"cloud": self.cloud_wait, "ollama": self.last_wait}
+        last: Exception | None = None
+
+        async def opening(name: str) -> str | None:
+            nonlocal last
+            try:
+                async with asyncio.timeout(waits[name]):
+                    return await anext(gens[name])
+            except StopAsyncIteration:
+                log.warning("%s no dio texto", name)
+            except STREAM_ERRORS as e:
+                last = e
+                log.warning("%s no respondió a tiempo (%r)", name, e)
+            return None
+
+        try:
+            source, first = await self.first_of([(name, lambda name=name: opening(name)) for name in gens], self.stream_lead)
+            if first is None:
+                if last is not None:
+                    raise last
+                return
+            self.last = "gemini" if source == "cloud" else "ollama"
+            yield first
+            async for chunk in gens[source]:
+                yield chunk
+        finally:
+            for gen in gens.values():
+                await gen.aclose()
+
     async def stream(self, messages: Messages, factual: bool = False) -> AsyncIterator[str]:
         order = ("cloud", "ollama") if self.game or factual or self.config.brain.provider == "gemini" else ("ollama", "cloud")
         sources = [s for s in order if s == "ollama" or self.cloud_ready()]
+        if sources == ["cloud", "ollama"] and not self.game:
+            async with contextlib.aclosing(self.hedge(messages)) as gen:
+                async for chunk in gen:
+                    yield chunk
+            return
         last: Exception | None = None
         for i, source in enumerate(sources):
             final = i == len(sources) - 1
@@ -593,13 +667,11 @@ class Router:
                     yield chunk
             except GeminiError as e:
                 if started:
-                    if e.backoff:
-                        self.model_retry[model] = self.clock() + self.model_cooldown
+                    self.cool(model, e)
                     raise
                 last = e
                 log.warning("%s (%s)", e.reason, model)
-                if e.backoff:
-                    self.model_retry[model] = self.clock() + self.model_cooldown
+                self.cool(model, e)
                 continue
             if started:
                 self.model_retry.pop(model, None)

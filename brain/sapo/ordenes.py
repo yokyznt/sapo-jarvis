@@ -436,8 +436,13 @@ def r_obs(f, ctx):
 APAGAR = re.compile(r"^(?:apaga|apagar|apagala|apagalo|apagame)(?: (?:la|el|mi))?(?: (?:compu|computadora|pc|maquina|equipo|todo|sistema|ordenador|laptop))?$")
 
 
+LUEGO = re.compile(r"\b(?:en|dentro de) (?:\d+|un|una|media|dos|tres|cinco|diez|quince|veinte|treinta|cuarenta|cincuenta)\b|\ba las? \w+|\bmanana\b|\bcuando\b|\bal rato\b|\bdespues\b|\bluego\b")
+
+
 def r_sistema(f, ctx):
     s = f.s
+    if LUEGO.search(s) and re.match(r"^(?:apaga|reinicia|suspende|bloquea|hiberna)", s):
+        return None
     if APAGAR.match(s) or re.match(r"^apaga(?:r)? (?:la |el |mi )?(?:compu|computadora|pc|maquina|equipo|laptop)\b", s):
         return paso("sistema.apagar")
     if re.match(r"^(?:reinicia|reiniciar|reiniciala|reinicialo)\b", s) and not re.search(r"\b(?:cancion|musica|rola|spotify|discord|chrome)\b", s):

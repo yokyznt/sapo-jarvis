@@ -24,6 +24,7 @@ from .linea import Online
 from .mano import MotorError, Refused
 from .mezclador import MixerError, pick, usual
 from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_settings
+from .rapidas import Quick
 from .pc import PC, Window, best_match, norm, sounds_like
 from .portapapeles import ClipError
 from .vista import MODES, Look, VistaError, due
@@ -222,6 +223,7 @@ class Tool:
     desktop: bool = False
     confirms: bool = False
     private: bool = False
+    local: bool = False
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -342,6 +344,7 @@ class Toolbox:
         self.hand: Any = None
         self.vista: Any = None
         self.networks: Callable[[], tuple[str, ...]] = lambda: ("discord",)
+        self.quick = Quick(self)
         self.tools = {t.name: t for t in self.build()}
 
     def attach_clips(self, clips: Any) -> None:
@@ -565,6 +568,9 @@ class Toolbox:
 
     def build(self) -> list[Tool]:
         return [
+            Tool("quick", "Contesta al instante cosas de la compu, sin modelo.", {}, (), self.quick.run, local=True),
+            Tool("quick_pc", "Mueve cosas de la compu al instante, sin modelo.", {}, (), self.quick.run, desktop=True, local=True),
+            Tool("quick_private", "Contesta cosas tuyas al instante, sin modelo.", {}, (), self.quick.run, private=True, local=True),
             Tool("get_time", "Fecha y hora actual; solo si el usuario la pregunta.", {}, (), self.get_time),
             Tool(
                 "set_timer",
@@ -713,7 +719,7 @@ class Toolbox:
 
     def specs(self) -> list[dict[str, Any]]:
         hide = self.whatsapp is not None and not self.whatsapp.linked
-        return [t.spec() for t in self.tools.values() if not (hide and t.name.startswith("whatsapp_") and t.name != "whatsapp_send")]
+        return [t.spec() for t in self.tools.values() if not t.local and not (hide and t.name.startswith("whatsapp_") and t.name != "whatsapp_send")]
 
     async def run(self, name: str, args: Any, game: bool = False, ask: Ask | None = None) -> Result:
         tool = self.tools.get(name)
@@ -755,7 +761,7 @@ class Toolbox:
             if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
                 raise ToolError("hora inválida, usa HH:MM")
             due = now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
-            if due <= now:
+            if due <= now or a.get("day") == "mañana":
                 due += timedelta(days=1)
             seconds = (due - now).total_seconds()
         else:

@@ -29,7 +29,7 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import borrador, imagenes, lectura, linea, portapapeles, recado, roblox, silencio, vista
+from . import borrador, imagenes, lectura, linea, portapapeles, rapidas, recado, roblox, silencio, vista
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
@@ -660,6 +660,10 @@ class Brain:
             return None
         return despachar(text, names, self.ctx)
 
+    def instant(self, text: str) -> list[dict[str, Any]] | None:
+        call = rapidas.wants(text) if self.config.brain.router else None
+        return [{"function": {"name": call[0], "arguments": call[1]}}] if call and call[0] in getattr(self.tools, "tools", {}) else None
+
     def plays(self, text: str) -> dict[str, Any] | None:
         return roblox.wants(text) if getattr(self.tools, "player", None) is not None else None
 
@@ -746,7 +750,7 @@ class Brain:
         await self.deliver(Reply(hand.wonder(), "curious", listen=True))
 
     def route(self, text: str) -> str:
-        if self.steers(text) in MOVES:
+        if self.steers(text) in MOVES or self.instant(text) is not None:
             return "tools"
         if self.sees(text) is not None:
             return "tools"
@@ -784,6 +788,9 @@ class Brain:
         move = self.steers(text)
         if move in MOVES:
             return await self.steer(move, text)
+        quick = self.instant(text)
+        if quick is not None:
+            return await self.agent.correr(quick)
         look = self.sees(text)
         if look is not None:
             return await self.agent.correr([{"function": {"name": "screen", "arguments": {"question": text, "mode": look.mode}}}])
