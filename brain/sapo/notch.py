@@ -419,7 +419,7 @@ class NotchFeed:
     async def step_away(self) -> None:
         back = self.away.step()
         if back:
-            await self.announce({"kind": "message", "app": f"{span(back[0])} fuera", "title": "Mientras no estabas", "text": back[1], "secs": 15}, "notch")
+            await self.announce({"kind": "back", "app": f"{span(back[0])} fuera", "title": "Mientras no estabas", "text": back[1], "secs": 15}, "notch")
 
     async def step_reminders(self) -> None:
         for it in self.reminders.take_due():

@@ -868,7 +868,7 @@ public sealed partial class Notch
             case NotchKind.Thinking: return new Vector2(200, Row);
             case NotchKind.Dock: return new Vector2(210, Row);
             case NotchKind.Drop: return new Vector2(250, Row);
-            case NotchKind.Alert: return new Vector2(380, 60);
+            case NotchKind.Alert: return new Vector2(380, _alertRows.Length > 0 ? 44f + _alertRows.Length * AlertStep : 60f);
             case NotchKind.Images: return PicturesLayout();
             case NotchKind.Ask: return AskLayout();
         }

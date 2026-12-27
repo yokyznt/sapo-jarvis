@@ -173,7 +173,7 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Alert-fuera", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
 
     public void DemoStep(string id)
     {
@@ -189,6 +189,7 @@ public sealed partial class Notch
         else DropAsk();
         if (id == "Images" && System.Environment.GetEnvironmentVariable("SAPO_IMAGENES") is { Length: > 0 } sample) ShowPictures(JsonDocument.Parse(sample).RootElement);
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
+        if (id == "Alert-fuera") SetAlert("back", "2 horas fuera", "Mientras no estabas", "Hermes te está esperando. Tienes 5 mensajes nuevos por WhatsApp, de Ana, Luis y 2 más. Sonó tu recordatorio: sacar la ropa.");
         if (_ia.Count > 0) return;
         _ia.Add(new IaRow("Claude Code", "claude", 38f, 61f, DateTimeOffset.Now.AddMinutes(134)));
         _ia.Add(new IaRow("Claude · Escuela", "claude", 82f, 45f, DateTimeOffset.Now.AddMinutes(71)));
@@ -313,7 +314,32 @@ public sealed partial class Notch
         }
     }
 
-    public void SetAlert(string kind, string app, string title, string text, string link = "") => (_alertKind, _alertApp, _alertTitle, _alertText, _alertRef) = (kind, app, title, text, link);
+    const float AlertStep = 18f;
+    string[] _alertRows = Array.Empty<string>();
+
+    public void SetAlert(string kind, string app, string title, string text, string link = "")
+    {
+        (_alertKind, _alertApp, _alertTitle, _alertText, _alertRef) = (kind, app, title, text, link);
+        _alertRows = kind == "back" ? Rows(text, 304f, 12, 3) : Array.Empty<string>();
+    }
+
+    string[] Rows(string text, float w, int size, int most)
+    {
+        var rows = new List<string>();
+        var row = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = row.Length == 0 ? word : row + " " + word;
+            if (row.Length > 0 && rows.Count < most - 1 && Width(next, size, true) > w)
+            {
+                rows.Add(row);
+                next = word;
+            }
+            row = next;
+        }
+        if (row.Length > 0) rows.Add(row);
+        return rows.ToArray();
+    }
 
     void PaintAlert(Rect2 r, float a)
     {
@@ -337,6 +363,14 @@ public sealed partial class Notch
         Round(box, 10, new Color(rem ? Amber : Red, 0.2f * a));
         Ico(icon, box.GetCenter(), 19f, new Color(rem ? Amber : Red, a));
         float x = box.End.X + 12f, w = r.End.X - 16f - x;
+        if (_alertRows.Length > 0)
+        {
+            float room = Width(_alertApp, 11, true);
+            Mid(x, 22f, Fit(_alertTitle, w - room - 10f, 14), new Color(Colors.White, a), 14);
+            Mid(x + w - room, 22f, _alertApp, new Color(Soft, a), 11, true);
+            for (int i = 0; i < _alertRows.Length; i++) Mid(x, 43f + i * AlertStep, Fit(_alertRows[i], w, 12), new Color(Soft, a), 12, true);
+            return;
+        }
         var title = _alertTitle.Length > 0 ? _alertTitle : _alertApp;
         var sub = _alertText.Length > 0 ? _alertApp + " · " + _alertText : _alertTitle.Length > 0 ? _alertApp : "Notificación nueva";
         Mid(x, 22f, Fit(title, w, 14), new Color(Colors.White, a), 14);
