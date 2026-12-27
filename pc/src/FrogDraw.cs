@@ -32,6 +32,7 @@ public partial class Frog
         else if (_state == State.Crouch) st = -0.16f;
         else if (_state == State.Dance) st = -0.08f + 0.16f * DanceBounce;
         _stretch.To(st, 170f, 11f, dt);
+        _shade = Mathf.MoveToward(_shade, _state is State.Air or State.Held ? 0f : 1f, dt * 7f);
 
         float tl = Mathf.Sin(_time * 0.7f) * 0.02f + (posed ? _pose.Tilt : 0f);
         if (_state == State.Air) tl = Mathf.Clamp(_vel.X * 0.00018f, -0.35f, 0.35f);
@@ -133,14 +134,7 @@ public partial class Frog
     {
         var xf = BaseXf();
         var pts = new List<Vector2>();
-        var sweep = _vel * 0.04f;
-        bool moving = sweep.LengthSquared() > 1f;
-        foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1))
-        {
-            var q = xf * (p * 1.14f);
-            pts.Add(q);
-            if (moving) { pts.Add(q - sweep); pts.Add(q + sweep); }
-        }
+        foreach (var p in _jelly.Outline(Vector2.Zero, Vector2.One, 1)) pts.Add(xf * (p * 1.14f));
         var sh = new Vector2(_pos.X, _pos.Y + _jelly.Bottom + 6f) - Origin;
         pts.Add(sh + new Vector2(-R * 1.15f, 0));
         pts.Add(sh + new Vector2(R * 1.15f, 0));
@@ -172,7 +166,16 @@ public partial class Frog
         var o0 = Origin;
         FitWindow();
         var shift = o0 - Origin;
-        if (_state is State.Held)
+        float dt = (float)GetProcessDeltaTime();
+        _openT = _state is State.Air or State.Held ? 0.25f : _openT - dt;
+        bool open = _openT > 0f;
+        bool through = open && _state != State.Held && !OnFrog(_cursor);
+        if (through != _through)
+        {
+            _through = through;
+            Win32.PassMouse(_hwnd, through);
+        }
+        if (open)
         {
             if (_region.Length == 0) return;
             _region = System.Array.Empty<Vector2>();
@@ -181,17 +184,32 @@ public partial class Frog
         }
         for (int i = 0; i < pts.Count; i++) pts[i] += shift;
         var hull = Geometry2D.ConvexHull(pts.ToArray());
-        if (SameRegion(hull)) return;
+        _looseT = Covers(hull) && Area2(_region) > Area2(hull) * 1.9f ? _looseT + dt : 0f;
+        if (Covers(hull) && _looseT < 0.6f) return;
+        _looseT = 0f;
+        var mid = Vector2.Zero;
+        foreach (var p in hull) mid += p / hull.Length;
+        for (int i = 0; i < hull.Length; i++) hull[i] += (hull[i] - mid).Normalized() * RegionSlack;
         _region = hull;
         DisplayServer.WindowSetMousePassthrough(hull);
     }
 
-    bool SameRegion(Vector2[] h)
+    const float RegionSlack = 12f;
+    float _openT, _looseT, _shade = 1f;
+    bool _through;
+
+    bool Covers(Vector2[] h)
     {
-        if (h.Length != _region.Length) return false;
-        for (int i = 0; i < h.Length; i++)
-            if (h[i].DistanceSquaredTo(_region[i]) > 1f) return false;
+        if (_region.Length < 3) return false;
+        foreach (var p in h) if (!Geometry2D.IsPointInPolygon(p, _region)) return false;
         return true;
+    }
+
+    static float Area2(Vector2[] h)
+    {
+        float a = 0f;
+        for (int i = 0; i < h.Length; i++) a += h[i].Cross(h[(i + 1) % h.Length]);
+        return Mathf.Abs(a);
     }
 
     static void AddCircle(List<Vector2> pts, Vector2 c, float r)

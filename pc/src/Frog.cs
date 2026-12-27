@@ -448,7 +448,7 @@ public partial class Frog : Node2D
 
     void KeepOnTop()
     {
-        if (_hidden || _lowered || _hwnd == IntPtr.Zero) return;
+        if (_hidden || _lowered || _through || _hwnd == IntPtr.Zero) return;
         if (!Win32.OnTop(_hwnd))
         {
             Win32.Raise(_hwnd);
