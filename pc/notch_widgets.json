@@ -117,6 +117,13 @@
     "icon": "music"
   },
   {
+    "id": "letra",
+    "name": "Letra",
+    "desc": "La letra de lo que suena, línea por línea. Toca una para saltar ahí.",
+    "page": "musica",
+    "icon": "mic"
+  },
+  {
     "id": "lista_avisos",
     "name": "Lista de avisos",
     "desc": "Tus últimas notificaciones.",

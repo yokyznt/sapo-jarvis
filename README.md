@@ -28,7 +28,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | 📄 **Resume archivos** | Le sueltas un archivo encima y te dice de qué trata. |
 | 👀 **Ve tu pantalla** | *"¿Cuál es la respuesta?"*, *"¿por qué sale este error?"*, *"recuérdame esta entrega"*, *"¿dónde le pico?"*, *"avísame cuando termine la descarga"*. Lee la ventana, razona y contesta sobre eso. También compara el precio de lo que ves con Amazon, Walmart y Liverpool: *"¿está caro esto?"*. |
 | 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
-| 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, y temporizador. Tú eliges qué va en cada lado. Antes de mandar un mensaje te enseña para quién es y qué dice: contestas sí, no, o lo modificas ahí mismo. |
+| 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, temporizador y la letra de la canción que suena, al ritmo. Tú eliges qué va en cada lado. Antes de mandar un mensaje te enseña para quién es y qué dice: contestas sí, no, o lo modificas ahí mismo. |
 | 💚 **Tiene humor** | Verde si todo va bien. Si lo insultas se pone rojo y grosero, triste se pone azul y si lo ignoras horas se va apagando. Dale de comer o discúlpate y vuelve al verde. |
 | 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
 | 🔄 **Se actualiza solo** | Revisa GitHub cada media hora y se instala en silencio cuando no estás jugando. |

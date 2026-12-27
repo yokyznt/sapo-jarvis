@@ -224,3 +224,29 @@ def test_clip_view_copies_drops_and_reports(feed, tmp_path):
     desk.keep = False
     asyncio.run(feed.step_clips())
     assert feed.state["clips"] is None
+
+
+async def test_lyrics_follow_the_song_and_the_block(feed, tmp_path):
+    asked = []
+
+    class Lyrics:
+        async def find(self, song):
+            asked.append(song["title"])
+            return [[1.0, song["title"]]]
+
+    feed.lyrics = Lyrics()
+    song = {"title": "A", "artist": "B", "playing": True, "pos": 1.0, "len": 100.0, "cover": "", "app": "Spotify"}
+    feed.state["music"] = song
+    await feed.step_lyrics()
+    await feed.step_lyrics()
+    assert feed.state["lyrics"] == {"song": "A|B", "lines": [[1.0, "A"]]} and asked == ["A"]
+    feed.state["music"] = {**song, "title": "C"}
+    await feed.step_lyrics()
+    assert feed.state["lyrics"]["song"] == "C|B"
+    feed.state["music"] = {**song, "app": "Chrome"}
+    await feed.step_lyrics()
+    assert feed.state["lyrics"] is None and asked == ["A", "C"]
+    feed.state["music"] = song
+    (tmp_path / "config.json").write_text('{"pc": {"notch": "apagado"}}')
+    await feed.step_lyrics()
+    assert feed.state["lyrics"] is None and asked == ["A", "C"]

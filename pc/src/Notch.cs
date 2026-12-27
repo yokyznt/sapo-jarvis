@@ -336,6 +336,7 @@ public sealed partial class Notch
             if (!_shown) return 0;
             if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging) return _hz;
             if (_open <= 0f) return 0;
+            if (_lyricY != _lyricAt) return 60;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
             if (_kind == NotchKind.Ask && !_editing && _in.Under == NotchKind.Idle && _askAge > 1f) return 0;
@@ -608,10 +609,11 @@ public sealed partial class Notch
         Plan();
         StepPage(dt);
         StepGame(dt);
+        StepLyrics(dt);
         FindHot(local);
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), _oy));
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), HashCode.Combine(_oy, _open > 0f ? LyricKey : 0)));
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;

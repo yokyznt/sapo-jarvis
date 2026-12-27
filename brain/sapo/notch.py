@@ -12,6 +12,7 @@ from .avisos import ia_line, is_chat, message_line, other_line
 from .baterias import low, read_batteries
 from .config import DEFAULT_BLACKLIST, AvisosConfig, home_dir
 from .ia_usage import crossings, enabled
+from .letras import Letras, pack, searchable, tag
 from .mezclador import MixerError
 from .portapapeles import ClipError, Order
 from .reminders import Reminders
@@ -29,7 +30,7 @@ def pc_config(home: Path | None = None) -> dict:
     return pc if isinstance(pc, dict) else {}
 
 
-BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",)}
+BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",), "letra": ("letra",)}
 
 
 def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
@@ -277,7 +278,7 @@ def changed_music(old: dict | None, new: dict | None, elapsed: float) -> bool:
 
 
 class NotchFeed:
-    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries):
+    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries, lyrics=None):
         self.home = home or home_dir()
         self.send = send
         self.reminders = reminders or Reminders(self.home / "recordatorios.json")
@@ -288,8 +289,9 @@ class NotchFeed:
         self.clips = clips
         self.mixer = mixer
         self.batteries = batteries
+        self.lyrics = lyrics or Letras()
         self.tired: set[str] = set()
-        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": []}
+        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None}
         self.music_at = 0.0
         self.seen: set[int] | None = None
         self.poke = asyncio.Event()
@@ -345,6 +347,18 @@ class NotchFeed:
             self.state["music"] = now
             self.music_at = clock
             await self.send({"type": "notch", "music": now})
+
+    async def step_lyrics(self) -> None:
+        song = self.state["music"]
+        if not searchable(song) or not uses(pc_config(self.home), "letra", ("musica",)):
+            await self.put("lyrics", None)
+            return
+        if (self.state["lyrics"] or {}).get("song") == tag(song):
+            return
+        await self.put("lyrics", None)
+        found = await pack(self.lyrics, song)
+        if self.state["music"] and tag(self.state["music"]) == found["song"]:
+            await self.put("lyrics", found)
 
     async def step_notices(self) -> None:
         mode = pc_config(self.home).get("notch_avisos", "todo")
@@ -449,7 +463,7 @@ class NotchFeed:
             if self.mixer is not None:
                 jobs.append(self.loop(self.step_audio, 2, "volumen"))
             jobs.append(self.loop(self.step_batteries, 60, "baterías"))
-            jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_notices, 2, "avisos")]
+            jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_lyrics, 1, "letra"), self.loop(self.step_notices, 2, "avisos")]
         await asyncio.gather(*jobs)
 
     async def clip(self, do: str, cid: str) -> None:

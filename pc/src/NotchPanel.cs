@@ -24,7 +24,7 @@ public sealed partial class Notch
     };
     static readonly Dictionary<string, string> Blocks = new()
     {
-        ["reproductor"] = "reproductor", ["lista_avisos"] = "avisos", ["calendario"] = "calendario", ["clima_horas"] = "horas", ["lista_recordatorios"] = "pendientes",
+        ["reproductor"] = "reproductor", ["letra"] = "letra", ["lista_avisos"] = "avisos", ["calendario"] = "calendario", ["clima_horas"] = "horas", ["lista_recordatorios"] = "pendientes",
         ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
@@ -33,7 +33,7 @@ public sealed partial class Notch
     };
     static readonly Dictionary<string, string[]> DefContent = new()
     {
-        ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
+        ["musica"] = new[] { "reproductor", "letra" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
         ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
         ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma", "t_comida" },
         ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
@@ -495,6 +495,49 @@ public sealed partial class Notch
         Transport(x + mw * 0.5f, y + 98f, a, 1f);
     }
 
+    const float LyricH = 112f, LyricStep = 31f, LyricLead = 0.25f;
+    float _lyricY;
+    int _lyricAt = -1;
+    bool _lyricsUp;
+
+    void StepLyrics(float dt)
+    {
+        int now = NotchData.HasLyrics ? NotchData.LyricAt(NotchData.Position + LyricLead) : -1;
+        bool up = _lyricsUp && _kind == NotchKind.Detail;
+        _lyricsUp = false;
+        if (!up || Mathf.Abs(now - _lyricY) > 3f) _lyricY = now;
+        else _lyricY = Mathf.Lerp(_lyricY, now, 1f - Mathf.Exp(-dt * 9f));
+        if (Mathf.Abs(now - _lyricY) < 0.01f) _lyricY = now;
+        _lyricAt = now;
+    }
+
+    int LyricKey => HashCode.Combine(_lyricAt, Mathf.RoundToInt(_lyricY * 60f));
+
+    void PaintLyrics(Rect2 r, float a)
+    {
+        _lyricsUp = true;
+        Card(r, a);
+        float cx = r.GetCenter().X, cy = r.GetCenter().Y, w = r.Size.X - 32f;
+        for (int i = Mathf.Max(0, Mathf.FloorToInt(_lyricY) - 1); i <= Mathf.Min(NotchData.Lyrics.Count - 1, Mathf.CeilToInt(_lyricY) + 1); i++)
+        {
+            float d = i - _lyricY, far = Mathf.Abs(d);
+            if (far >= 1.6f) continue;
+            float k = Mathf.Clamp(1f - far, 0f, 1f), show = Mathf.Lerp(0.5f, 1f, k) * Mathf.Clamp((1.6f - far) / 0.5f, 0f, 1f);
+            var (at, text) = NotchData.Lyrics[i];
+            float y = cy + d * LyricStep;
+            if (text.Length == 0)
+            {
+                for (int j = -1; j <= 1; j++) _c.DrawCircle(new Vector2(cx + j * 11f, y), 2.4f, new Color(1f, 1f, 1f, a * show), true, -1f, true);
+                continue;
+            }
+            int size = far < 0.5f ? 17 : 13;
+            while (size > 12 && Width(text, size) > w) size--;
+            var said = Fit(text, w, size);
+            Mid(cx - Width(said, size) * 0.5f, y, said, new Color(Soft.Lerp(Colors.White, k), a * show), size);
+            if (far > 0.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - LyricStep * 0.5f, r.Size.X, LyricStep), () => { NotchData.Seek(at); Tell("seek", null, at); }));
+        }
+    }
+
     void PageNotices(float x0, float top, float w, float h, float a)
     {
         var all = NotchData.Notices;
@@ -777,6 +820,7 @@ public sealed partial class Notch
     {
         "" => false,
         "cancion" => NotchData.HasMusic,
+        "letra" => NotchData.HasLyrics,
         "baterias" => NotchData.Batteries.Count > 0,
         "barra" => id != "b_bateria" || SysStats.Battery >= 0,
         "ia" => _ia.Count > 0,
@@ -802,6 +846,7 @@ public sealed partial class Notch
         "cancion" => 52f,
         "boton" => 26f,
         "reproductor" => NotchData.HasMusic ? 124f : 84f,
+        "letra" => LyricH,
         "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
         "copiados" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
         "apps" => AppsTall(),
@@ -885,6 +930,7 @@ public sealed partial class Notch
                 case "ia": HomeIa(r, a); break;
                 case "boton": bx = HomeButton(s.Id, s.First ? x : bx, y, a); break;
                 case "reproductor": PageMusic(x, y, rw, a); break;
+                case "letra": PaintLyrics(r, a); break;
                 case "avisos": PageNotices(x, y, rw, h, a); break;
                 case "calendario": PaintCalendar(x, y, rw, a); break;
                 case "horas": PaintHours(x, y, rw, a); break;
@@ -936,7 +982,9 @@ public sealed partial class Notch
         Hit(r, () => TopClick("musica"), a, 12);
         Cover(new Rect2(x + 8f, y + 8f, 36f, 36f), a);
         Mid(x + 56f, y + 18f, Fit(NotchData.Title, w - 190f, 13), new Color(Colors.White, a), 13);
-        Mid(x + 56f, y + 35f, Fit(NotchData.Artist, w - 190f, 11), new Color(Soft, a), 11, true);
+        int line = NotchData.HasLyrics && NotchData.Playing ? NotchData.LyricAt(NotchData.Position + LyricLead) : -1;
+        bool sung = line >= 0 && NotchData.Lyrics[line].Text.Length > 0;
+        Mid(x + 56f, y + 35f, Fit(sung ? NotchData.Lyrics[line].Text : NotchData.Artist, w - 190f, 11), new Color(sung ? Tummy : Soft, a), 11, true);
         Transport(x + w - 64f, y + 26f, a, 0.86f);
     }
 

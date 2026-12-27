@@ -927,11 +927,11 @@ function widgetName(id) {
 const BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"], TAB_ONLY = LOW_ONLY;
 const KINDS = {
   reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip",
-  reproductor: "player", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel",
+  reproductor: "player", letra: "lyrics", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel",
   g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", baterias: "batteries", lista_copiados: "clips", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
 };
 const KIND_MAX = { card: 3, panel: 3, chip: 3, tile: 4, graph: 2, bar: 2, tool: 6 }, SIDE_MAX = { card: 2, panel: 2, tile: 2, tool: 4 };
-const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, apps: 126, game: 220, accounts: 110 };
+const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, lyrics: 112, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, apps: 126, game: 220, accounts: 110 };
 const KIND_MIN = { notices: 128, clips: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "apps", "game"], LOW_ROOM = 344;
 const kindOf = id => KINDS[id] || (id.startsWith("t_") ? "tool" : "tile");
 const groupOf = zone => zone === "izq" || zone === "der" ? "top" : zone;
@@ -1168,6 +1168,7 @@ function calendar() {
 }
 
 const BLOCKS = {
+  lyrics: () => `<span class="bl-lyrics"><small>La línea que pasó</small><b>La que va sonando</b><small>La que sigue</small></span>`,
   player: () => `<i class="cover">${icon2("music")}</i><span class="bl-main"><b>Canción</b><small>Artista</small>${rail(40)}<span class="keys">${icon2("skip-back")}<i class="lit">${icon2("pause")}</i>${icon2("skip-forward")}</span></span>`,
   notices: () => line(icon2("message-square"), "Mensaje nuevo", "Hace 2 min") + line(icon2("bell"), "Descarga lista", "Hace 10 min") + line(icon2("calendar"), "Junta a las 5", "Hace 1 h"),
   calendar,

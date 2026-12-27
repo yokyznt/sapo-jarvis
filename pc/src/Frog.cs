@@ -281,6 +281,7 @@ public partial class Frog : Node2D
         UpdatePet(dt);
         UpdateFood(dt);
         UpdateNotch(dt);
+        FollowSong(dt);
         TickTray(dt);
         TickUpdate(dt);
         UpdateRegion();
@@ -616,7 +617,7 @@ public partial class Frog : Node2D
             (1f, LookAround),
             (0.8f, StartWalk),
             (b > 0.4f ? 0.5f : 0.12f, StartYawn),
-            (_energy switch { Energy.Zen => 0.05f, Energy.Normal => 0.15f, _ => 0.3f }, StartDance),
+            ((_energy switch { Energy.Zen => 0.05f, Energy.Normal => 0.15f, _ => 0.3f }) * SongMood, () => StartDance(SongMood > 1f)),
             (b < 0.3f ? (_energy == Energy.Zen ? 0.35f : 0.15f) : 0f, StartNap),
             (wild && CanTouch && b > 0.35f ? b * 1.4f : 0f, TryTongueCursor),
             (wild && CanTouch && b > 0.6f ? b * 1.1f : 0f, TryTongueWindow),
@@ -657,7 +658,9 @@ public partial class Frog : Node2D
         return true;
     }
 
-    bool StartDance()
+    bool StartDance() => StartDance(false);
+
+    bool StartDance(bool quiet)
     {
         if (_state != State.Idle) return false;
         _state = State.Dance;
@@ -665,9 +668,25 @@ public partial class Frog : Node2D
         _danceT = 0f;
         _noteTimer = 0f;
         SendEvent("dancing");
-        Croak("feliz");
+        if (!quiet) Croak("feliz");
         return true;
     }
+
+    string _heardSong = "";
+    float _songT;
+
+    void FollowSong(float dt)
+    {
+        bool on = NotchData.HasMusic && NotchData.Playing && NotchData.Player;
+        var song = on ? NotchData.Title + "|" + NotchData.Artist : "";
+        if (song != _heardSong) (_heardSong, _songT) = (song, on ? 3f : 0f);
+        if (_songT <= 0f) return;
+        _songT -= dt;
+        if (_songT > 0f || _speaking || _listening || _thinking || _energy == Energy.Zen) return;
+        StartDance(true);
+    }
+
+    static float SongMood => NotchData.HasMusic && NotchData.Playing && NotchData.Player ? 4f : 1f;
 
     void EndDance()
     {
