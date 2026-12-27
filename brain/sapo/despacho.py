@@ -4,6 +4,7 @@ from typing import Any
 
 from .agent import RELLENO, normalizar
 from .contexto import Ctx
+from . import rapidas
 from .ordenes import route
 from .whatsapp import understand
 
@@ -181,6 +182,9 @@ def _plan(texto: str, clave: tuple = ()) -> tuple[tuple[str, tuple[tuple[str, An
 
 def despachar(texto: str, nombres: Any = None, ctx: Ctx | None = None) -> list[dict[str, Any]] | None:
     directo = resolver(texto, ctx)
+    ya = None if directo else rapidas.wants(texto or "")
+    if ya and (nombres is None or ya[0] in nombres):
+        directo = [ya]
     leer = None if directo else understand(texto or "")
     if leer and (nombres is None or leer[0] in nombres):
         directo = [leer]
