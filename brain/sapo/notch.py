@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from .energia import commit, leaker, shortage
 from .ausencia import Ausencia, span
 from .avisos import ia_line, is_chat, message_line, other_line
 from .baterias import low, read_batteries
@@ -296,6 +297,9 @@ class NotchFeed:
         self.lyrics = lyrics or Letras()
         self.away = away or Ausencia()
         self.day = day
+        self.commit = commit
+        self.leaker = leaker
+        self.short = False
         self.tired: set[str] = set()
         self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None, "day": None}
         self.music_at = 0.0
@@ -423,6 +427,18 @@ class NotchFeed:
         for line in self.day.due() if self.day is not None else ():
             await self.announce({"kind": "reminder", "app": "Tu día", "title": line, "text": ""}, self.rules().recordatorios, line + ".", keep=True)
 
+    async def step_memory(self) -> None:
+        now = await asyncio.to_thread(self.commit)
+        if now is None:
+            return
+        was, self.short = self.short, shortage(*now, self.short)
+        if was or not self.short:
+            return
+        found = await asyncio.to_thread(self.leaker)
+        text = f"{found[0]} no la suelta: reinícialo o reinicia la PC" if found else "Guarda y cierra lo que no uses"
+        log.warning("memoria al límite: %d de %d GB, %s", now[0] >> 30, now[1] >> 30, found)
+        await self.announce({"kind": "memory", "app": "Memoria", "title": "A Windows se le acaba la memoria", "text": text}, self.rules().bateria, f"A Windows se le acaba la memoria. {text}.", keep=True)
+
     async def step_away(self) -> None:
         back = self.away.step()
         if back:
@@ -517,6 +533,7 @@ class NotchFeed:
             if self.mixer is not None:
                 jobs.append(self.loop(self.step_audio, 2, "volumen"))
             jobs.append(self.loop(self.step_batteries, 60, "baterías"))
+            jobs.append(self.loop(self.step_memory, 60, "memoria"))
             jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_lyrics, 1, "letra"), self.loop(self.step_notices, 2, "avisos"), self.loop(self.step_away, 3, "ausencia")]
         await asyncio.gather(*jobs)
 
