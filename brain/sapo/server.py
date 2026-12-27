@@ -1,3 +1,4 @@
+from pathlib import Path
 import argparse
 import asyncio
 import json
@@ -5,38 +6,37 @@ import logging
 import os
 import sys
 import threading
-from pathlib import Path
 from typing import Any
 
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from . import aprende, ia_usage, mezclador
-from .ambient import Ambient, known_projects
-from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
 from .ausencia import Ausencia
+from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
+from .ambient import Ambient, known_projects
 from .brain import Brain
 from .clips import make_clipper
 from .config import LiveConfig, Settings, home_dir
 from .energia import full_speed
 from .gemini import Gemini, GeminiError
 from .hardware import pick_profile
-from .limpieza import clean_old
 from .llm import Groq, Ollama, Router
 from .mano import Hand, Motor
 from .memory import Memory
-from .notch import NotchFeed
 from .pc import WindowsPC
 from .personality import Persona
 from .phone import PhoneLink, StyleStore
-from .portapapeles import Clips
-from .precios import offers
 from .protocol import RELAYED, ProtocolError, decode, encode, hush, relayed, say
-from .reminders import Reminders
-from .roblox import Player
 from .spotify import Spotify
 from .tools import Toolbox
+from . import aprende, ia_usage, mezclador
+from .notch import NotchFeed
+from .reminders import Reminders
+from .roblox import Player
 from .vault import KeyStore
+from .limpieza import clean_old
+from .portapapeles import Clips
+from .precios import offers
 from .vista import Vista
 from .whatsapp import WhatsApp
 
