@@ -57,10 +57,22 @@ def calm(text: str) -> str:
     return re.sub(r"\s*!+[.!…]*", ".", re.sub(r"\s*!+(?=\s*[,;:])", "", text))
 
 
+def spelled(text: str) -> str:
+    from .g2p import number
+
+    def say(digits: str) -> str:
+        return " ".join(number(int(d)) for d in digits) if len(digits) > 1 and digits[0] == "0" else number(int(digits))
+
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text).replace("%", " por ciento ")
+    t = re.sub(r"(\d+):(\d{2})(?!\d)", lambda m: m[1] if m[2] == "00" else f"{m[1]} {m[2]}", t)
+    t = re.sub(r"(?<=\d)\.(?=\d)", " punto ", t)
+    return re.sub(r"\d+", lambda m: f" {say(m[0])} ", t)
+
+
 def words(text: str) -> list[str]:
     import unicodedata
 
-    t = unicodedata.normalize("NFD", text.lower())
+    t = unicodedata.normalize("NFD", spelled(text.lower()))
     t = "".join(c for c in t if unicodedata.category(c) != "Mn")
     return re.findall(r"[a-z0-9ñ]+", t)
 

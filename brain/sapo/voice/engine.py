@@ -46,6 +46,8 @@ SOUNDS = (
 )
 MENTIONS = frozenset("el un al del ese este aquel mi tu su nuestro otro cada ningun algun mismo pobre de a con para por sin como que".split())
 ATTENTION = frozenset("oye oiga oyeme ey hey eh ei ay ah a ver bueno mira ok okay oh y pues este hoy".split())
+OYE = frozenset("oye oyye oie oy o oh ho hoy".split())
+GLUED = OYE | {"e", "es", "a", "ey", "hey"}
 
 
 def sound(word: str) -> str:
@@ -71,6 +73,17 @@ def one_off(a: str, b: str) -> bool:
     while tail < short - head and a[-1 - tail] == b[-1 - tail]:
         tail += 1
     return max(len(a), len(b)) - head - tail <= 1
+
+
+def unglue(words: list[str], phrase: list[str]) -> list[str]:
+    name, out = phrase[-1], list(words)
+    for i, word in enumerate(words):
+        if word.endswith(name) and word[: -len(name)] in GLUED and all(w in ATTENTION or w in OYE for w in words[:i]):
+            out[i] = name if len(phrase) == 1 or i else f"{phrase[0]}{name}" if word[: -len(name)] in OYE else name
+            break
+    if len(phrase) == 2 and phrase[0] == "oye" and len(out) > 1 and out[0] in OYE and out[1] == name:
+        out[0] = "oye"
+    return out
 
 
 @dataclass
@@ -124,7 +137,7 @@ class WakeMatcher:
 
     def match_one(self, text: str) -> Wake:
         raw = re.sub(r"[.,;:!?¡¿]", " ", text).split()
-        words = [normalize(w) for w in raw]
+        words = unglue([normalize(w) for w in raw], self.phrase.split())
         hits: list[tuple[int, int, int, bool]] = []
         for start in range(len(words)):
             for end in {start + self.size - 1, start + self.size, start + self.size + 1}:
