@@ -420,6 +420,8 @@ class NotchFeed:
     async def step_day(self) -> None:
         show = self.day is not None and uses(pc_config(self.home), "dia", ("tiempo",))
         await self.put("day", self.day.pack() if show else None)
+        for line in self.day.due() if self.day is not None else ():
+            await self.announce({"kind": "reminder", "app": "Tu día", "title": line, "text": ""}, self.rules().recordatorios, line + ".", keep=True)
 
     async def step_away(self) -> None:
         back = self.away.step()

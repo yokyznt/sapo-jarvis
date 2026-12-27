@@ -82,6 +82,40 @@ def test_answers(desk):
     assert desk.dia.answer("chrome") == "Hoy no te vi usar chrome."
 
 
+def test_warns_once_when_the_time_is_reached_even_after_restarting(desk):
+    assert desk.dia.cap("minecraft", 1200) == "Va, te aviso cuando lleves 20 minutos hoy en minecraft."
+    desk.use(window("javaw.exe", "Minecraft 1.21"), 600)
+    desk.dia.flush()
+    assert desk.dia.due() == []
+    desk.dia = desk.open()
+    desk.use(window("javaw.exe", "Minecraft 1.21"), 660)
+    assert desk.dia.due() == ["Ya llevas 21 minutos en Minecraft"]
+    assert desk.dia.due() == []
+    assert desk.dia.cap("minecraft", 600) == "Hoy ya llevas 21 minutos en Minecraft."
+    assert desk.dia.cap("", 3600).endswith("hoy en la PC. Vas en 21 minutos.")
+    desk.date += timedelta(days=1)
+    desk.use(window("chrome.exe"), 7200)
+    assert desk.dia.due() == [] and desk.dia.caps == {}
+
+
+@pytest.mark.parametrize(("said", "app", "mins"), [
+    ("avísame cuando lleve 2 horas en minecraft", "minecraft", 120), ("oye sapo avisame si llevo mas de 1 hora jugando a roblox", "roblox", 60),
+    ("avisame cuando lleve media hora en youtube", "youtube", 30), ("dime cuando lleve 3 horas en la compu", "", 180), ("cuando lleve 2 horas en la pc me avisas", "", 120), ("avisame cuando pase de 2 horas en discord", "discord", 120),
+])
+def test_warning_asked(said, app, mins):
+    assert wants(said) == ("quick_private", {"kind": "dia_tope", "app": app, "minutes": mins})
+
+
+@pytest.mark.parametrize("said", ["avísame cuando lleve 2 horas en la escuela", "avisame cuando llegue ana", "avisame cuando acabe la descarga", "avisame cuando lleve la comida"])
+def test_warning_not_asked(said):
+    assert (wants(said) or ("", {}))[1].get("kind") != "dia_tope"
+
+
+def test_a_page_is_not_promised(desk):
+    assert "no páginas" in desk.dia.answer("youtube") and "no páginas" in desk.dia.cap("youtube", 1800)
+    assert desk.dia.caps == {}
+
+
 def test_a_broken_file_is_ignored():
     assert parse(None) == {} and parse({"x": {}, "2026-03-11": {"A": "1", "B": 5, "C": -1, "D": 1e9}, "2026-03-10": 3}) == {"2026-03-11": {"B": 5.0}}
 

@@ -278,9 +278,13 @@ async def test_the_day_is_sent_only_when_the_block_is_shown(feed, tmp_path):
         def pack(self):
             return {"total": 20, "apps": [["Chrome", 20]], "week": []}
 
+        def due(self):
+            return ["Ya llevas 20 minutos en Chrome"]
+
     feed.day = Day()
     await feed.step_day()
     assert feed.state["day"]["total"] == 20
+    assert feed.sent[-1]["title"] == "Ya llevas 20 minutos en Chrome" and feed.sent[-1]["kind"] == "reminder"
     (tmp_path / "config.json").write_text('{"pc": {"notch": "apagado"}}')
     await feed.step_day()
     assert feed.state["day"] is None

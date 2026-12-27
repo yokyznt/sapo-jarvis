@@ -15,7 +15,7 @@ Call = tuple[str, dict[str, Any]]
 
 NO_WINDOW = 0x08000000
 MAX_LATER = 24 * 60
-PRIVATE = {"ausencia", "dia", "ip", "notas", "nota", "nota_borra", "descarga"}
+PRIVATE = {"ausencia", "dia", "dia_tope", "ip", "notas", "nota", "nota_borra", "descarga"}
 RISKY = {".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".reg", ".lnk", ".com", ".hta", ".msix", ".appx"}
 PARTIAL = {".crdownload", ".part", ".tmp", ".partial", ".ini"}
 BROWSERS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "arc")
@@ -164,6 +164,9 @@ def timer(span: str, what: str) -> Call | None:
 SPENT = re.compile(
     r"(?:cuanto(?: tiempo)?|cuantas horas) (?:(?:llevo|estuve|pase|he estado|he pasado)(?: (?P<a>hoy|ayer))? (?:en|jugando(?: a)?|usando)|(?:jugue|he jugado)(?: (?P<b>hoy|ayer))? a|(?:use|he usado)(?: (?P<c>hoy|ayer))?) (?P<app>[\w+.-]+(?: [\w+.-]+){0,3}?)(?: (?P<d>hoy|ayer))?"
 )
+CAP = re.compile(
+    rf"(?:(?:avisa|avisame|dime|recuerdame|echame un grito|grita|gritame) )?(?:cuando|si|en cuanto|al) (?:ya )?(?:lleve|llevo|cumpla|pase|paso|llegar|llegue)(?: de| a)?(?: ya)?(?: mas de)? (?P<span>{SPAN})(?: hoy)? (?:en|jugando(?: a)?|usando|de) (?P<app>[\w+.-]+(?: [\w+.-]+){{0,3}}?)(?: hoy)?(?: (?:me )?(?:avisa|avisame|avisas|dices))?"
+)
 NOT_SPENT = re.compile(r"(?:el|la|los|las|mi|mis|un|una|de|del|este|esta|esto|eso|casa|clase|clases|total|hoy|ayer|fila|espera|linea|llamada)\b")
 THE_PC = re.compile(rf"(?:{PC})")
 
@@ -178,6 +181,16 @@ def spent(t: str) -> Call | None:
     return None if NOT_SPENT.match(m["app"]) else ("quick_private", {"kind": "dia", "app": m["app"], "back": back})
 
 
+def capped(t: str) -> Call | None:
+    m = CAP.fullmatch(t)
+    mins = minutes(m["span"]) if m else None
+    if not m or not mins:
+        return None
+    if THE_PC.fullmatch(m["app"]):
+        return "quick_private", {"kind": "dia_tope", "app": "", "minutes": mins}
+    return None if NOT_SPENT.match(m["app"]) else ("quick_private", {"kind": "dia_tope", "app": m["app"], "minutes": mins})
+
+
 def wants(text: str) -> Call | None:
     t = clean(text)
     if not t or len(t) > 160:
@@ -185,7 +198,7 @@ def wants(text: str) -> Call | None:
     for rx, (name, args) in TABLE:
         if rx.fullmatch(t):
             return name, dict(args)
-    if call := spent(t):
+    if call := spent(t) or capped(t):
         return call
     if m := TIMER.fullmatch(t):
         return timer(m[1] or m[3], spoken(text, m[2]) if m[2] else "se acabó el tiempo")
@@ -489,6 +502,11 @@ class Quick:
         if self.box.dia is None:
             raise self.fail("todavía no llevo la cuenta")
         return self.box.dia.answer(str(a.get("app") or ""), int(a.get("back") or 0))
+
+    async def do_dia_tope(self, a, ask) -> str:
+        if self.box.dia is None:
+            raise self.fail("todavía no llevo la cuenta")
+        return self.box.dia.cap(str(a.get("app") or ""), float(a.get("minutes") or 0) * 60)
 
     async def do_ausencia(self, a, ask) -> str:
         if self.box.away is None:

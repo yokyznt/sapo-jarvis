@@ -22,6 +22,8 @@ SCREEN = 1800.0
 SAVE = 60.0
 NAMES = {"msedge": "Edge", "opera_gx": "Opera GX", "windowsterminal": "Terminal", "explorer": "Explorador", "code": "VS Code"}
 DAYS = "LMMJVSD"
+SITES = {"youtube", "facebook", "instagram", "tiktok", "twitter", "x", "reddit", "gmail", "netflix", "twitch", "chatgpt", "google", "pinterest", "wikipedia", "crunchyroll", "classroom", "mercadolibre", "amazon"}
+PAGES = "Solo cuento programas, no páginas: {} se suma al navegador."
 
 
 def label(fg: Foreground) -> str:
@@ -55,12 +57,20 @@ def parse(raw: Any) -> dict[str, dict[str, float]]:
     return out
 
 
+def match(app: str, apps: dict[str, float]) -> str:
+    want = normalize(app).replace(" ", "")
+    near = {a: s for a, s in apps.items() if (flat := normalize(a).replace(" ", "")) and (flat == want or min(len(flat), len(want)) > 2 and (want in flat or flat in want))}
+    return max(near, key=lambda a: near[a]) if near else ""
+
+
 class Dia:
     def __init__(self, path: Path | None = None, clock: Callable[[], float] = time.monotonic, today: Callable[[], date] = date.today) -> None:
         self.path = path or home_dir() / "dia.json"
         self.clock = clock
         self.today = today
-        self.days = parse(load_sealed(self.path).get("days"))
+        raw = load_sealed(self.path)
+        self.days = parse(raw.get("days"))
+        self.caps = parse(raw.get("caps"))
         self.app = ""
         self.at = clock()
         self.saved = self.at
@@ -70,6 +80,7 @@ class Dia:
     def trim(self) -> None:
         first = (self.today() - timedelta(days=KEEP - 1)).isoformat()
         self.days = {d: apps for d, apps in self.days.items() if d >= first}
+        self.caps = {d: caps for d, caps in self.caps.items() if d == self.today().isoformat()}
 
     def see(self, fg: Foreground | None, private: bool, idle: float) -> None:
         now = self.clock()
@@ -88,7 +99,34 @@ class Dia:
     def flush(self) -> None:
         if self.dirty and self.clock() - self.saved >= SAVE:
             self.saved, self.dirty = self.clock(), False
-            save_sealed(self.path, {"days": {d: {a: round(s) for a, s in apps.items() if s >= 1} for d, apps in self.days.items()}})
+            save_sealed(self.path, {"days": {d: {a: round(s) for a, s in apps.items() if s >= 1} for d, apps in self.days.items()}, "caps": self.caps})
+
+    def used(self, app: str) -> tuple[str, float]:
+        apps = self.on()
+        if not app:
+            return "la PC", sum(apps.values())
+        name = match(app, apps)
+        return name or app, apps.get(name, 0.0)
+
+    def cap(self, app: str, seconds: float) -> str:
+        name, now = self.used(app)
+        if not now and name.lower().replace(" ", "") in SITES:
+            return PAGES.format(name)
+        if now >= seconds:
+            return f"Hoy ya llevas {spoken(now)} en {name}."
+        self.caps.setdefault(self.today().isoformat(), {})[app or "la PC"] = seconds
+        self.dirty, self.saved = True, self.clock() - SAVE
+        return f"Va, te aviso cuando lleves {spoken(seconds)} hoy en {name}." + (f" Vas en {spoken(now)}." if now >= 60 else "")
+
+    def due(self) -> list[str]:
+        caps, out = self.caps.get(self.today().isoformat(), {}), []
+        for app, seconds in list(caps.items()):
+            name, now = self.used("" if app == "la PC" else app)
+            if now >= seconds:
+                del caps[app]
+                self.dirty = True
+                out.append(f"Ya llevas {spoken(now)} en {name}")
+        return out
 
     def on(self, back: int = 0) -> dict[str, float]:
         return self.days.get((self.today() - timedelta(days=back)).isoformat(), {})
@@ -106,12 +144,10 @@ class Dia:
     def answer(self, app: str = "", back: int = 0) -> str:
         day, apps = "Ayer" if back else "Hoy", self.on(back)
         if app:
-            want = normalize(app).replace(" ", "")
-            near = {a: s for a, s in apps.items() if (flat := normalize(a).replace(" ", "")) and (flat == want or min(len(flat), len(want)) > 2 and (want in flat or flat in want))}
-            if not near:
-                return f"{day} no te vi usar {app}."
-            name = max(near, key=lambda a: near[a])
-            return f"{day} {'estuviste' if back else 'llevas'} {spoken(near[name])} en {name}."
+            name = match(app, apps)
+            if not name and app.lower().replace(" ", "") in SITES:
+                return PAGES.format(app)
+            return f"{day} {'estuviste' if back else 'llevas'} {spoken(apps[name])} en {name}." if name else f"{day} no te vi usar {app}."
         total, top = sum(apps.values()), self.top(back, 3)
         if total < 60 or not top:
             return f"{day} casi no {'usaste' if back else 'has usado'} la PC."
