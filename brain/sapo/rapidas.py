@@ -18,7 +18,7 @@ Call = tuple[str, dict[str, Any]]
 NO_WINDOW = 0x08000000
 MAX_LATER = 24 * 60
 PATIENCE = 4.0
-PRIVATE = {"acomodo", "pesados", "ausencia", "dia", "dia_tope", "ip", "notas", "nota", "nota_borra", "descarga"}
+PRIVATE = {"pesados", "ausencia", "dia", "dia_tope", "ip", "notas", "nota", "nota_borra", "descarga"}
 RISKY = {".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".reg", ".lnk", ".com", ".hta", ".msix", ".appx"}
 PARTIAL = {".crdownload", ".part", ".tmp", ".partial", ".ini"}
 BROWSERS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "arc")
@@ -500,7 +500,10 @@ class Quick:
         await self.tell(await job)
 
     async def heaviest(self, root: Path, where: str) -> str:
-        top, whole = await self.box.call(self.doctor().heavy, root)
+        try:
+            top, whole = await self.doctor().heavy(root)
+        except (LookupError, OSError):
+            return f"No pude revisar {where}."
         if not top:
             return f"No hallé nada pesado en {where}."
         text = ", ".join(f"{n} con {gigas(b)} gigas" if b >= 1024**3 / 20 else f"{n} con {max(1, b >> 20)} megas" for n, b in top)

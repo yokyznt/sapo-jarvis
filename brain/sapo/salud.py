@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import asyncio
 import ctypes
+import json
 import os
+import subprocess
+import sys
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from .energia import commit, leaker, shortage
 
 GB = 2**30
+QUIETLY = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
 QUIET = {"system idle process", "system", "registry", "memory compression", "memcompression", ""}
 SHELL = {"explorer.exe", "dwm.exe", "csrss.exe", "winlogon.exe", "sihost.exe", "sapo.exe"}
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -125,52 +130,18 @@ def startup() -> list[str]:
     return sorted({n.removeprefix("electron.app.") for n in names}, key=str.lower)
 
 
-def scan(top: str, path: str) -> tuple[str, int, list[str]]:
-    size, below = 0, []
+async def heavy(root: Path) -> tuple[list[tuple[str, int]], bool]:
+    cmd = [sys.executable, "--pesados"] if getattr(sys, "frozen", False) else [sys.executable, "-m", "sapo.pesados"]
+    proc = await asyncio.create_subprocess_exec(*cmd, str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(Path(__file__).resolve().parent.parent), creationflags=QUIETLY)
     try:
-        with os.scandir(path) as entries:
-            for e in entries:
-                try:
-                    if e.is_symlink() or e.is_junction():
-                        continue
-                    if e.is_dir(follow_symlinks=False):
-                        below.append(e.path)
-                    else:
-                        size += e.stat(follow_symlinks=False).st_size
-                except OSError:
-                    continue
-    except OSError:
-        pass
-    return top, size, below
-
-
-def heavy(root: Path, seconds: float = 300.0, clock: Any = time.monotonic) -> tuple[list[tuple[str, int]], bool]:
-    until, sizes = clock() + seconds, {}
-    try:
-        tops = list(os.scandir(root))
-    except OSError:
-        return [], True
-    with ThreadPoolExecutor(8) as pool:
-        jobs = set()
-        for e in tops:
-            try:
-                if e.is_symlink() or e.is_junction():
-                    continue
-                if e.is_dir(follow_symlinks=False):
-                    jobs.add(pool.submit(scan, e.name, e.path))
-                else:
-                    sizes[e.name] = e.stat(follow_symlinks=False).st_size
-            except OSError:
-                continue
-        while jobs and clock() <= until:
-            done, jobs = wait(jobs, 0.5, FIRST_COMPLETED)
-            for job in done:
-                top, size, below = job.result()
-                sizes[top] = sizes.get(top, 0) + size
-                jobs |= {pool.submit(scan, top, path) for path in below}
-        whole = not jobs
-        pool.shutdown(cancel_futures=True)
-    return sorted(((n, s) for n, s in sizes.items() if s), key=lambda i: -i[1])[:4], whole
+        out, _ = await asyncio.wait_for(proc.communicate(), 360)
+        found = json.loads(out)
+        return [(str(n), int(b)) for n, b in found["top"]], bool(found["whole"])
+    except (TimeoutError, ValueError, KeyError) as e:
+        raise LookupError("no pude revisar el disco") from e
+    finally:
+        if proc.returncode is None:
+            proc.kill()
 
 
 class Health:

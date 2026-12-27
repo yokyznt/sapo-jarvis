@@ -1,5 +1,4 @@
 import asyncio
-import threading
 from unittest.mock import MagicMock
 
 import pytest
@@ -8,7 +7,9 @@ from sapo.acomodo import Acomodos, fit
 from sapo.despacho import despachar
 from sapo.pc import Window
 from sapo.rapidas import wants
-from sapo.salud import heavy, verdict
+from sapo.pesados import heavy
+from sapo.salud import heavy as apart
+from sapo.salud import verdict
 from sapo.tools import Toolbox
 
 GB = 2**30
@@ -198,10 +199,10 @@ async def test_stuck_apps_are_closed_only_with_permission(box):
 
 async def test_a_long_disk_scan_answers_now_and_tells_later(box, monkeypatch):
     monkeypatch.setattr("sapo.rapidas.PATIENCE", 0.02)
-    gate, told = threading.Event(), []
+    gate, told = asyncio.Event(), []
 
-    def heavy(_root):
-        gate.wait(5)
+    async def heavy(_root):
+        await gate.wait()
         return [("Juegos", 60 * GB)], True
 
     async def tell(text):
@@ -214,6 +215,17 @@ async def test_a_long_disk_scan_answers_now_and_tells_later(box, monkeypatch):
     gate.set()
     await box.quick.scanning
     assert told == ["Lo que más ocupa en el disco D: Juegos con 60 gigas."]
+
+
+async def test_the_scan_runs_in_its_own_process(tmp_path):
+    (tmp_path / "ñandú").mkdir()
+    (tmp_path / "ñandú" / "x").write_bytes(b"1" * 500)
+    assert await apart(tmp_path) == ([("ñandú", 500)], True)
+
+
+async def test_layout_answers_skip_the_model(box):
+    assert (await do(box, "que acomodos tengo")).text.startswith("exacto: ")
+    assert (await do(box, "guarda este acomodo como tarea")).text.startswith("exacto: ")
 
 
 def test_heavy_adds_up_folders(tmp_path):
