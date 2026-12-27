@@ -109,7 +109,9 @@ class Listener:
         kws: Any = None,
         cold: Callable[[], bool] | None = None,
         warm: Callable[[], None] | None = None,
+        sense: Callable[[], int] | None = None,
     ) -> None:
+        self.sense = sense
         self.cold = cold or (lambda: False)
         self.warm = warm or (lambda: None)
         self.vad = vad
@@ -142,6 +144,7 @@ class Listener:
         self.exact_pool = Worker("stt-preciso")
         self.exact: tuple[int, int, Future] | None = None
         self.sure = False
+        self.hint: tuple[int, bool] | None = None
         self.fired: int | None = None
         self.peeked: tuple[int | None, int] = (None, 0)
         self.midway = False
@@ -259,6 +262,7 @@ class Listener:
             self.fired = None
             self.loose = self.loose or self.woke is not None
             self.woke = None
+            self.hint = None
 
     def drop(self) -> None:
         if self.spec is not None:
@@ -449,6 +453,8 @@ class Listener:
         start, audio = found
         if self.woke == start:
             return []
+        if self.hint is not None and self.hint[0] != start:
+            self.hint = None
         out: list[dict[str, Any]] = []
         if self.spec is not None and self.spec[0][0] == start and self.spec[2].done() and self.named(self.spec[2]):
             self.woke = start
@@ -461,11 +467,14 @@ class Listener:
                 text = job.result()
             except Exception:
                 text = ""
+            self.tune()
             hit = self.wake.match(text)
             if key == start and hit.found and not (hit.last and self.midway):
                 self.woke = start
                 log.info("palabra clave oída a media frase")
                 return self.notify(listening(True))
+            if key == start and self.wake.sense > 0 and (hit.found or hit.kind == "parece"):
+                self.hint = (start, hails(text))
         size = len(audio)
         if self.early is None and (0.9 if talking else 0.5) * RATE <= size <= (2.2 if talking else 4) * RATE:
             last = self.peeked
@@ -481,6 +490,14 @@ class Listener:
         return self.wake.match(job.result()).found
 
     def refresh(self) -> None:
+        self.rename()
+        self.tune()
+
+    def tune(self) -> None:
+        if self.sense is not None:
+            self.wake.sense = self.sense()
+
+    def rename(self) -> None:
         if self.phrase is None:
             return
         try:
@@ -541,6 +558,7 @@ class Listener:
             self.early[2].cancel()
             self.early = None
         result = self.handle(segment, woke is not None)
+        self.hint = None
         if woke is not None and not self.armed and not self.prefix and not any(m.get("type") == "chat" for m in result):
             result = result + [listening(False, True)]
         return result
@@ -549,11 +567,13 @@ class Listener:
         hit = self.wake.match(text)
         if hit.found:
             return Wake(True, wanted(hit), hit.score, last=hit.last)
+        if hit.kind == "parece":
+            return Wake(bool(hit.before or order(hit.rest)), hit.rest, 0.0, "parece", hit.before, hit.last)
         if hit.kind == "mencion" and len(hit.before.split()) == 1 and order(hit.rest):
             return Wake(True, hit.rest, hit.score)
         if hit.kind == "quiza" and not hit.before and (woke or self.precise is None) and order(hit.rest):
             return Wake(True, hit.rest, hit.score)
-        kind = order(text) if woke else ""
+        kind = order(text) if woke and not self.wake.someone(text) else ""
         if not kind:
             return hit
         raw = text.split()
@@ -565,10 +585,10 @@ class Listener:
 
     def arbitrate(self, segment: np.ndarray, text: str, woke: bool) -> tuple[str, Wake]:
         hit = self.addressed(text, woke and self.sure)
-        if hit.found or self.sure:
+        if self.sure or (hit.found and hit.kind != "parece"):
             return text, hit
         words = " ".join(text.split()[:3])
-        if not woke and not hit.kind and not hails(words) and self.wake.close(words) < 0.5 and not order(text):
+        if not woke and self.hint is None and not hit.kind and not hails(words) and self.wake.close(words) < 0.5 and not order(text):
             return text, hit
         if self.confirm is not None:
             try:
@@ -577,11 +597,36 @@ class Listener:
                 log.info("stt preciso falló: %r", e)
                 better = ""
             if better and not foreign(better):
+                again = self.addressed(better, woke)
+                if again.kind == "parece" and self.wake.someone(text):
+                    return text, Wake(False, text)
+                if not again.found and self.resembles(hit, better):
+                    log.info("me sonó a mi nombre")
+                    return text, hit
                 self.sure = True
-                return better, self.addressed(better, woke)
-        if woke and hit.kind:
+                return better, again if again.found else self.recall(better) or again
+        if woke and hit.kind and not self.wake.someone(text):
             return text, Wake(True, hit.rest, hit.score)
-        return text, hit
+        return text, hit if hit.found else self.recall(text) or hit
+
+    def recall(self, text: str) -> Wake | None:
+        raw = text.split()
+        if self.hint is None or not raw or self.wake.match(text).kind == "mencion" or self.wake.denied(text):
+            return None
+        for skip in range(min(3, len(raw))):
+            rest = mend(" ".join(raw[skip:]))
+            if order(rest):
+                log.info("mi nombre se oyó al principio de la frase")
+                return Wake(True, rest)
+        if not self.hint[1]:
+            return None
+        log.info("mi nombre se oyó al principio de la frase")
+        return Wake(True, " ".join(raw[2:]) if hails(text) else text)
+
+    def resembles(self, hit: Wake, better: str) -> bool:
+        if not hit.found or hit.kind != "parece" or self.wake.match(better).kind == "mencion" or self.wake.denied(better):
+            return False
+        return hails(better) or bool(order(hit.rest))
 
     def follows(self, segment: np.ndarray, text: str) -> str:
         fired, self.fired = self.fired, None
@@ -1230,7 +1275,7 @@ def build_kws(conf: LiveConfig) -> Any:
     try:
         from .kws import Kws
 
-        return Kws(v.wake_model, v.wake_threshold)
+        return Kws(v.wake_model)
     except Exception as e:
         log.warning("no pude cargar el modelo oww (%r), uso activación por texto", e)
         return None
@@ -1279,7 +1324,7 @@ async def run(args: argparse.Namespace) -> None:
         if conf.voice.engine == "local":
             voice.local.warm()
 
-    listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact, confirm=confirm, kws=build_kws(conf), cold=cold, warm=warm)
+    listener = Listener(vad, stt, WakeMatcher(phrase()), timeout=args.espera, phrase=phrase, precise=exact, confirm=confirm, kws=build_kws(conf), cold=cold, warm=warm, sense=lambda: conf.voice.wake_sense)
     threading.Thread(target=rest, args=([m for m in (precise, voice.local) if m is not None],), name="reposo", daemon=True).start()
 
     def barge_text(samples: np.ndarray) -> str:
@@ -1346,6 +1391,9 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
         while True:
             talking, chunk = await loop.run_in_executor(None, next_chunk)
             if talking:
+                if gate is not None and not state["barged"] and await loop.run_in_executor(None, gate.called):
+                    await interrupt()
+                    continue
                 if chunk is not None and not state["barged"] and await loop.run_in_executor(None, barge.feed, chunk):
                     if barge.shut:
                         barge.shut = False

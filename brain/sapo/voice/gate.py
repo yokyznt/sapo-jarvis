@@ -15,6 +15,9 @@ def listening(on: bool, soft: bool = False) -> dict[str, Any]:
     return {"type": "listening", "on": on, "soft": True} if soft else {"type": "listening", "on": on}
 
 
+TAP = 0.4
+
+
 class Gate:
     def __init__(
         self,
@@ -33,6 +36,10 @@ class Gate:
         self.every = every
         self.mode = "siempre"
         self.held = False
+        self.since = 0.0
+        self.busy = False
+        self.spoke = False
+        self.cut = False
         self.checked = float("-inf")
 
     def refresh(self) -> None:
@@ -49,23 +56,38 @@ class Gate:
         self.refresh()
         return listen_state(self.conf, self.now())
 
+    def called(self) -> bool:
+        self.cut = self.state() != "apagado" and bool(self.ptt_down())
+        return self.cut
+
     def press(self) -> list[dict[str, Any]]:
+        self.busy = not self.cut and bool(self.listener.armed or self.listener.prefix)
+        self.spoke = False
+        self.since = self.clock()
+        self.listener.armed_until = None
+        self.listener.chatting = False
+        self.listener.prefix = ""
         self.listener.reset()
         self.listener.direct = True
         self.held = True
         return self.listener.notify(listening(True))
 
-    def release(self) -> list[dict[str, Any]]:
+    def release(self, tap: bool = True) -> list[dict[str, Any]]:
         out = self.listener.flush()
         self.listener.direct = False
         self.held = False
         self.listener.reset()
+        quick = self.clock() - self.since < TAP
+        if tap and quick and not self.busy and not self.spoke and not out:
+            self.listener.armed_until = self.listener.clock() + self.listener.timeout
+            log.info("me llamaron con la tecla")
+            return out
         return out + self.listener.notify(listening(False))
 
     def change(self, old: str, new: str) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         if self.held:
-            out += self.release()
+            out += self.release(False)
         if new == "apagado":
             was = self.listener.armed or self.listener.prefix
             self.listener.armed_until = None
@@ -86,14 +108,16 @@ class Gate:
             out += self.change(old, mode)
         if mode == "apagado":
             return out
-        if mode == "ptt":
-            down = bool(self.ptt_down())
-            if down and not self.held:
-                out += self.press()
-            elif not down and self.held:
-                out += self.release()
-            if not self.held:
-                return out
+        down = bool(self.ptt_down())
+        if down and not self.held:
+            out += self.press()
+        elif not down and self.held:
+            out += self.release()
+        self.cut = self.cut and down
+        if mode == "ptt" and not self.held and not self.listener.engaged:
+            return out
         if chunk is None:
             return out + self.listener.tick()
-        return out + self.listener.feed(chunk)
+        heard = self.listener.feed(chunk)
+        self.spoke = self.spoke or any(m.get("type") == "chat" for m in heard)
+        return out + heard

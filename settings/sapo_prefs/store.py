@@ -15,7 +15,7 @@ PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramien
 DEFAULTS = {
     "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_contenido": {}, "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},
     "brain": {"provider": "gemini", "personality": "sarcastico", "accent": "mexicano", "chatty": False, "router": True, "comment_minutes": 10, "ambient": True, "attention": True, "vision": True, "hermes": True, "clip_history": True, "ia_usage": True, "blacklist": BLACKLIST},
-    "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_threshold": 0.9, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "gemini_speed": 1.0, "mic": ""},
+    "voice": {"enabled": True, "listen": "siempre", "ptt_key": "F9", "wake": "oye sapo", "wake_engine": "texto", "wake_sense": 60, "quiet_hours": "", "stt": "rapido", "engine": "gemini", "voice": "Zephyr", "pitch": 2.5, "speed": 1.08, "gemini_speed": 1.0, "mic": ""},
     "startup": {"autostart": False, "command": "", "tour": "pendiente"},
     "clips": {"enabled": False, "method": "native", "seconds": 30, "folder": ""},
     "phone": {"enabled": False},
@@ -38,7 +38,7 @@ def config_path() -> Path:
 ROOT_KEYS = {
     "pc": ("skin", "energy", "size", "monitor", "notch", "pin", "sounds", "volume"),
     "brain": ("provider", "personality", "persona", "chatty", "router", "comment_minutes", "ambient", "attention", "vision", "blacklist"),
-    "voice": ("listen", "wake", "wake_engine", "wake_threshold", "quiet_hours", "stt", "engine", "pitch", "speed", "gemini_speed", "mic"),
+    "voice": ("listen", "wake", "wake_engine", "wake_sense", "quiet_hours", "stt", "engine", "pitch", "speed", "gemini_speed", "mic"),
     "startup": ("autostart",),
 }
 KOKORO = re.compile(r"^[a-z]{2}_[a-z]+$")
@@ -304,24 +304,49 @@ def _wake(v):
     return v.lower()
 
 
-PTT_NAMED = {"alt derecho", "altgr", "ralt", "xbutton1", "xbutton2", "mouse4", "mouse5", "pausa", "pause", "insert", "home", "inicio", "end", "fin"}
+PTT_NAMED = {
+    "alt derecho": "Alt derecho", "altgr": "Alt derecho", "ralt": "Alt derecho",
+    "xbutton1": "Botón lateral 1", "mouse4": "Botón lateral 1", "botón lateral 1": "Botón lateral 1", "boton lateral 1": "Botón lateral 1",
+    "xbutton2": "Botón lateral 2", "mouse5": "Botón lateral 2", "botón lateral 2": "Botón lateral 2", "boton lateral 2": "Botón lateral 2",
+    "pausa": "Pausa", "pause": "Pausa", "bloq despl": "Bloq despl", "scrolllock": "Bloq despl",
+    "insert": "Insert", "home": "Inicio", "inicio": "Inicio", "end": "Fin", "fin": "Fin",
+}
+PTT_MODS = {"ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "Shift", "mayús": "Shift", "mayus": "Shift", "win": "Win", "windows": "Win"}
+PTT_ORDER = ("Ctrl", "Alt", "Shift", "Win")
+PTT_TAKEN = {
+    "Ctrl+Shift+Espacio": "abre el chat del sapo",
+    "Ctrl+Alt+C": "llama al cursor del sapo",
+    "Ctrl+Alt+S": "calma o despierta al sapo",
+    "Ctrl+Alt+Q": "cierra al sapo",
+    "Alt+F4": "cierra ventanas",
+}
 
 
 def _ptt_key(v):
-    v = " ".join(_text(30)(v).split())
-    low = v.lower()
-    if not low:
+    parts = [" ".join(p.split()) for p in _text(40)(v).lower().split("+")]
+    last = parts[-1]
+    if not last:
         raise ValueError("elige una tecla")
-    parts = {p for p in low.replace("+", " ").split()}
-    if "+" in low or parts & {"ctrl", "control", "shift", "space", "espacio"}:
-        raise ValueError("usa una sola tecla; Ctrl+Shift+Espacio ya lo usa el sapo")
-    if low in PTT_NAMED:
-        return v
-    if low.startswith("f") and low[1:].isdigit() and 1 <= int(low[1:]) <= 24:
-        return "F" + low[1:]
-    if len(low) == 1 and low.isascii() and low.isalnum():
-        return low.upper()
-    raise ValueError("tecla no válida; prueba F9, una letra o Alt derecho")
+    mods = [PTT_MODS.get(p) for p in parts[:-1]]
+    if None in mods or len(set(mods)) != len(mods):
+        raise ValueError("combinación no válida; prueba Ctrl+Alt+J")
+    typed = last in ("space", "espacio") or len(last) == 1 and last.isascii() and last.isalnum()
+    if last in PTT_NAMED:
+        key = PTT_NAMED[last]
+    elif last[0] == "f" and last[1:].isdigit() and 1 <= int(last[1:]) <= 24:
+        key = "F" + str(int(last[1:]))
+    elif typed:
+        key = "Espacio" if len(last) > 1 else last.upper()
+    else:
+        raise ValueError("tecla no válida; prueba F9, Alt derecho o Ctrl+Alt+J")
+    if typed and set(mods) <= {"Shift"}:
+        raise ValueError(f"{key} sola se activaría al escribir; combínala, por ejemplo Ctrl+Alt+{key}")
+    if typed and len(mods) == 1 and mods[0] in ("Ctrl", "Win"):
+        raise ValueError(f"{mods[0]}+{key} ya lo usan otras apps; agrega Alt o Shift")
+    name = "+".join([m for m in PTT_ORDER if m in mods] + [key])
+    if name in PTT_TAKEN:
+        raise ValueError(f"{name} ya {PTT_TAKEN[name]}")
+    return name
 
 
 def _clock(v: str) -> str:
@@ -400,7 +425,7 @@ SCHEMA = {
         "ptt_key": _ptt_key,
         "wake": _wake,
         "wake_engine": _choice("texto", "oww"),
-        "wake_threshold": _number(0.5, 0.99),
+        "wake_sense": _number(0, 100, integer=True),
         "quiet_hours": _quiet,
         "stt": _choice("preciso", "rapido"),
         "engine": _choice("gemini", "local"),

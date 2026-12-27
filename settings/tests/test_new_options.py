@@ -24,7 +24,7 @@ def test_new_defaults(sapo_home):
     assert cfg["brain"]["ambient"] is True
     assert cfg["voice"]["listen"] == "siempre"
     assert cfg["voice"]["wake_engine"] == "texto"
-    assert cfg["voice"]["wake_threshold"] == 0.9
+    assert cfg["voice"]["wake_sense"] == 60
     assert cfg["voice"]["quiet_hours"] == ""
     assert cfg["pc"]["notch"] == "principal"
 
@@ -34,12 +34,12 @@ def test_new_keys_go_to_their_section(sapo_home):
     api = Api()
     assert api.set("brain", "chatty", True)["ok"]
     assert api.set("voice", "wake_engine", "oww")["ok"]
-    assert api.set("voice", "wake_threshold", 0.75)["ok"]
+    assert api.set("voice", "wake_sense", 80)["ok"]
     assert api.set("voice", "quiet_hours", "23:00-7:30")["value"] == "23:00-07:30"
     assert api.set("pc", "notch", "arriba")["ok"]
     data = read_config(sapo_home)
     assert data["brain"] == {"chatty": True}
-    assert data["voice"] == {"wake_engine": "oww", "wake_threshold": 0.75, "quiet_hours": "23:00-07:30"}
+    assert data["voice"] == {"wake_engine": "oww", "wake_sense": 80, "quiet_hours": "23:00-07:30"}
     assert data["pc"] == {"futuro": 1, "notch": "arriba"}
     assert data["x"] == {"y": 2}
     assert not (sapo_home / "config.json.tmp").exists()
@@ -47,8 +47,8 @@ def test_new_keys_go_to_their_section(sapo_home):
 
 @pytest.mark.parametrize("section,key,value", [
     ("voice", "wake_engine", "porcupine"),
-    ("voice", "wake_threshold", 0.3),
-    ("voice", "wake_threshold", 1.0),
+    ("voice", "wake_sense", -1),
+    ("voice", "wake_sense", 101),
     ("voice", "quiet_hours", "25:00-07:00"),
     ("voice", "quiet_hours", "23:00"),
     ("voice", "quiet_hours", "07:00-07:00"),
@@ -82,12 +82,28 @@ def test_ptt_key_default_and_validation(sapo_home):
     assert store.effective()["voice"]["ptt_key"] == "F9"
     api = Api()
     assert api.set("voice", "ptt_key", "f10")["value"] == "F10"
-    assert api.set("voice", "ptt_key", "k")["value"] == "K"
     assert api.set("voice", "ptt_key", "Alt derecho")["value"] == "Alt derecho"
-    assert api.set("voice", "ptt_key", "XBUTTON1")["value"] == "XBUTTON1"
-    for bad in ("Ctrl+Shift+Space", "ctrl shift espacio", "space", "F25", "", "a+b", "hola"):
-        assert not api.set("voice", "ptt_key", bad)["ok"]
-    assert read_config(sapo_home)["voice"]["ptt_key"] == "XBUTTON1"
+    assert api.set("voice", "ptt_key", "XBUTTON1")["value"] == "Botón lateral 1"
+    for bad in ("Ctrl+Shift+Space", "ctrl shift espacio", "space", "F25", "", "a+b", "hola", "k", "Shift+K", "Ctrl+C", "Win+L", "Ctrl+Ctrl+J", "Ctrl+", "Alt+F4"):
+        assert not api.set("voice", "ptt_key", bad)["ok"], bad
+    assert read_config(sapo_home)["voice"]["ptt_key"] == "Botón lateral 1"
+
+
+@pytest.mark.parametrize("given,kept", [
+    ("ctrl+alt+j", "Ctrl+Alt+J"),
+    ("Shift+Ctrl+k", "Ctrl+Shift+K"),
+    ("alt + espacio", "Alt+Espacio"),
+    ("control+f8", "Ctrl+F8"),
+    ("ctrl+Botón lateral 2", "Ctrl+Botón lateral 2"),
+    ("alt+inicio", "Alt+Inicio"),
+])
+def test_key_combinations_are_kept_in_one_form(sapo_home, given, kept):
+    assert Api().set("voice", "ptt_key", given)["value"] == kept
+
+
+def test_key_already_used_by_the_frog_says_so(sapo_home):
+    r = Api().set("voice", "ptt_key", "Ctrl+Alt+S")
+    assert not r["ok"] and "calma o despierta" in r["error"]
 
 
 def test_listen_mode_rejects_unknown(sapo_home):

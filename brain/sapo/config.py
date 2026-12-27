@@ -194,7 +194,7 @@ class VoiceConfig:
     stt: str = "rapido"
     wake_engine: str = "texto"
     wake_model: str = "tools/wake/salida/oye_sapo.onnx"
-    wake_threshold: float = 0.9
+    wake_sense: int = 60
     listen: str = "siempre"
     quiet_hours: str = ""
     ptt_key: str = "F9"
@@ -233,7 +233,10 @@ class VoiceConfig:
                 break
         if isinstance(raw.get("enabled"), bool):
             values["enabled"] = raw["enabled"]
-        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("gemini_speed", 0.5, 2), ("live_timeout", 5, 120), ("wake_threshold", 0.05, 1)):
+        sense = raw.get("wake_sense")
+        if isinstance(sense, (int, float)) and not isinstance(sense, bool) and 0 <= sense <= 100:
+            values["wake_sense"] = int(sense)
+        for key, low, high in (("pitch", -12, 12), ("speed", 0.5, 2), ("gemini_speed", 0.5, 2), ("live_timeout", 5, 120)):
             v = raw.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high:
                 values[key] = float(v)

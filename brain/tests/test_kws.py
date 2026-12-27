@@ -62,11 +62,11 @@ def test_missing_model_raises(tmp_path):
 
 def test_config_parse():
     d = VoiceConfig.parse({})
-    assert (d.wake_engine, d.wake_threshold) == ("texto", 0.9)
-    v = VoiceConfig.parse({"wake_engine": " OWW ", "wake_model": "x.onnx", "wake_threshold": 0.7})
-    assert (v.wake_engine, v.wake_model, v.wake_threshold) == ("oww", "x.onnx", 0.7)
-    bad = VoiceConfig.parse({"wake_engine": "otro", "wake_threshold": 5, "wake_model": " "})
-    assert (bad.wake_engine, bad.wake_threshold) == ("texto", 0.9)
+    assert (d.wake_engine, d.wake_sense) == ("texto", 60)
+    v = VoiceConfig.parse({"wake_engine": " OWW ", "wake_model": "x.onnx", "wake_sense": 80})
+    assert (v.wake_engine, v.wake_model, v.wake_sense) == ("oww", "x.onnx", 80)
+    bad = VoiceConfig.parse({"wake_engine": "otro", "wake_sense": 500, "wake_model": " "})
+    assert (bad.wake_engine, bad.wake_sense) == ("texto", 60)
     assert bad.wake_model == d.wake_model
 
 
