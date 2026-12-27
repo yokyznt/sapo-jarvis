@@ -126,6 +126,7 @@ class LiveSession:
         self.down_until = 0.0
         self.fails = 0
         self.last_said = ""
+        self.partial = ""
         self.last_score = 1.0
         self.lock = threading.Lock()
         self.stopped = threading.Event()
@@ -268,7 +269,7 @@ class LiveSession:
         ws.send(json.dumps({"realtimeInput": {"text": text}}))
         start = time.monotonic()
         said: list[str] = []
-        self.last_said, self.last_score = "", 1.0
+        self.last_said, self.partial, self.last_score = "", "", 1.0
         carry = b""
         heard = False
         stale = skip = self.pending
@@ -296,6 +297,7 @@ class LiveSession:
                     yield np.frombuffer(raw[:n], dtype="<i2").astype(np.float32) / 32768.0
             if "outputTranscription" in sc and not stale:
                 said.append(sc["outputTranscription"].get("text", ""))
+                self.partial = "".join(said)
             if sc.get("interrupted"):
                 stale = False
             if sc.get("turnComplete") and skip:
@@ -328,6 +330,11 @@ def reads(text: str, said: str) -> float:
         return 0.0
     head = wt[: len(ws)] if len(ws) >= 2 else wt
     return max(SequenceMatcher(None, wt, ws).ratio(), SequenceMatcher(None, head, ws).ratio())
+
+
+def begins(text: str, said: str, need: int = 4) -> bool:
+    head, got = words(text)[:need], words(spoken(said))
+    return len(head) == need and got[:need] == head
 
 
 HOP, WIN = 480, 960

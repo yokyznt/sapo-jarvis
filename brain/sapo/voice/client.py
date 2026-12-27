@@ -28,7 +28,7 @@ from .fin import bare, commands, completes, continues, doubtful, hold, mend, ord
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, hails, normalize
-from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, TtsCache, TtsError, Voice, at_rate, mouth_levels, reader, review
+from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, TtsCache, TtsError, Voice, at_rate, begins, mouth_levels, reader, review, words
 from .warp import Warp
 from .worker import Worker
 
@@ -45,6 +45,10 @@ TALK = 8.0
 OUT_LATENCY = 0.12
 OUT_TAIL = 0.35
 TAKES = 3
+EARLY_AUDIO = 0.5
+EARLY_AHEAD = 1.2
+EARLY_PACE = 0.066
+EARLY_REST = 0.3
 LEAD = 0.6
 ECHO_PEAK = 0.27
 LIMIT = 15.0
@@ -847,6 +851,32 @@ def open_output(device: int | str | None) -> Callable[[int], Any]:
     return make
 
 
+class Early:
+    def __init__(self, text: str, blocks: queue.Queue, clock: Callable[[], float] = time.monotonic) -> None:
+        self.text, self.blocks, self.clock = text, blocks, clock
+        self.level = acting.Level()
+        self.on = False
+        self.since = 0.0
+        self.sent = 0
+
+    def put(self, samples: np.ndarray, last: bool = False) -> None:
+        piece = samples[self.sent :]
+        self.sent += piece.size
+        out = self.level.feed(piece, last)
+        if out.size:
+            self.blocks.put(out)
+
+    def feed(self, got: list[np.ndarray], size: int, said: str) -> None:
+        if not self.on:
+            if size < EARLY_AUDIO * GEMINI_RATE or not begins(self.text, said):
+                return
+            self.on, self.since = True, self.clock()
+            self.blocks.put(caption(self.text, len(" ".join(words(self.text))) * EARLY_PACE + len(re.findall(r"[,;:.!?](?=\s)", self.text)) * EARLY_REST))
+        ahead = int((self.clock() - self.since + EARLY_AHEAD) * GEMINI_RATE)
+        if min(ahead, size) - self.sent >= GEMINI_RATE // 10:
+            self.put(np.concatenate(got)[:ahead])
+
+
 class Speaker:
     def __init__(
         self,
@@ -997,11 +1027,18 @@ class Speaker:
                 if phrase is None:
                     break
                 text, waiting = phrase
-                blocks = list(self.drain(waiting, gen))
+                pace = 1.0 if self.local() else self.speed()
+                coming = self.drain(waiting, gen)
+                first = next(coming, None)
+                if isinstance(first, dict):
+                    self.on_mouth({**first, "seconds": round(first["seconds"] / pace, 2)})
+                    self.play_blocks(self.tuned(coming), GEMINI_RATE, gen)
+                    continue
+                blocks = [] if first is None else [first, *coming]
                 if self.gen != gen:
                     self.cut()
                     break
-                self.on_mouth(caption(text, sum(b.size for b in blocks) / GEMINI_RATE / (1.0 if self.local() else self.speed())))
+                self.on_mouth(caption(text, sum(b.size for b in blocks) / GEMINI_RATE / pace))
                 self.play_blocks(self.tuned(blocks), GEMINI_RATE, gen)
             if self.talking and self.gen == gen:
                 self.stream(GEMINI_RATE).write(np.zeros((int(GEMINI_RATE * OUT_TAIL), 1), dtype=np.float32))
@@ -1080,31 +1117,39 @@ class Speaker:
         finally:
             blocks.put(None)
 
-    def once(self, text: str, gen: int, turn: int) -> tuple[np.ndarray, float] | None:
+    def once(self, text: str, gen: int, turn: int, early: Early | None = None) -> tuple[np.ndarray, float] | None:
         live, busy = self.lanes[turn % len(self.lanes)]
         limit = int(acting.longest(text) * GEMINI_RATE)
         got: list[np.ndarray] = []
         size = 0
         with busy:
-            with closing(live.speak(text)) as stream:
-                for block in stream:
-                    if self.gen != gen:
-                        return None
-                    got.append(block)
-                    size += block.size
-                    if size > limit:
-                        log.warning("live se alargó, corto en %.1f s", size / GEMINI_RATE)
-                        break
+            try:
+                with closing(live.speak(text)) as stream:
+                    for block in stream:
+                        if self.gen != gen:
+                            return None
+                        got.append(block)
+                        size += block.size
+                        if early is not None:
+                            early.feed(got, size, getattr(live, "partial", ""))
+                        if size > limit:
+                            log.warning("live se alargó, corto en %.1f s", size / GEMINI_RATE)
+                            break
+            except TtsError as e:
+                if early is None or not early.on:
+                    raise
+                log.warning("la voz se cortó a media frase: %s", e)
+                return np.concatenate(got), 0.35
             said, score = getattr(live, "last_said", ""), live.last_score
         return review(text, np.concatenate(got), said, score) if got else (np.zeros(0, dtype=np.float32), 0.0)
 
-    def read(self, text: str, gen: int, patience: float, turn: int = 0) -> tuple[np.ndarray, float]:
+    def read(self, text: str, gen: int, patience: float, turn: int = 0, early: Early | None = None) -> tuple[np.ndarray, float]:
         until = time.monotonic() + patience
         best, kept, takes = -1.0, np.zeros(0, dtype=np.float32), 0
         while self.gen == gen and takes < TAKES:
             turn += 1
             try:
-                take = self.once(text, gen, turn - 1)
+                take = self.once(text, gen, turn - 1, early)
             except NoVoice:
                 raise
             except TtsError:
@@ -1118,6 +1163,8 @@ class Speaker:
                 return kept[:0], 0.0
             takes += 1
             samples, grade = take
+            if early is not None and early.on:
+                return samples, grade
             if samples.size and grade > best:
                 best, kept = grade, samples
             if grade >= 1.0:
@@ -1140,8 +1187,9 @@ class Speaker:
             blocks.put(hit[0])
             self.last_engine = "cache"
             return True
+        early = Early(text, blocks) if turn == 0 else None
         try:
-            samples, grade = self.read(text, gen, patience, turn)
+            samples, grade = self.read(text, gen, patience, turn, early)
         except TtsError as e:
             log.warning("no hablo esta vez: %s", e)
             return False
@@ -1151,7 +1199,10 @@ class Speaker:
             return False
         log.info("live frase lista %.0f ms", (time.perf_counter() - start) * 1000)
         audio = np.concatenate(list(acting.Level().run(samples[i : i + 2400] for i in range(0, samples.size, 2400))))
-        blocks.put(audio)
+        if early is not None and early.on:
+            early.put(samples if grade >= 0.3 else samples[: early.sent], last=True)
+        else:
+            blocks.put(audio)
         self.last_engine = "live"
         if cache and grade >= 1.0:
             cache.put("live", name, text, audio, GEMINI_RATE)

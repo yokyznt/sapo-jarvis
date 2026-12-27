@@ -1,5 +1,7 @@
 import json
 from datetime import date, timedelta
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -141,3 +143,17 @@ def test_asked(said, app, back):
 @pytest.mark.parametrize("said", ["cuanto llevo en la escuela", "cuanto gasté en amazon", "cuanto he usado de datos", "cuanto llevo esperando", "cuanto tiempo llevo con ana", "cuanto tiempo he estado con mi novia", "cuanto llevo en el proyecto", "en qué gasté mi dinero"])
 def test_not_asked(said):
     assert wants(said) is None
+
+
+@pytest.mark.parametrize(("said", "kind", "loud"), [("cuanto llevo en la pc", "dia", True), ("que notas tengo", "notas", False)])
+async def test_only_the_day_is_said_aloud_and_it_stays_out_of_the_chat(make_brain, outbox, said, kind, loud):
+    llm = MagicMock()
+    brain = make_brain(llm, router=True)
+    done = [({"function": {"name": "quick_private", "arguments": {"kind": kind}}}, SimpleNamespace(ok=True, blocked=False, text="ok: hoy llevas 5 minutos en Brave"))]
+    brain.tools = SimpleNamespace(tools={"quick_private": SimpleNamespace(private=True)})
+    reply = brain.secret(done)
+    brain.memory.add_message = MagicMock()
+    await brain.deliver(reply)
+    sent = [m for m in outbox if m["type"] == "say"][-1]
+    assert "Brave" in sent["text"] and bool(sent.get("private")) is not loud
+    brain.memory.add_message.assert_not_called()

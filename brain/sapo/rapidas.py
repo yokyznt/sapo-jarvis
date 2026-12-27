@@ -18,6 +18,7 @@ Call = tuple[str, dict[str, Any]]
 NO_WINDOW = 0x08000000
 MAX_LATER = 24 * 60
 PATIENCE = 4.0
+ALOUD = {"dia"}
 PRIVATE = {"pesados", "ausencia", "dia", "dia_tope", "ip", "notas", "nota", "nota_borra", "descarga"}
 RISKY = {".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".reg", ".lnk", ".com", ".hta", ".msix", ".appx"}
 PARTIAL = {".crdownload", ".part", ".tmp", ".partial", ".ini"}
@@ -200,6 +201,11 @@ def capped(t: str) -> Call | None:
     if THE_PC.fullmatch(m["app"]):
         return "quick_private", {"kind": "dia_tope", "app": "", "minutes": mins}
     return None if NOT_SPENT.match(m["app"]) else ("quick_private", {"kind": "dia_tope", "app": m["app"], "minutes": mins})
+
+
+def aloud(call: dict[str, Any]) -> bool:
+    fn = call["function"]
+    return fn["name"] == "quick_private" and (fn.get("arguments") or {}).get("kind") in ALOUD
 
 
 def wants(text: str) -> Call | None:

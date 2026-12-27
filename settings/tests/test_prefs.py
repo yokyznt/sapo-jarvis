@@ -178,6 +178,20 @@ def test_api_autostart(sapo_home, run_key, tmp_path):
     assert read_config(sapo_home)["startup"]["autostart"] is False
 
 
+def test_windows_can_switch_it_off_and_we_notice(sapo_home, run_key, tmp_path):
+    exe = tmp_path / "Sapo.exe"
+    exe.write_bytes(b"MZ")
+    api = Api(run_key=run_key)
+    api.set_autostart(True, f'"{exe}"')
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, autostart.switch(run_key), 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, autostart.NAME, 0, winreg.REG_BINARY, b"\x03" + bytes(11))
+    try:
+        assert api._startup()["enabled"] is False
+        assert api.set_autostart(True, f'"{exe}"')["startup"]["enabled"] is True
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, autostart.switch(run_key))
+
+
 def test_command_parsing(tmp_path):
     exe = tmp_path / "con espacio" / "Sapo.exe"
     exe.parent.mkdir()

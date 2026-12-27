@@ -191,6 +191,7 @@ class Reply:
     fact: str = ""
     private: bool = False
     listen: bool = False
+    aloud: bool = False
 
 
 def clip(text: str, limit: int = MAX_SAY) -> str:

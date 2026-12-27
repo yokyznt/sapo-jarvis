@@ -861,7 +861,7 @@ class Brain:
         if any(r.blocked for _, r in done):
             return self.canned("game_block")
         text = "; ".join(r.text.removeprefix("ok:").removeprefix("error:").strip() for _, r in done)
-        return Reply(clip(text[:1].upper() + text[1:]), "happy" if all(r.ok for _, r in done) else "annoyed", private=True)
+        return Reply(clip(text[:1].upper() + text[1:]), "happy" if all(r.ok for _, r in done) else "annoyed", private=True, aloud=all(rapidas.aloud(c) for c, _ in done))
 
     def verdict(self, done: Done) -> Reply | None:
         secret = self.secret(done)
@@ -1188,7 +1188,7 @@ class Brain:
                 await self.send(say_part(sid, part))
             await self.send(say_end(sid))
         elif reply.say:
-            await self.send(say(reply.say, reply.mood, private=reply.private, listen=reply.listen))
+            await self.send(say(reply.say, reply.mood, private=reply.private and not reply.aloud, listen=reply.listen))
         if reply.action != "none":
             await self.send(action(reply.action))
 
