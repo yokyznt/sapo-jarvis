@@ -15,7 +15,7 @@ Call = tuple[str, dict[str, Any]]
 
 NO_WINDOW = 0x08000000
 MAX_LATER = 24 * 60
-PRIVATE = {"ausencia", "ip", "notas", "nota", "nota_borra", "descarga"}
+PRIVATE = {"ausencia", "dia", "ip", "notas", "nota", "nota_borra", "descarga"}
 RISKY = {".exe", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar", ".scr", ".reg", ".lnk", ".com", ".hta", ".msix", ".appx"}
 PARTIAL = {".crdownload", ".part", ".tmp", ".partial", ".ini"}
 BROWSERS = ("chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "zen", "arc")
@@ -86,6 +86,8 @@ FIXED: tuple[tuple[str, Call], ...] = (
     (r"cuanto (?:tiempo )?(?:le )?(?:falta|queda)(?: (?:para|a|al|en|de))?(?: que (?:suene|acabe|termine|se acabe))? ?(?:el |la |mi )?(?:timer|temporizador|alarma|recordatorio)", ("quick", {"kind": "timer_falta"})),
     (r"(?:que|cual) (?:cancion|rola|musica) (?:es (?:esta|esa|la que (?:suena|esta sonando))|esta sonando|suena|estoy escuchando)|como se llama (?:esta|esa|la) (?:cancion|rola)(?: que (?:suena|esta sonando))?|(?:quien|de quien) (?:canta|es) (?:esta|esa)(?: cancion| rola)?|que (?:esta sonando|suena)", ("quick", {"kind": "cancion"})),
     (r"(?:de )?que me (?:perdi|he perdido)(?: (?:mientras|cuando|ahora que) no (?:estaba|estuve))?|me perdi de algo|(?:que|quien(?:es)?) (?:paso|hubo|llego|me llego|me escribio|me escribieron|me mando mensaje|me hablo) (?:mientras|cuando|ahora que) (?:no (?:estaba|estuve)|andaba fuera|estaba fuera|me fui)", ("quick_private", {"kind": "ausencia"})),
+    (r"(?:en que se me (?:fue|ha ido|va) (?:el|mi) (?:dia|tiempo)(?: hoy)?|en que (?:gaste|he gastado|use|he usado|pase|he pasado) (?:el|mi) (?:dia|tiempo)(?: hoy)?|que (?:apps|programas) (?:use|he usado)(?: mas)?(?: hoy)?|cuanto (?:tiempo )?he (?:usado|estado en) (?:la|mi) (?:compu|computadora|pc)(?: hoy)?)", ("quick_private", {"kind": "dia", "app": "", "back": 0})),
+    (r"(?:en que se me fue (?:el|mi) (?:dia|tiempo) ayer|en que (?:gaste|use|pase) (?:el|mi) (?:dia|tiempo) ayer|que (?:apps|programas) use(?: mas)? ayer)", ("quick_private", {"kind": "dia", "app": "", "back": 1})),
     (r"(?:que notas tengo|cuales son mis notas|(?:lee|leeme|dime|ensename) (?:mis|las) notas)", ("quick_private", {"kind": "notas"})),
     (r"(?:lee|leeme|dime|cual es|que dice) (?:mi |la )ultima nota", ("quick_private", {"kind": "nota"})),
     (r"(?:borra|elimina|quita) (?:mi |la )ultima nota", ("quick_private", {"kind": "nota_borra"})),
@@ -159,6 +161,23 @@ def timer(span: str, what: str) -> Call | None:
     return ("set_timer", {"minutes": mins, "text": what}) if mins else None
 
 
+SPENT = re.compile(
+    r"(?:cuanto(?: tiempo)?|cuantas horas) (?:(?:llevo|estuve|pase|he estado|he pasado)(?: (?P<a>hoy|ayer))? (?:en|jugando(?: a)?|usando)|(?:jugue|he jugado)(?: (?P<b>hoy|ayer))? a|(?:use|he usado)(?: (?P<c>hoy|ayer))?) (?P<app>[\w+.-]+(?: [\w+.-]+){0,3}?)(?: (?P<d>hoy|ayer))?"
+)
+NOT_SPENT = re.compile(r"(?:el|la|los|las|mi|mis|un|una|de|del|este|esta|esto|eso|casa|clase|clases|total|hoy|ayer|fila|espera|linea|llamada)\b")
+THE_PC = re.compile(rf"(?:{PC})")
+
+
+def spent(t: str) -> Call | None:
+    m = SPENT.fullmatch(t)
+    if not m:
+        return None
+    back = int("ayer" in (m["a"], m["b"], m["c"], m["d"]))
+    if THE_PC.fullmatch(m["app"]):
+        return "quick_private", {"kind": "dia", "app": "", "back": back}
+    return None if NOT_SPENT.match(m["app"]) else ("quick_private", {"kind": "dia", "app": m["app"], "back": back})
+
+
 def wants(text: str) -> Call | None:
     t = clean(text)
     if not t or len(t) > 160:
@@ -166,6 +185,8 @@ def wants(text: str) -> Call | None:
     for rx, (name, args) in TABLE:
         if rx.fullmatch(t):
             return name, dict(args)
+    if call := spent(t):
+        return call
     if m := TIMER.fullmatch(t):
         return timer(m[1] or m[3], spoken(text, m[2]) if m[2] else "se acabó el tiempo")
     if m := POWER_IN.fullmatch(t):
@@ -463,6 +484,11 @@ class Quick:
             return sorted(folder.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
         except OSError:
             return []
+
+    async def do_dia(self, a, ask) -> str:
+        if self.box.dia is None:
+            raise self.fail("todavía no llevo la cuenta")
+        return self.box.dia.answer(str(a.get("app") or ""), int(a.get("back") or 0))
 
     async def do_ausencia(self, a, ask) -> str:
         if self.box.away is None:

@@ -127,6 +127,7 @@ class Brain:
         self.hermes_seen = float("-inf")
         self.hermes_orders: dict[str, asyncio.Future] = {}
         self.away: Any = None
+        self.dia: Any = None
         self.agents = Agents()
         self.agents.hermes_order = self.order_hermes
         self.agents.announce = self.agent_done
@@ -1633,6 +1634,9 @@ class Brain:
                 if fg is not None:
                     self.ctx.foco(fg.title, fg.process)
                 self.attention.observe(fg, self.config.brain.blacklist, idle())
+                if self.dia is not None:
+                    self.dia.see(fg, self.attention.private, idle())
+                    await asyncio.to_thread(self.dia.flush)
                 self.changed()
                 await self.sync_quiet()
                 await self.attend()

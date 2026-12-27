@@ -12,6 +12,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
 from .ausencia import Ausencia
+from .dia import Dia
 from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
 from .ambient import Ambient, known_projects
 from .brain import Brain
@@ -216,9 +217,11 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     if tools and mixer:
         tools.attach_mixer(mixer)
     brain.away = Ausencia(idle_seconds)
+    brain.dia = Dia()
     if tools:
         tools.away = brain.away
-    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer, away=brain.away)
+        tools.dia = brain.dia
+    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer, away=brain.away, day=brain.dia)
     feed.speak = brain.give_notice
     feed.whatsapp = lambda: whatsapp.ready
     whatsapp.on_mail = feed.mail

@@ -34,7 +34,7 @@ def pc_config(home: Path | None = None) -> dict:
     return pc if isinstance(pc, dict) else {}
 
 
-BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",), "letra": ("letra",)}
+BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",), "letra": ("letra",), "dia": ("dia",)}
 
 
 def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
@@ -282,7 +282,7 @@ def changed_music(old: dict | None, new: dict | None, elapsed: float) -> bool:
 
 
 class NotchFeed:
-    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries, lyrics=None, away=None):
+    def __init__(self, send: Callable[[dict], Awaitable[None]], reminders: Reminders | None = None, home: Path | None = None, notify: Callable[[], Any] | None = None, media=None, notices=None, weather=None, clips=None, mixer=None, batteries=read_batteries, lyrics=None, away=None, day=None):
         self.home = home or home_dir()
         self.send = send
         self.reminders = reminders or Reminders(self.home / "recordatorios.json")
@@ -295,8 +295,9 @@ class NotchFeed:
         self.batteries = batteries
         self.lyrics = lyrics or Letras()
         self.away = away or Ausencia()
+        self.day = day
         self.tired: set[str] = set()
-        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None}
+        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None, "day": None}
         self.music_at = 0.0
         self.seen: set[int] | None = None
         self.poke = asyncio.Event()
@@ -416,6 +417,10 @@ class NotchFeed:
         if fresh:
             await self.tell(fresh)
 
+    async def step_day(self) -> None:
+        show = self.day is not None and uses(pc_config(self.home), "dia", ("tiempo",))
+        await self.put("day", self.day.pack() if show else None)
+
     async def step_away(self) -> None:
         back = self.away.step()
         if back:
@@ -503,6 +508,7 @@ class NotchFeed:
     async def run(self) -> None:
         jobs = [self.loop(self.step_reminders, 1, "recordatorios"), self.loop_weather()]
         jobs.append(self.loop(self.step_ia, 10, "avisos de IA"))
+        jobs.append(self.loop(self.step_day, 15, "tu día"))
         if self.clips is not None:
             jobs.append(self.loop(self.step_clips, 0.5, "portapapeles"))
         if sys.platform == "win32":

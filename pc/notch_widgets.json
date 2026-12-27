@@ -173,6 +173,13 @@
     "icon": "clock"
   },
   {
+    "id": "dia",
+    "name": "Tu día",
+    "desc": "Cuánto llevas en la PC, en qué apps y tu semana.",
+    "page": "tiempo",
+    "icon": "activity"
+  },
+  {
     "id": "g_cpu",
     "name": "Gráfica de CPU",
     "desc": "Uso del último minuto.",

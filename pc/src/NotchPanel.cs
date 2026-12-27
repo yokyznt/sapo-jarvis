@@ -25,7 +25,7 @@ public sealed partial class Notch
     static readonly Dictionary<string, string> Blocks = new()
     {
         ["reproductor"] = "reproductor", ["letra"] = "letra", ["lista_avisos"] = "avisos", ["calendario"] = "calendario", ["clima_horas"] = "horas", ["lista_recordatorios"] = "pendientes",
-        ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
+        ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel", ["dia"] = "dia",
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
         ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_cursor"] = "herramienta", ["t_calma"] = "herramienta", ["t_comida"] = "herramienta",
@@ -34,7 +34,7 @@ public sealed partial class Notch
     static readonly Dictionary<string, string[]> DefContent = new()
     {
         ["musica"] = new[] { "reproductor", "letra" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
-        ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
+        ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco", "dia" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
         ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma", "t_comida" },
         ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
     };
@@ -547,6 +547,37 @@ public sealed partial class Notch
 
     int LyricKey => HashCode.Combine(_lyricAt, Mathf.RoundToInt(_lyricY * 60f));
 
+    static string Spent(int min) => min < 60 ? min + " min" : min % 60 == 0 ? min / 60 + " h" : $"{min / 60} h {min % 60:00}";
+
+    void PaintDay(Rect2 r, float a)
+    {
+        Card(r, a);
+        float x = r.Position.X + 14f, y = r.Position.Y, lw = r.Size.X * 0.36f;
+        Mid(x, y + 18f, "Hoy", new Color(Soft, a), 12, true);
+        Mid(x, y + 44f, Spent(NotchData.DayTotal), new Color(Colors.White, a), 24);
+        int n = NotchData.Week.Count, peak = 60;
+        foreach (var d in NotchData.Week) peak = Math.Max(peak, d.Min);
+        float step = lw / Math.Max(1, n), bw = Mathf.Min(12f, step - 5f), floor = y + 114f;
+        for (int i = 0; i < n; i++)
+        {
+            var (day, min) = NotchData.Week[i];
+            bool now = i == n - 1;
+            float cx = x + step * (i + 0.5f), tall = Mathf.Max(3f, 42f * min / peak);
+            Round(new Rect2(cx - bw * 0.5f, floor - tall, bw, tall), Mathf.RoundToInt(Mathf.Min(3f, tall * 0.5f)), now ? new Color(Red, a) : new Color(1f, 1f, 1f, (min > 0 ? 0.34f : 0.13f) * a));
+            Mid(cx - Width(day, 10, true) * 0.5f, floor + 13f, day, new Color(now ? Colors.White : Soft, a), 10, true);
+        }
+        float rx = x + lw + 22f, rw = r.End.X - 14f - rx;
+        for (int i = 0; i < Math.Min(4, NotchData.DayApps.Count); i++)
+        {
+            var (name, min) = NotchData.DayApps[i];
+            float ry = y + 18f + i * 32f;
+            var time = Spent(min);
+            Mid(rx, ry, Fit(name, rw - Width(time, 11, true) - 10f, 12), new Color(Colors.White, a), 12);
+            Right(rx + rw, ry, time, new Color(Soft, a), 11, true);
+            Rail(new Rect2(rx, ry + 11f, rw, 3f), min / (float)Math.Max(1, NotchData.DayApps[0].Min), i == 0 ? Red : Soft, a);
+        }
+    }
+
     void PaintLyrics(Rect2 r, float a)
     {
         _lyricsUp = true;
@@ -855,6 +886,7 @@ public sealed partial class Notch
         "" => false,
         "cancion" => NotchData.HasMusic,
         "letra" => NotchData.HasLyrics,
+        "dia" => NotchData.DayTotal > 0,
         "baterias" => NotchData.Batteries.Count > 0,
         "barra" => id != "b_bateria" || SysStats.Battery >= 0,
         "ia" => _ia.Count > 0,
@@ -888,7 +920,7 @@ public sealed partial class Notch
         "calendario" => CalH,
         "horas" => 96f,
         "pendientes" => 108f,
-        "panel" => 142f,
+        "panel" or "dia" => 142f,
         "grafica" => 72f,
         "barra" or "baterias" => 40f,
         "herramienta" => 66f,
@@ -915,7 +947,7 @@ public sealed partial class Notch
         while (at < ids.Count)
         {
             var kind = KindOf(ids[at]);
-            if (narrow && (kind is "calendario" or "apps" or "juego")) break;
+            if (narrow && (kind is "calendario" or "dia" or "apps" or "juego")) break;
             int n = 1, most = Most(kind, narrow), start = at, run = 1;
             while (at + run < ids.Count && KindOf(ids[at + run]) == kind) run++;
             if (kind == "herramienta") most = Mathf.CeilToInt(run / Mathf.Ceil(run / (float)most));
@@ -965,6 +997,7 @@ public sealed partial class Notch
                 case "boton": bx = HomeButton(s.Id, s.First ? x : bx, y, a); break;
                 case "reproductor": PageMusic(x, y, rw, a); break;
                 case "letra": PaintLyrics(r, a); break;
+                case "dia": PaintDay(r, a); break;
                 case "avisos": PageNotices(x, y, rw, h, a); break;
                 case "calendario": PaintCalendar(x, y, rw, a); break;
                 case "horas": PaintHours(x, y, rw, a); break;

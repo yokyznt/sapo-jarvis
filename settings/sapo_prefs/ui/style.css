@@ -286,6 +286,8 @@ select option { background: #18181b; color: var(--ink); }
 .bl-main b { font-size: 15px; }
 .bl > .bl-lyrics { gap: 8px; text-align: center; align-items: center; }
 .bl-lyrics b { font-size: 15px; }
+.bl > .bl-day { gap: 8px; }
+.bl-day b { font-size: 22px; }
 .bl-main u { flex: none; }
 .keys { display: flex; align-items: center; justify-content: center; gap: 18px; }
 .keys .wi { color: #fff; }

@@ -40,6 +40,8 @@ public static class NotchData
     public static List<NotchOut> Outs = new();
     public static List<NotchBattery> Batteries = new();
     public static List<NotchLine> Lyrics = new();
+    public static int DayTotal;
+    public static List<(string Name, int Min)> DayApps = new(), Week = new();
     static string _lyricsOf = "";
     public static int Rev;
     static float _pos;
@@ -89,6 +91,13 @@ public static class NotchData
         {
             if (m.ValueKind == JsonValueKind.Object) SetMusic(S(m, "title"), S(m, "artist"), S(m, "app"), m.TryGetProperty("playing", out var p) && p.ValueKind == JsonValueKind.True, N(m, "pos"), N(m, "len"), S(m, "cover"));
             else SetMusic("", "", "", false, 0f, 0f, "");
+        }
+        if (root.TryGetProperty("day", out var dy))
+        {
+            bool has = dy.ValueKind == JsonValueKind.Object;
+            DayTotal = has && dy.TryGetProperty("total", out var tt) ? tt.GetInt32() : 0;
+            DayApps = Pairs(dy, "apps");
+            Week = Pairs(dy, "week");
         }
         if (root.TryGetProperty("lyrics", out var ly))
         {
@@ -146,8 +155,20 @@ public static class NotchData
         Rev++;
     }
 
+    static List<(string, int)> Pairs(JsonElement of, string key)
+    {
+        var list = new List<(string, int)>();
+        if (of.ValueKind == JsonValueKind.Object && of.TryGetProperty(key, out var rows) && rows.ValueKind == JsonValueKind.Array)
+            foreach (var l in rows.EnumerateArray())
+                if (l.ValueKind == JsonValueKind.Array && l.GetArrayLength() == 2) list.Add((l[0].GetString() ?? "", l[1].GetInt32()));
+        return list;
+    }
+
     public static void Demo()
     {
+        DayTotal = 382;
+        DayApps = new() { ("Minecraft", 171), ("Visual Studio Code", 124), ("Chrome", 58), ("Discord", 21) };
+        Week = new() { ("L", 210), ("M", 0), ("M", 455), ("J", 320), ("V", 95), ("S", 610), ("D", 382) };
         var now = DateTime.Now;
         SetMusic("Canción de ejemplo", "Artista", "Spotify", true, 74f, 212f, "");
         _lyricsOf = Title + "|" + Artist;

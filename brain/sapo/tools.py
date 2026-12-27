@@ -345,6 +345,7 @@ class Toolbox:
         self.vista: Any = None
         self.networks: Callable[[], tuple[str, ...]] = lambda: ("discord",)
         self.away: Any = None
+        self.dia: Any = None
         self.quick = Quick(self)
         self.tools = {t.name: t for t in self.build()}
 

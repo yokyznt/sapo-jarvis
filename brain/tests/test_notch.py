@@ -271,3 +271,16 @@ async def test_muted_messages_are_not_noted(feed, tmp_path):
     (tmp_path / "config.json").write_text('{"avisos": {"mensajes": "no", "silencio": ["Steam"]}}')
     await feed.tell([{"id": 1, "app": "Discord", "title": "Ana", "text": "x", "at": ""}, {"id": 2, "app": "Steam", "title": "y", "text": "", "at": ""}])
     assert not feed.away.kept
+
+
+async def test_the_day_is_sent_only_when_the_block_is_shown(feed, tmp_path):
+    class Day:
+        def pack(self):
+            return {"total": 20, "apps": [["Chrome", 20]], "week": []}
+
+    feed.day = Day()
+    await feed.step_day()
+    assert feed.state["day"]["total"] == 20
+    (tmp_path / "config.json").write_text('{"pc": {"notch": "apagado"}}')
+    await feed.step_day()
+    assert feed.state["day"] is None
