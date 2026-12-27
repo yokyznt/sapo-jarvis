@@ -74,7 +74,7 @@ def llamada(h: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         return "media", {"action": MEDIA[a["accion"]]}
     if h == "musica.poner" and a.get("busqueda"):
         out = {"query": a["busqueda"]}
-        if a.get("donde") in ("youtube", "spotify"):
+        if a.get("donde") in ("youtube", "spotify", "yokisfy"):
             out["where"] = a["donde"]
         return "play_music", out
     if h == "notas.crear" and a.get("texto"):

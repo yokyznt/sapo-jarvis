@@ -5,6 +5,8 @@ import unicodedata
 
 import numpy as np
 
+from .intents import YOKISFY
+
 CONFIRMA = frozenset({"sistema.apagar", "sistema.reiniciar", "archivos.borrar", "archivos.mover", "archivos.renombrar", "whatsapp.enviar", "discord.enviar", "redes.enviar", "instalar"})
 LIBRES = frozenset({"whatsapp.enviar", "discord.enviar", "redes.enviar", "hermes.escribir", "notas.crear", "recordatorios.crear", "memoria.guardar", "memoria.buscar", "web.buscar", "archivos.buscar", "pantalla.tarea", "calcular", "memoria.olvidar"})
 
@@ -767,9 +769,9 @@ def r_musica(f, ctx):
     if f.n[0] in ("avientate", "avientame", "echate", "echame") and not re.search(r"\b(?:rola|rolas|cancion|canciones|musica|tema|disco|album|playlist)\b", s):
         return None
     donde = ""
-    d = re.search(r"\s*\b(?:en|desde|por|de) (?:el )?(youtube|yt|spotify|youtube music)$", s)
+    d = re.search(r"\s*\b(?:en|desde|por|de) (?:el )?(youtube|yt|spotify|youtube music|" + YOKISFY + r")$", s)
     if d:
-        donde = "youtube" if d.group(1) in ("youtube", "yt", "youtube music") else "spotify"
+        donde = "youtube" if d.group(1) in ("youtube", "yt", "youtube music") else "spotify" if d.group(1) == "spotify" else "yokisfy"
         resto = resto.sin(d.start(), d.end())
     s2, previo = resto.s, None
     while previo != s2:
@@ -822,7 +824,7 @@ def ajustar(p, ctx):
         return paso("archivos.buscar", consulta=consulta, carpeta=prev["args"].get("ruta", ""))
     if h == "musica.poner" and p.pop("_donde", False):
         app = plano(str(ctx.get("_app", "")))
-        p["args"]["donde"] = "youtube" if "youtube" in app else "spotify"
+        p["args"]["donde"] = "youtube" if "youtube" in app else "yokisfy" if re.search(YOKISFY, app) else "spotify" if "spotify" in app else ""
     return p
 
 
