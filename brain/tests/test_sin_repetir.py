@@ -1,3 +1,4 @@
+import time
 import numpy as np
 import pytest
 
@@ -130,3 +131,20 @@ def test_each_phrase_gets_a_clean_connection():
     list(live.speak("uno"))
     list(live.speak("dos"))
     assert live.opens == 2 and dialer.made[0].closed
+
+
+def test_a_retry_uses_the_free_connection_instead_of_queueing():
+    class Slow(FakeLive):
+        def speak(self, text):
+            self.last_said = text
+            yield from super().speak(text)
+
+    class Once(Flaky):
+        def speak(self, text):
+            time.sleep(0.1)
+            yield from super().speak(text)
+
+    first, second, out = Once(1), Slow(seconds=0.9, delay=0.5), FakeOut()
+    Speaker(FakeVoice(), live=first, spare=second, output=out).say_parts(["yo te aviso cuando acabe.", "tres cuatro."])
+    assert [t for _, t in first.calls] == ["yo te aviso cuando acabe."] * 2
+    assert [t for _, t in second.calls] == ["tres cuatro."]

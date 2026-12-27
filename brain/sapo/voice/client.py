@@ -1071,12 +1071,21 @@ class Speaker:
         finally:
             blocks.put(None)
 
-    def once(self, text: str, gen: int, turn: int) -> tuple[np.ndarray, float] | None:
-        live, busy = self.lanes[turn % len(self.lanes)]
+    def lane(self, turn: int, again: bool):
+        mine = self.lanes[turn % len(self.lanes)]
+        if again:
+            for one in (mine, *self.lanes):
+                if one[1].acquire(blocking=False):
+                    return one
+        mine[1].acquire()
+        return mine
+
+    def once(self, text: str, gen: int, turn: int, again: bool = False) -> tuple[np.ndarray, float] | None:
+        live, busy = self.lane(turn, again)
         limit = int(acting.longest(text) * GEMINI_RATE)
         got: list[np.ndarray] = []
         size = 0
-        with busy:
+        try:
             with closing(live.speak(text)) as stream:
                 for block in stream:
                     if self.gen != gen:
@@ -1087,15 +1096,17 @@ class Speaker:
                         log.warning("live se alargó, corto en %.1f s", size / GEMINI_RATE)
                         break
             said, score = getattr(live, "last_said", ""), live.last_score
+        finally:
+            busy.release()
         return review(text, np.concatenate(got), said, score) if got else (np.zeros(0, dtype=np.float32), 0.0)
 
     def read(self, text: str, gen: int, patience: float, turn: int = 0) -> tuple[np.ndarray, float]:
         until = time.monotonic() + patience
-        best, kept, takes = -1.0, np.zeros(0, dtype=np.float32), 0
+        best, kept, takes, begin = -1.0, np.zeros(0, dtype=np.float32), 0, turn
         while self.gen == gen and takes < TAKES:
             turn += 1
             try:
-                take = self.once(text, gen, turn - 1)
+                take = self.once(text, gen, turn - 1, turn - 1 > begin)
             except NoVoice:
                 raise
             except TtsError:
