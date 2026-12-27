@@ -1,9 +1,11 @@
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
 from sapo.acomodo import Acomodos, fit
+from sapo.brain import Brain
 from sapo.despacho import despachar
 from sapo.pc import Window
 from sapo.rapidas import wants
@@ -226,6 +228,21 @@ async def test_the_scan_runs_in_its_own_process(tmp_path):
 async def test_layout_answers_skip_the_model(box):
     assert (await do(box, "que acomodos tengo")).text.startswith("exacto: ")
     assert (await do(box, "guarda este acomodo como tarea")).text.startswith("exacto: ")
+
+
+@pytest.mark.parametrize("hushed", [False, True])
+async def test_folder_names_are_shown_but_never_spoken(hushed):
+    sent = []
+
+    async def send(msg):
+        sent.append(msg)
+
+    brain = SimpleNamespace(hushed=lambda: hushed, shut=lambda: False, away=None, config=SimpleNamespace(avisos=SimpleNamespace(segundos=5)), send=send)
+    brain.give_notice = lambda *a, **k: Brain.give_notice(brain, *a, **k)
+    await Brain.disk_notice(brain, "Lo que más ocupa: Carpeta Secreta con 60 gigas.")
+    assert "Carpeta Secreta" in sent[0]["text"] and sent[0]["type"] == "notch_alert"
+    spoken = [m for m in sent if m["type"] == "say"]
+    assert len(spoken) == (0 if hushed else 1) and "Carpeta Secreta" not in str(spoken)
 
 
 def test_heavy_adds_up_folders(tmp_path):

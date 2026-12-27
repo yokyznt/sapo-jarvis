@@ -688,7 +688,7 @@ class Brain:
         await self.give_notice({"kind": "notice", "app": "Sapo", "title": "Ya pasó", "text": text}, "notch" if self.hushed() else "voz", text, force=True)
 
     async def disk_notice(self, text: str) -> None:
-        await self.give_notice({"kind": "notice", "app": "Sapo", "title": "Ya revisé el disco", "text": text}, "notch" if self.hushed() else "voz", text, force=True)
+        await self.give_notice({"kind": "notice", "app": "Sapo", "title": "Ya revisé el disco", "text": text}, "notch" if self.hushed() else "voz", "Ya revisé el disco; te dejé el resultado en el notch.", force=True)
 
     async def game_notice(self, title: str, text: str, aloud: bool) -> None:
         await self.give_notice({"kind": "notice", "app": "Roblox", "title": title, "text": text}, "voz" if aloud and not self.hushed() else "notch", text, force=True)
