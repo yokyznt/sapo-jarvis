@@ -395,6 +395,7 @@
   "hermes_sent": "Listo, se lo escribí a Hermes.",
   "hermes_offline": "No veo a Hermes abierto. Abre la app de Hermes y vuelve a decírmelo.",
   "ambient_on": "Va, te escucho todo el tiempo. Nomás guardo lo tuyo en mi memoria.",
+  "compose": "Redacta el mensaje de chat que el usuario quiere mandar, en español de México y en primera persona, como si lo escribiera él. Una o dos frases cortas, naturales y amables, sin sarcasmo. No inventes nombres, planes, horas ni datos que no estén en el pedido, no uses corchetes ni comillas y no menciones que eres un sapo o una IA. Si hay un texto actual, reescríbelo como pide sin cambiar lo que dice. Si es para un grupo, háblales a todos. Pon en say solo el texto del mensaje.",
   "ambient_off": "Ok, ya no escucho lo que platicas. Solo cuando me digas mi palabra.",
   "saved": "Dato verificado: lo guardaste en tu memoria tal cual: {dato}. Confírmale en una frase corta que ya te lo aprendiste.",
   "forgot": "Dato verificado: borraste {n} recuerdo(s) sobre «{que}». Confírmale en una frase corta.",

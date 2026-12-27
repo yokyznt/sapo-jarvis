@@ -42,7 +42,7 @@ CASES = [
     ("Llego a las 5, espérenme afuera", False, "espera", ("ask", "")),
     ("Llego a las 5, espérenme afuera", False, "así no", ("ask", "")),
     ("Llego a las 5, espérenme afuera", False, "sí pero", ("ask", "")),
-    ("Llego a las 5, espérenme afuera", False, "sí pero más bonito", ("ask", "")),
+    ("Llego a las 5, espérenme afuera", False, "sí pero más bonito", ("write", "sí pero más bonito")),
     ("Llego a las 5, espérenme afuera", False, "cambia el mensaje", ("ask", "")),
     ("Llego a las 5, espérenme afuera", False, "cámbiale la hora", ("ask", "")),
     ("Llego a las 5, espérenme afuera", False, "ponle un emoji", ("ask", "")),

@@ -27,6 +27,7 @@ LINK_TIMEOUT = 180.0
 ROOM = 270
 SESSION = "sesion.db"
 SEALED = "sesion.sello"
+FRESH = 120
 LINE_LIMIT = 32 * 1024 * 1024
 FATAL = {
     "out": "WhatsApp cerró la sesión desde el teléfono. Vuelve a vincularla.",
@@ -101,7 +102,8 @@ class Chats:
             (self.real(jid), name or "", ts, max(0, unread), unread),
         )
 
-    def add(self, items: list[dict[str, Any]], live: bool = False) -> None:
+    def add(self, items: list[dict[str, Any]], live: bool = False) -> list[dict[str, Any]]:
+        fresh = []
         for m in items:
             if m.get("alt") and m["chat"].endswith("@lid"):
                 self.link([[m["chat"], m["alt"]]])
@@ -112,7 +114,17 @@ class Chats:
             self.chat(chat, ts=m["ts"])
             if live and new:
                 self.db.execute("UPDATE chats SET unread=CASE WHEN ? THEN 0 ELSE unread+1 END WHERE jid=?", (int(m["mine"]), chat))
+                if not m["mine"]:
+                    fresh.append(m)
         self.db.commit()
+        return fresh
+
+    def notice(self, m: dict[str, Any]) -> dict[str, Any]:
+        chat, group = self.real(m["chat"]), is_group(m["chat"])
+        who = self.name(m["sender"] or chat)
+        who = "Un número sin guardar" if who.startswith("+") else who
+        where = self.name(chat) if group else ""
+        return {"app": "WhatsApp", "title": f"{who} en {where}" if group else who, "text": m["text"], "at": datetime.fromtimestamp(m["ts"]).isoformat(), "group": group, "chat": where}
 
     def name(self, jid: str) -> str:
         jid = self.real(jid)
@@ -200,6 +212,7 @@ class WhatsApp:
         self.reader: asyncio.Task | None = None
         self.notify: Callable[[str, str], Awaitable[Any]] | None = None
         self.on_change: Callable[[], None] | None = None
+        self.on_mail: Callable[[list[dict[str, Any]]], None] | None = None
         self.last_order = load_json(self.order_path).get("id")
         self.since = 0.0
         self.retry = 5.0
@@ -337,7 +350,9 @@ class WhatsApp:
                 store.chat(c["jid"], c["name"], c["ts"], c["unread"])
             store.db.commit()
         elif store is not None and ev == "msgs":
-            store.add(items, live=bool(msg.get("live")))
+            fresh = [m for m in store.add(items, live=bool(msg.get("live"))) if time.time() - m["ts"] < FRESH]
+            if fresh and self.on_mail is not None:
+                self.on_mail([store.notice(m) for m in fresh])
 
     async def write(self, op: dict[str, Any]) -> None:
         if self.proc is None:

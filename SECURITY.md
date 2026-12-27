@@ -30,7 +30,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `huggingface.co` | Solo si corres el código fuente con transcripción precisa y tarjeta NVIDIA; el instalador no lo usa | Nada personal. Descarga el modelo Whisper |
 | Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
 
-El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
+El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Mientras habla, también reconoce «cállate» o «guarda silencio» sin su nombre, solo para callarse. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
 
 Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `discord.com`, `web.telegram.org`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
 
@@ -48,6 +48,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `phone_style.json` | Estilo de respuesta para el celular | DPAPI | `phone.py` |
 | `whatsapp/sesion.sello` | Sesión de WhatsApp con el Sapo cerrado | DPAPI | `whatsapp.py` |
 | `whatsapp/estado.json` | Estado de la conexión y QR temporal | QR con DPAPI | `whatsapp.py` |
+| `lectura.json` | De quién te lee los mensajes: los contactos y grupos que elegiste | DPAPI | `lectura.py` |
 | `config.json` | Preferencias | Sin secretos | `store.py`, `Config.cs` |
 | `mascota.json` | Cuánto brilla su color | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
@@ -66,7 +67,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Los chats están en una base SQLite en memoria (`Chats` en `whatsapp.py`).
 - El resultado de leer o buscar chats no se manda a ningún modelo de IA. Con la voz de Gemini se muestra escrito y no se lee.
 - Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
-- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. Sale en el notch (o en el globo si lo apagaste) y puedes decir sí, no o qué cambiar; si cambias algo hablando, te lo enseña otra vez antes de enviar. Lo que corriges ahí no pasa por ningún modelo ni se guarda. Si no contestas, no se envía.
+- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. Sale en el notch (o en el globo si lo apagaste) y puedes decir sí, no o qué cambiar; si cambias algo hablando, te lo enseña otra vez antes de enviar. Lo que corriges ahí no pasa por ningún modelo ni se guarda. Solo si le pides redactar («mándale un saludo», «hazlo más bonito») el pedido y el borrador van al modelo que uses, sin decirle para quién es, y te dice en voz alta cómo quedó: con la voz de Gemini ese texto pasa por Google. Si no contestas, no se envía.
 - Desvincular cierra la sesión y borra la carpeta.
 
 ## Redes
@@ -81,6 +82,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 
 - El sapo lee las notificaciones que Windows ya te muestra. Los avisos no se mandan a ningún modelo de lenguaje.
 - De fábrica los mensajes solo salen en el notch. Si eliges «Leer» o «Decir quién» y usas la voz de Gemini, lo que diga pasa por Google para convertirlo en audio. Con la voz local no sale de tu PC.
+- Con WhatsApp vinculado, los mensajes nuevos salen de esa conexión, solo de memoria. Tú eliges de quién leer; de fábrica no lee grupos.
 - Si un aviso parece traer un código o una contraseña, no se lee en voz alta.
 - `avisos_apps.json` guarda solo el nombre de las aplicaciones que han avisado, para que puedas apagarlas.
 - El puente de Hermes manda al sapo, por `127.0.0.1`, el título del chat cuando termina o te necesita.

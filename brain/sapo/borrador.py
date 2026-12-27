@@ -2,12 +2,12 @@ import re
 from typing import Any
 
 from .facts import plain
-from .recado import ANSWER, DROP, after, body, split, tidy
+from .recado import ANSWER, ASKED, DROP, HELLO, HI, after, split, tidy, worded
 
 MAX_TEXT = 2000
-ASK, SEND, CANCEL = "ask", "send", "cancel"
+ASK, SEND, CANCEL, WRITE = "ask", "send", "cancel", "write"
 STRONG = {"si", "sip", "simon", "dale", "va", "ok", "okay", "hazlo", "claro", "adelante", "confirmo", "yes", "orale", "sale", "arre", "perfecto", "asi", "correcto", "exacto", "manda", "mandalo", "mandaselo", "mandaselos", "envia", "envialo", "enviaselo", "enviaselos"}
-SOFT = {"por", "favor", "porfa", "ya", "esta", "bien", "el", "la", "los", "las", "lo", "a", "al", "mensaje", "sapo", "sapito", "todo", "gracias", "de", "una", "vez", "eso", "es", "mero", "tal", "cual", "queda", "quedo", "dejalo", "wey", "we", "bro", "que", "ahora", "grupo", "mi", "mis", "pues", "me", "gusta", "esa", "ese", ","}
+SOFT = {"por", "favor", "porfa", "ya", "esta", "bien", "el", "la", "los", "las", "lo", "a", "al", "mensaje", "sapo", "sapito", "todo", "gracias", "de", "una", "vez", "eso", "es", "mero", "tal", "cual", "queda", "quedo", "dejalo", "wey", "we", "bro", "que", "ahora", "grupo", "mi", "mis", "pues", "me", "gusta", "esa", "ese", "solo", "nomas", ","}
 START = re.compile(r"^(?:(?:no|nel|nop|si|sip|ok|va|mejor|pero|espera|esperate|aguanta|mm|ah|oye|sapo|sapito|porfa|por favor|y|bueno|solo|nomas|asi no|quiero que|puedes|,) )+")
 WHOLE = r"(?:lo|la|eso|todo|el (?:mensaje|texto)|el mensaje completo|todo el (?:mensaje|texto))"
 SWAP = re.compile(r"^(?:cambi(?:a|ale|alo|ales|ar|arle|arlo)|reemplaz(?:a|alo|ar)|sustituy(?:e|elo)|corrig(?:e|elo|ele)|modific(?:a|ale|alo|ar|arlo)|edit(?:a|alo|ar|arlo))(?= |$)")
@@ -23,12 +23,21 @@ FIX = re.compile(r"(?:asi no|no asi|no me gusta|esta mal|quiero (?:cambiar|modif
 NUMBERS = {w: str(i) for i, w in enumerate("cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte".split())} | {"una": "1", "treinta": "30", "cuarenta": "40", "cincuenta": "50"}
 KEEP = re.compile(r"(?:si|asi|asi esta bien|asi dejalo|dejalo asi|como estaba|dejalo como estaba)")
 
+CUE = r"(?:solo|nomas|solamente|unicamente|simplemente|nada mas|no mas)"
+TELL = r"(?:(?:le |les )?(?:diga|digas|digan|ponga|pongas|pon|ponles?|di|diles?|escribe|escribeles?|mande|mandes|manda|mandales?))"
+HEAD = r"^(?:(?:no|nel|nop|oye|sapo|sapito|wey|we|mejor|pero|bueno|ey|ok|,|asi no|por favor|porfa) )*"
+TOLD = r"(?:(?:yo )?(?:te )?(?:dije|pedi|decia)|quise decir|quiero|quisiera)"
+EXACT = re.compile(rf"{HEAD}(?:(?:{TOLD} )?(?:que )?(?:{CUE} )+(?:{TOLD} )?(?:que )?(?P<a>{TELL} )?(?:que )?|(?:{TOLD}|era) (?:que )?(?P<b>{TELL} )?(?:que )?(?:{CUE} )?|(?P<c>(?:que )?{TELL}) (?:que )?(?={CUE} (?:\S+|{HI}) $){CUE} |(?:{TELL} )?(?=(?:h?ola|h?olis?|h?oli|buenos dias|buenas tardes|buenas noches)(?: a todos| amigos| chicos| chicas| gente)? $))")
+THE = re.compile(rf"^(?:la palabra |la frase |(?:el|un|una) (?=\S+$|{HI}$))")
+SAME = re.compile(r"(?:eso|esto|asi|ese|esa|eso es todo|eso nomas|lo que dice)")
+STYLE = re.compile(r"(?:hazlo|ponlo|dejalo|dilo|que (?:sea|suene|quede|este)|redactalo|escribelo|reescribelo|cambialo)(?: (?:un poco|un poquito|poquito|algo))? (?:mas|menos|muy|tu|bien|mejor|como|bonito|formal|informal|chistoso|gracioso|corto|largo|diferente|distinto|de otr[ao] (?:forma|modo|manera)|otra vez|con (?:mas|menos))\b.*|(?:un poco |un poquito )?(?:mas|menos) (?:cort|larg|formal|informal|amable|bonit|chistos|gracios|seri|carinos|romantic|natural|directo)\w*|(?:pon |dame |haz )?(?:otro|otra (?:version|opcion))|(?:redactalo|reescribelo|rehazlo)(?: tu)?|(?:redacta|inventa|escribe)(?:te|le|les)? (?:algo|tu|un|una)\b.*")
+
 
 class Note(str):
     def __new__(cls, question: str, to: str, net: str, body: str, limit: int = MAX_TEXT) -> "Note":
         note = super().__new__(cls, question.format(body))
         note.shape, note.to, note.net, note.body, note.limit = question, to, net, body, limit
-        note.held = note.open = False
+        note.held = note.open = note.wrote = False
         return note
 
     @property
@@ -128,6 +137,31 @@ def agrees(tokens: list[str], names: str) -> bool:
     return bool(tokens) and tokens[0] in STRONG and all(w in STRONG or w in SOFT or w in known for w in tokens)
 
 
+def only(said: str) -> tuple[Any, bool] | None:
+    f = split(said)
+    m = EXACT.match(f.s + " ")
+    if not f.n or m is None or m.end() > len(f.s):
+        return None
+    rest = after(f, m)
+    article = THE.match(rest.s)
+    rest = after(rest, article) if article else rest
+    return (rest, bool(m.group("a") or m.group("b") or m.group("c"))) if rest.n else None
+
+
+def exact(rest: Any, note: Note) -> tuple[str, str]:
+    if SAME.fullmatch(rest.s):
+        return ASK, note.body
+    if DROP.fullmatch(rest.s):
+        return CANCEL, ""
+    if FIX.fullmatch(rest.s) or rest.n[0] in ("a", "al", "para"):
+        return ASK, ""
+    return asked(rest) or (ASK, capital(tidy(rest.orig())))
+
+
+def asked(f: Any) -> tuple[str, str] | None:
+    return (WRITE, tidy(f.orig())) if ASKED.fullmatch(f.s) or HELLO.fullmatch(f.s) or STYLE.fullmatch(f.s) else None
+
+
 def amend(said: str, note: Note) -> tuple[str, str] | None:
     f = split(said)
     if not f.n:
@@ -142,14 +176,21 @@ def amend(said: str, note: Note) -> tuple[str, str] | None:
         return ASK, ""
     lead = START.match(f.s + " ")
     g = after(f, lead) if lead and lead.end() <= len(f.s) else f
+    if STYLE.fullmatch(f.s) or STYLE.fullmatch(g.s):
+        return WRITE, tidy(f.orig())
+    if not any(p.match(g.s) for p in (SWAP, INSTEAD, ADD, CUT)):
+        spot = only(said)
+        if spot is not None:
+            return exact(spot[0], note)
     bare = lead is None and g.n and g.n[0] in ("pon", "di", "escribe") and (len(g.n) < 2 or g.n[1] not in ("que", ":", "mejor", "tambien", "al", "en"))
     done = change(g, note.body) if g.n and not bare else None
     if done is not None:
-        return ASK, capital(done) if done else ""
+        return (asked(split(done)) or (ASK, capital(done))) if done else (ASK, "")
     if note.open:
         m = ANSWER.match(f.s)
         rest = f.sub(len(f.s[: m.end()].split())) if m else f
-        return ASK, capital(body(rest if rest.n else f, False))
+        rest = rest if rest.n else f
+        return asked(rest) or (ASK, capital(worded(rest, False)["text"]))
     if f.n[0] in STRONG or lead and {"pero", "mejor", "espera", "esperate", "aguanta"} & set(lead.group().split()):
         return ASK, ""
     return None

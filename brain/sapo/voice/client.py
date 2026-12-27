@@ -21,6 +21,7 @@ from ..animo import unlaugh
 from ..config import LiveConfig, Settings, home_dir
 from ..energia import full_speed, memory_load
 from ..protocol import VERSION, caption, encode, mouth, speaking
+from ..silencio import calla, shouted
 from ..vault import KeyStore
 from . import acting, models
 from .fin import bare, commands, completes, continues, doubtful, hold, mend, order, patience, site, strange, unfinished
@@ -682,6 +683,7 @@ class Barge:
         self.fresh = 0
         self.leaks = False
         self.said: list[str] = []
+        self.shut = False
 
     def reset(self) -> None:
         self.buf = np.zeros(0, np.float32)
@@ -707,10 +709,17 @@ class Barge:
             return False
         self.leaks = True
         wake = self.wake()
-        if wake.near(" ".join(self.said)):
+        said = " ".join(self.said)
+        near = wake.near(said)
+        if near and shouted(said):
             return False
         text = self.transcribe(self.buf)
-        if not text or not wake.match(text).found:
+        if text and shouted(text, said):
+            log.info("me callaron")
+            self.reset()
+            self.shut = True
+            return True
+        if near or not text or not wake.match(text).found:
             return False
         log.info("me interrumpieron")
         self.reset()
@@ -1327,12 +1336,22 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
         hush()
         await ws.send(encode({"type": "hush"}))
 
+    async def shut() -> None:
+        state["asked"] = state["opened"] = 0.0
+        hush()
+        for msg in listener.leave():
+            await ws.send(encode(msg))
+
     async def hear() -> None:
         while True:
             talking, chunk = await loop.run_in_executor(None, next_chunk)
             if talking:
                 if chunk is not None and not state["barged"] and await loop.run_in_executor(None, barge.feed, chunk):
-                    if mic.muted.is_set():
+                    if barge.shut:
+                        barge.shut = False
+                        await shut()
+                        await ws.send(encode({"type": "chat", "text": "cállate"}))
+                    elif mic.muted.is_set():
                         await interrupt()
                     elif not listener.armed:
                         listener.armed_until = listener.clock() + listener.timeout
@@ -1347,7 +1366,9 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
             for msg in msgs:
                 if msg["type"] == "listening" and msg["on"]:
                     await ws.send(encode({"type": "hush"}))
-                if msg["type"] == "chat":
+                if msg["type"] == "chat" and calla(msg["text"]):
+                    await shut()
+                elif msg["type"] == "chat":
                     state["asked"] = time.monotonic()
                 await ws.send(encode(msg))
 
@@ -1375,6 +1396,8 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 state["call"] = state["quiet"] and msg.get("reason") == "call"
             elif kind == "hush":
                 hush()
+            elif kind == "calla":
+                await shut()
             elif kind == "say_start":
                 hush()
                 if should_speak(state, conf):

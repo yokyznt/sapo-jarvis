@@ -6,6 +6,10 @@ CHATS = ("discord", "whatsapp", "telegram", "messenger", "instagram", "signal", 
 CODE = re.compile(r"c[oó]digo|code|otp|verific|contraseñ|password|\bpin\b|token", re.I)
 LINK = re.compile(r"(?:https?://|www\.)\S+", re.I)
 MAX_READ = 3
+LONG_READ = 240
+FACES = re.compile(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]+")
+SENT = {"foto": "una foto", "video": "un video", "audio": "un audio", "documento": "un documento", "sticker": "un sticker", "contacto": "un contacto", "ubicación": "su ubicación", "encuesta": "una encuesta"}
+MEDIA = re.compile(rf"\[({'|'.join(SENT)})\] ?(.*)", re.S)
 
 
 def is_chat(app: str) -> bool:
@@ -26,6 +30,19 @@ def names(items: list[dict]) -> list[str]:
     return list(dict.fromkeys(n for n in (person(i["title"]) for i in items) if n))
 
 
+def spoken(text: str) -> str:
+    text = " ".join(FACES.sub(" ", LINK.sub("un enlace", text)).split())
+    return text if len(text) <= LONG_READ else text[:LONG_READ].rsplit(" ", 1)[0] + "…"
+
+
+def line(name: str, text: str) -> str:
+    media = MEDIA.fullmatch(text)
+    if media is None:
+        return f"{name} dice: {spoken(text)}"
+    note = spoken(media.group(2)) if media.group(1) not in ("documento", "sticker") else ""
+    return f"{name} mandó {SENT[media.group(1)]}" + (f" y dice: {note}" if note else "")
+
+
 def join(parts: list[str]) -> str:
     if len(parts) > 3:
         parts = [*parts[:2], f"{len(parts) - 2} más"]
@@ -44,12 +61,12 @@ def who(items: list[dict]) -> str:
 
 def read(items: list[dict]) -> str:
     items = sorted(items, key=lambda i: i["at"])
-    if len(items) > MAX_READ or any(secret(i) or not i["text"] for i in items):
+    if len(items) > MAX_READ or any(secret(i) or not (spoken(i["text"]) or MEDIA.fullmatch(i["text"])) for i in items):
         return who(items)
     out, last = [], ""
     for i in items:
-        name, body = person(i["title"]), " ".join(LINK.sub("un enlace", i["text"]).split())
-        out.append(body if name and name == last else f"{name or i['app']} dice: {body}")
+        name = person(i["title"])
+        out.append(spoken(i["text"]) if name and name == last and not MEDIA.fullmatch(i["text"]) else line(name or i["app"], i["text"]))
         last = name
     return ". ".join(t.rstrip(".") for t in out) + "."
 
