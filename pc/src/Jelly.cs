@@ -119,6 +119,16 @@ public sealed class Jelly
         return pts;
     }
 
+    public Vector2 Shift(Vector2 v)
+    {
+        if (v.LengthSquared() < 0.01f) return Vector2.Zero;
+        float f = Mathf.PosMod(v.Angle(), Mathf.Tau) / Mathf.Tau * N;
+        int i = (int)f % N, j = (i + 1) % N;
+        float t = f - Mathf.Floor(f);
+        float reach = Mathf.Lerp(Rest[i].Length(), Rest[j].Length(), t);
+        return _off[i].Lerp(_off[j], t) * Mathf.Min(1f, v.Length() / Mathf.Max(1f, reach));
+    }
+
     public Vector2 At(float angle)
     {
         float f = Mathf.PosMod(angle, Mathf.Tau) / Mathf.Tau * N;
