@@ -40,6 +40,7 @@ from .portapapeles import Clips
 from .precios import Memo, offers
 from .vista import Vista
 from .whatsapp import WhatsApp
+from .yokisfy import Yokisfy
 
 log = logging.getLogger("sapo.server")
 
@@ -171,11 +172,12 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     attention = Attention(mic=MicWatch())
     clipper = make_clipper(config)
     spotify = Spotify()
+    yokisfy = Yokisfy()
     try:
         spotify.rescue()
     except Exception as e:
         log.info("no pude revisar la ventana de Spotify: %r", e)
-    tools = Toolbox(WindowsPC(), see=router.see, look=router.look, spotify=spotify, notes_dir=settings.notes_dir, search_url=settings.search_url, clipper=clipper) if settings.tools else None
+    tools = Toolbox(WindowsPC(), see=router.see, look=router.look, spotify=spotify, yokisfy=yokisfy, notes_dir=settings.notes_dir, search_url=settings.search_url, clipper=clipper) if settings.tools else None
     brain = Brain(
         router,
         memory,

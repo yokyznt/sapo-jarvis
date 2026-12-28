@@ -2,15 +2,16 @@ import re
 
 from .pc import norm
 
+YOKISFY = r"yo(?:k|qu|c)i?s? ?f(?:y|i|ai|ay)"
 PLAY = re.compile(r"\b(pon|ponme|ponle|pone|pones|pongas|reproduce|reproduceme|reproducir|toca|tocame|quiero escuchar|escuchar|play)\b")
 STRONG = re.compile(r"\b(reproduce|reproduceme|reproducir|tocame|quiero escuchar|play)\b")
-MUSICAL = re.compile(r"\b(cancion|canciones|rola|rolas|musica|tema|album|disco|playlist|lista|spotify|youtube|de|del|me gusta|favoritas|mix)\b")
+MUSICAL = re.compile(r"\b(cancion|canciones|rola|rolas|musica|tema|album|disco|playlist|lista|spotify|youtube|" + YOKISFY + r"|de|del|me gusta|favoritas|mix)\b")
 NOT_MUSIC = re.compile(r"\b(temporizador|alarma|recordatorio|timer|volumen|siguiente|anterior|pausa|pausala|sigue|continua|video de|captura|nota|clima)\b")
 NOISE = [
     r"\b(oye sapo|oye|sapo|sapito|porfa|por favor|bueno|eh|este|ahorita|ahora|rapido)\b",
-    r"\babre (spotify|youtube)( y)?\b",
-    r"\b(en|desde|por|con) (el )?(spotify|youtube)\b",
-    r"\b(spotify|youtube)\b",
+    r"\babre (spotify|youtube|" + YOKISFY + r")( y)?\b",
+    r"\b(en|desde|por|con) (el )?(spotify|youtube|" + YOKISFY + r")\b",
+    r"\b(spotify|youtube|" + YOKISFY + r")\b",
     r"\b(pon|ponme|ponle|pone|pones|pongas|reproduce|reproduceme|reproducir|toca|tocame|quiero escuchar|escuchar|play|quiero|puedes|podrias)\b",
     r"\b(una|la|el|alguna|algo|unas|un|otra|las|los|mi)? ?(cancion|canciones|rola|rolas|musica|tema|temas)( de| del)?\b",
     r"\balgo (de|del)\b",
@@ -20,6 +21,8 @@ NOISE = [
 
 def platform(text: str) -> str:
     s = norm(text)
+    if re.search(r"\b" + YOKISFY + r"\b", s):
+        return "yokisfy"
     if "youtube" in s:
         return "youtube"
     if "spotify" in s:
@@ -48,7 +51,7 @@ CONTROLS = (
     ("stop", re.compile(r"\b(pausa(la)?|pausar|pausale|para la (musica|cancion|rola)|deten(la)?|quita la (musica|cancion|rola)|apaga la (musica|cancion|rola)|silencio)\b")),
     ("resume", re.compile(r"\b(sigue|continua|reanuda|quitale la pausa|quita la pausa|dale play|ponle play|play)\b")),
 )
-SHORT = re.compile(r"\b(musica|cancion|rola|spotify|pausa|siguiente|anterior|play)\b")
+SHORT = re.compile(r"\b(musica|cancion|rola|spotify|" + YOKISFY + r"|pausa|siguiente|anterior|play)\b")
 
 
 def control(text: str) -> str | None:

@@ -27,6 +27,7 @@ from .obs import ObsClient, ObsError, read_ws_config, ws_config_path, ws_setting
 from .rapidas import Quick
 from .pc import PC, Window, best_match, norm, sounds_like
 from .portapapeles import ClipError
+from .spotify import pick as from_library
 from .vista import MODES, Look, VistaError, due
 from .whatsapp import WhatsAppError
 
@@ -309,6 +310,7 @@ class Toolbox:
         agent: Callable[..., Any] | None = None,
         look: See | None = None,
         spotify: Any = None,
+        yokisfy: Any = None,
         brightness: Any = None,
         obs: Callable[[], Any] | None = None,
         extra_roots: list[Path] | None = None,
@@ -318,6 +320,7 @@ class Toolbox:
         self.brightness = brightness if brightness is not None else Brillo()
         self.look = look
         self.spotify = spotify
+        self.yokisfy = yokisfy
         self.in_game = False
         self.pc = pc
         self.clips: Any = None
@@ -644,8 +647,8 @@ class Toolbox:
             ),
             Tool(
                 "play_music",
-                "Pone una canción, artista o playlist y le da play (en Spotify si lo pide, si no en YouTube).",
-                {"query": text("qué poner"), "where": enum("youtube", "spotify")},
+                "Pone una canción, artista o playlist y le da play (en Yokisfy, Spotify o YouTube). where solo si dijo dónde.",
+                {"query": text("qué poner"), "where": enum("youtube", "spotify", "yokisfy")},
                 ("query",),
                 self.play_music,
             ),
@@ -900,7 +903,11 @@ class Toolbox:
         action = a.get("action")
         if action not in ("play_pause", "next", "previous", "stop", "resume"):
             raise ToolError("acción inválida")
-        sp = self.spotify
+        sp, yk = self.spotify, self.yokisfy
+        if yk is not None and await yk.alive():
+            sounds = bool((await yk.now()).get("playing"))
+            if (sounds or sp is None or not sp.pages()) and await yk.control(action):
+                return f"ok: Yokisfy {action}"
         if sp is not None and sp.pages() and action == "resume":
             if await sp.resume():
                 return "ok: Spotify sigue sonando"
@@ -912,7 +919,7 @@ class Toolbox:
             elif testid and await sp.press(testid):
                 return f"ok: Spotify {action}"
         if self.in_game:
-            raise ToolError("mientras juegas solo puedo mover la música de Spotify")
+            raise ToolError("mientras juegas solo puedo mover la música de Spotify o Yokisfy")
         await self.call(self.pc.media_key, "play_pause" if action == "resume" else action)
         return f"ok: tecla {action} enviada"
 
@@ -1277,8 +1284,25 @@ class Toolbox:
         query = str(a.get("query") or "").strip()
         if not query:
             raise ToolError("falta qué poner")
-        sp = self.spotify
+        sp, yk = self.spotify, self.yokisfy
         where = a.get("where") or ""
+        if yk is not None and not where and await yk.alive():
+            theirs = from_library(query, getattr(sp, "items", None) or [])
+            where = "spotify" if theirs is not None and await yk.mine(query) is None else "yokisfy"
+        if yk is not None and where == "yokisfy":
+            if not await yk.alive():
+                if self.in_game:
+                    raise ToolError("Yokisfy está cerrada y mientras juegas no la abro")
+                try:
+                    await self.call(self.pc.open_app, "Yokisfy")
+                except LookupError:
+                    raise ToolError("no encontré Yokisfy en la compu")
+                if not await yk.wait(self.sleep):
+                    raise ToolError("abrí Yokisfy pero no contestó")
+            ok, note = await yk.play(query, self.sleep)
+            if ok:
+                return f"ok: ya suena en Yokisfy: {note}"
+            raise ToolError(f"no pude ponerla en Yokisfy: {note}")
         wants_spotify = where == "spotify" or (where != "youtube" and sp is not None and sp.installed())
         if wants_spotify and sp is not None and sp.installed():
             ok, note = await sp.play(query, self.sleep)
@@ -1286,8 +1310,8 @@ class Toolbox:
                 return f"ok: ya suena en Spotify: {note}"
             raise ToolError(f"no pude ponerla en Spotify: {note}")
         if self.in_game:
-            raise ToolError("mientras juegas solo puedo poner música en Spotify")
-        if a.get("where") == "spotify":
+            raise ToolError("mientras juegas solo puedo poner música en Spotify o Yokisfy")
+        if where == "spotify":
             ok, note = await self.spotify_play(query)
             if not ok:
                 raise ToolError(f"abrí Spotify pero no pude darle play: {note}")
