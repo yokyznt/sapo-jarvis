@@ -34,6 +34,8 @@ El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Mie
 
 Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `discord.com`, `web.telegram.org`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
 
+Si interrumpes al sapo con su nombre, revisa 2.5 s más, en tu PC, por si le dices que se calle. Al callarlo, o al tocar el círculo de escucha del sapo o del notch, deja de tomar órdenes hasta que lo vuelvas a llamar por su nombre o con la tecla. El micrófono sigue atento a su nombre; para apagarlo del todo usa el modo de escucha en Preferencias.
+
 `www.w3.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
 
 ## Lo que queda en disco

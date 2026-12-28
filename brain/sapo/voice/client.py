@@ -21,7 +21,7 @@ from ..animo import unlaugh
 from ..config import LiveConfig, Settings, home_dir
 from ..energia import full_speed, memory_load
 from ..protocol import VERSION, caption, encode, mouth, speaking
-from ..silencio import calla, shouted
+from ..silencio import calla, closes, shouted
 from ..vault import KeyStore
 from . import acting, models
 from .fin import bare, commands, completes, continues, doubtful, hold, mend, order, patience, site, strange, unfinished
@@ -50,6 +50,7 @@ EARLY_AHEAD = 1.2
 EARLY_PACE = 0.066
 EARLY_REST = 0.3
 LEAD = 0.6
+AFTER = 2.5
 ECHO_PEAK = 0.27
 LIMIT = 15.0
 FILLERS = frozenset("m mm mmm mhm eh ah oh uh um este".split())
@@ -692,6 +693,37 @@ class Barge:
         self.leaks = False
         self.said: list[str] = []
         self.shut = False
+        self.after: np.ndarray | None = None
+        self.left = 0
+        self.new = 0
+        self.before = ""
+
+    def follow(self) -> None:
+        self.after = self.buf
+        self.left = int(RATE * AFTER)
+        self.new = 0
+        self.before = " ".join(self.said)
+
+    def trail(self, samples: np.ndarray) -> bool:
+        if self.after is None:
+            return False
+        self.after = np.concatenate([self.after, samples.astype(np.float32)])[-self.size :]
+        self.left -= samples.size
+        self.new += samples.size
+        last = self.left <= 0
+        if self.new < self.step and not last:
+            return False
+        self.new = 0
+        audio = self.after
+        if last:
+            self.after = None
+        if float(np.sqrt(np.mean(audio[-2 * self.step :] ** 2))) < self.floor:
+            return False
+        if not closes(self.transcribe(audio), self.before):
+            return False
+        log.info("me callaron al interrumpirme")
+        self.after = None
+        return True
 
     def reset(self) -> None:
         self.buf = np.zeros(0, np.float32)
@@ -730,6 +762,7 @@ class Barge:
         if near or not text or not wake.match(text).found:
             return False
         log.info("me interrumpieron")
+        self.follow()
         self.reset()
         return True
 
@@ -1390,7 +1423,7 @@ async def run(args: argparse.Namespace) -> None:
 async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf: LiveConfig | None = None, ptt: Ptt | None = None, barge: Barge | None = None) -> None:
     sayings: asyncio.Queue[tuple[int, str | Utterance]] = asyncio.Queue()
     talks: dict[str, Utterance] = {}
-    state = {"quiet": False, "call": False, "asked": 0.0, "opened": 0.0, "barged": False}
+    state = {"quiet": False, "call": False, "asked": 0.0, "opened": 0.0, "barged": False, "closed": 0}
     spoken = getattr(mic, "barge", None) if barge is not None else None
 
     def emit(msg: dict[str, Any]) -> None:
@@ -1413,15 +1446,36 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
         hush()
         await ws.send(encode({"type": "hush"}))
 
-    async def shut() -> None:
-        state["asked"] = state["opened"] = 0.0
-        hush()
+    async def close() -> None:
+        state["closed"] += 1
+        state["barged"] = False
+        state["opened"] = state["asked"]
+        if barge is not None:
+            barge.after = None
         for msg in listener.leave():
             await ws.send(encode(msg))
+
+    async def shut() -> None:
+        state["asked"] = 0.0
+        hush()
+        await close()
+
+    async def quieted(chunk: np.ndarray | None) -> bool:
+        if chunk is None or barge is None or barge.after is None:
+            return False
+        closed = state["closed"]
+        if not await loop.run_in_executor(None, barge.trail, chunk) or closed != state["closed"]:
+            return False
+        await shut()
+        listener.reset()
+        await ws.send(encode({"type": "chat", "text": "cállate"}))
+        return True
 
     async def hear() -> None:
         while True:
             talking, chunk = await loop.run_in_executor(None, next_chunk)
+            if await quieted(chunk):
+                continue
             if talking:
                 if chunk is not None and not state["barged"] and await loop.run_in_executor(None, barge.feed, chunk):
                     if barge.shut:
@@ -1436,10 +1490,15 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 continue
             if mic.muted.is_set():
                 continue
+            closed = state["closed"]
             if gate is not None:
                 msgs = await loop.run_in_executor(None, gate.step, chunk)
             else:
                 msgs = listener.tick() if chunk is None else await loop.run_in_executor(None, listener.feed, chunk)
+            if closed != state["closed"]:
+                listener.reset()
+                await close()
+                continue
             for msg in msgs:
                 if msg["type"] == "listening" and msg["on"]:
                     await ws.send(encode({"type": "hush"}))
@@ -1475,6 +1534,9 @@ async def session(ws, loop, mic: Mic, listener: Listener, speaker: Speaker, conf
                 hush()
             elif kind == "calla":
                 await shut()
+            elif kind == "unlisten":
+                log.info("pararon la escucha con el círculo")
+                await close()
             elif kind == "say_start":
                 hush()
                 if should_speak(state, conf):

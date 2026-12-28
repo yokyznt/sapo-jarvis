@@ -183,6 +183,10 @@ def hush() -> dict[str, Any]:
     return {"type": "hush"}
 
 
+def unlisten() -> dict[str, Any]:
+    return {"type": "unlisten"}
+
+
 def calla() -> dict[str, Any]:
     return {"type": "calla"}
 
@@ -215,7 +219,7 @@ def clip(state: str, path: str | None = None, seconds: float | None = None) -> d
 
 QUIET_REASONS = ("game", "call", "fullscreen")
 CROAKS = ("corto", "doble", "grunon", "feliz", "sueno", "sorpresa", "aterrizaje", "plop")
-RELAYED = frozenset({"listening", "speaking", "mouth", "quiet", "croak", "hush", "caption"})
+RELAYED = frozenset({"listening", "speaking", "mouth", "quiet", "croak", "hush", "caption", "unlisten"})
 
 
 def quiet(on: bool, reason: str) -> dict[str, Any]:
@@ -255,6 +259,8 @@ def relayed(data: Any) -> dict[str, Any] | None:
         return quiet(bool(data.get("on")), str(data.get("reason")))
     if kind == "hush":
         return hush()
+    if kind == "unlisten":
+        return unlisten()
     if kind == "caption":
         text, seconds = data.get("text"), data.get("seconds")
         if not isinstance(text, str) or not text.strip() or isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds != seconds:

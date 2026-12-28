@@ -173,10 +173,13 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Alert-fuera", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Alert-fuera", "Drop", "Listening", "Listening-parar", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
+
+    bool EarHot;
 
     public void DemoStep(string id)
     {
+        EarHot = id == "Listening-parar";
         _detail = Array.IndexOf(AllPages, id) >= 0;
         if (_detail) Go(id);
         if (id == "elegir")

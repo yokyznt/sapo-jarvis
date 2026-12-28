@@ -9,7 +9,7 @@ namespace Sapo;
 
 public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images, Ask }
 
-public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Cursor, Calm, AlertDone, Feed, Game }
+public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Cursor, Calm, AlertDone, Feed, Game, Unlisten }
 
 public struct NotchInput
 {
@@ -920,14 +920,14 @@ public sealed partial class Notch
             else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(_open < 0.5f ? Reach : 3f).HasPoint(local))
             {
                 _pressNotch = true;
-                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : _kind is not (NotchKind.Images or NotchKind.Ask) && !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
+                _pending = !live || MiniNow ? null : _hot >= 0 && _hot < _hits.Count ? _hits[_hot].Act : _kind == NotchKind.Listening ? StopEar : _kind is not (NotchKind.Images or NotchKind.Ask) && !_chev.HasArea() && (!_detail || local.Y < Row) ? Flip : null;
                 _pressAt = cur;
                 _grab = cur - (Vector2)_origin;
             }
         }
         if (_pressFrog)
         {
-            if (!lmb) { _pressFrog = false; _event = NotchEvent.Pet; }
+            if (!lmb) { _pressFrog = false; _event = _in.Under == NotchKind.Listening ? NotchEvent.Unlisten : NotchEvent.Pet; }
             else if (cur.DistanceTo(_pressAt) > 8f) { _pressFrog = false; _event = NotchEvent.Undock; }
         }
         if (_pressNotch)
@@ -1207,17 +1207,22 @@ public sealed partial class Notch
         _c.DrawSetTransform(_rise);
     }
 
+    void StopEar() => _event = NotchEvent.Unlisten;
+
     void PaintListening(Rect2 r, Vector2 c, float a)
     {
+        bool stop = Hit(r, StopEar, 0f) || EarHot;
         float beat = 0.5f + 0.5f * Mathf.Sin(_time * 7f);
-        if (_in.Docked) FrogIn(new Rect2(c - new Vector2(10f, 10f), new Vector2(20f, 20f)), a);
+        if (stop) Round(new Rect2(c - Vector2.One * 4.5f, Vector2.One * 9f), 2, new Color(Colors.White, a));
+        else if (_in.Docked) FrogIn(new Rect2(c - new Vector2(10f, 10f), new Vector2(20f, 20f)), a);
         else _c.DrawCircle(c, 4f + beat, new Color(Ear, a), true, -1f, true);
         _c.DrawArc(c, 11f + beat, 0f, Mathf.Tau, 40, new Color(Ear, 0.9f * a), 2f, true);
         float t = Mathf.PosMod(_since * 1.1f, 1f);
         _c.DrawArc(c, 12f + t * 4f, 0f, Mathf.Tau, 40, new Color(Ear, (1f - t) * 0.6f * a), 1.5f, true);
         float x0 = c.X + 20f;
-        Mid(x0, Row * 0.5f, "Escuchando", new Color(Ear, a), 13);
-        float wx = x0 + Width("Escuchando", 13) + 10f;
+        var label = stop ? "Dejar de escuchar" : "Escuchando";
+        Mid(x0, Row * 0.5f, label, new Color(stop ? Colors.White : Ear, a), 13);
+        float wx = x0 + Width(label, 13) + 10f;
         for (int col = 0; col < 12; col++)
         {
             float x = wx + col * 6f;
@@ -1514,6 +1519,7 @@ public partial class Frog
                 Croak("feliz");
                 SendEvent("petted");
                 break;
+            case NotchEvent.Unlisten: Unlisten(); break;
             case NotchEvent.Prefs: RunTray("prefs"); break;
             case NotchEvent.Sound: RunMenu("sounds"); break;
             case NotchEvent.Timer:

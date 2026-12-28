@@ -376,9 +376,10 @@ public partial class Frog : Node2D
         bool lmb = Win32.KeyDown(0x01);
         if (lmb && !_prevLmb && MenuClick(c)) { _prevLmb = lmb; return; }
         if (lmb && !_prevLmb && ConfirmClick(c)) { _prevLmb = lmb; return; }
-        if (lmb && !_prevLmb && _speaking && !_hidden && _state != State.Held && OnFrog(c))
+        if (lmb && !_prevLmb && !_hidden && _state != State.Held && (_speaking && OnFrog(c) || OnRing(c)))
         {
-            Hush();
+            if (_listening) Unlisten();
+            if (_speaking) Hush();
             _hushPress = true;
             _pressPos = c;
             _pressTime = _time;
