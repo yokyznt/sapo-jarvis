@@ -61,6 +61,21 @@ MODIFIERS = frozenset({"ctrl", "shift", "alt", "win"})
 DELICATE = re.compile(r"\b(pag[ao]r?|compra(?:r|r ahora)?|buy|pay|checkout|place order|elimina[r]?|borra[r]?|delete|desinstala[r]?|uninstall|formatea[r]?|transferir|transfer|cerrar sesi[oó]n|log ?out|sign ?out|vaciar)\b", re.I)
 HARMLESS = re.compile(r"\b(?:borra\w*|delete|clear)\b.*\b(?:busqueda|texto|entrada|campo|filtros?|seleccion|search|text|input|filters?|selection)\b")
 WITH = ("ctrl", "shift", "alt")
+TURN = "turn is in progress"
+MOTION = {"style": "spring_settle", "glide_duration_ms": 420}
+SWAY = ((24, -16), (40, 2), (22, 20), (-4, 8), (-26, -14), (-40, 4), (-20, 20), (4, 6))
+BEAT = 0.34
+HOVER = 0.6
+POLITE = r"(?:(?:oye|sapo|a ver|por favor|porfa|q|que|me|le|puedes|podrias|quiero|necesito|ocupo|ayudame a) )*"
+WITH_CURSOR = r"(?: (?:con|usando) (?:tu|el) (?:propio )?(?:cursor|mouse|raton))?(?: (?:porfa|por favor|plis|sapo|ahora|ya|gracias))*"
+FRAME = re.compile(rf"{POLITE}(?P<do>minimi[szc]|maximi[szc]|cierr|cerr)\w*(?: (?P<name>.+?))?{WITH_CURSOR}")
+CLICK = re.compile(rf"{POLITE}(?:(?:dale|darle|da|dar|haz|hazle|des)(?: un)? cli(?:c|ck|k)|dale|presiona|pulsa|oprime|aprieta|pica|picale|toca)(?: (?:a|al|en|sobre))?(?: (?:el|la|los|las))?(?: (?:boton|enlace|link|icono|opcion|pestana))?(?: (?:de|del))? (?P<name>.+?){WITH_CURSOR}")
+FILLER = re.compile(r"^(?:(?:la|el|mi|esta|esa|ese|este|a|de|del|ventana|app|aplicacion|programa) )+")
+THIS = ("", "esto", "eso", "esta", "esa", "ventana", "app", "programa", "aplicacion")
+FRAME_NAMES = {"minimiza": ("minimizar", "minimize"), "maximiza": ("maximizar", "maximize"), "cierra": ("cerrar", "close")}
+FRAME_AT = {"minimiza": 115.0, "maximiza": 69.0, "cierra": 23.0}
+PRESSABLE = ("Button", "Hyperlink", "MenuItem", "TabItem", "ListItem", "SplitButton", "CheckBox", "RadioButton", "TreeItem")
+FOLDS = re.compile(r"\b(?:minimi[szc]|escond|ocult)")
 COPIES = re.compile(r"^(?:(?:click|click_derecho) «(?:copiar|cortar|copy|cut)\b|tecla ctrl\+[cx]$)", re.I)
 ENDING = re.compile(r"\.(?=\d*[a-z])[a-z0-9]{1,5}$", re.I)
 SHELLS = re.compile(r"\b(cmd|powershell|pwsh|terminal|consola|simbolo del sistema|regedit|editor del registro)\b")
@@ -207,6 +222,22 @@ class Asked:
 def today(now: datetime | None = None) -> str:
     d = now or datetime.now()
     return f"{DAYS[d.weekday()]} {d.day} de {MONTHS[d.month - 1]} de {d.year}"
+
+
+def frame_order(goal: str) -> tuple[str, str] | None:
+    m = FRAME.fullmatch(plain(goal))
+    if m is None:
+        return None
+    do = {"mini": "minimiza", "maxi": "maximiza"}.get(m["do"][:4], "cierra")
+    name = FILLER.sub("", (m["name"] or "") + " ").strip()
+    if re.search(r"\b(?:y|luego|despues|todo|todas|todos)\b", name) or name in THIS and do == "cierra":
+        return None
+    return do, "" if name in THIS else name
+
+
+def click_order(goal: str) -> str:
+    m = CLICK.fullmatch(plain(goal))
+    return m["name"] if m is not None else ""
 
 
 def parse_plan(raw: str) -> Plan | None:
@@ -455,6 +486,7 @@ class Motor:
         self.reader: asyncio.Task | None = None
         self.waiting: dict[int, asyncio.Future] = {}
         self.count = 0
+        self.turn = asyncio.Lock()
 
     @property
     def alive(self) -> bool:
@@ -526,7 +558,15 @@ class Motor:
         return msg.get("result") or {}
 
     async def call(self, tool: str, /, patience: float = 40.0, **args: Any) -> dict[str, Any]:
-        out = await self.request("tools/call", {"name": tool, "arguments": {"session": SESSION, **args}}, patience)
+        async with self.turn:
+            for tries in range(30):
+                try:
+                    out = await self.request("tools/call", {"name": tool, "arguments": {"session": SESSION, **args}}, patience)
+                    break
+                except Refused as e:
+                    if TURN not in str(e) or tries == 29:
+                        raise
+                    await asyncio.sleep(0.1)
         data = out.get("structuredContent") or {}
         if out.get("isError"):
             text = " ".join(c.get("text", "") for c in out.get("content") or [] if c.get("type") == "text")
@@ -577,6 +617,24 @@ def unfold(window: int) -> None:
         ctypes.windll.user32.ShowWindowAsync(window, 4)
 
 
+def window_state(window: int) -> str:
+    if sys.platform != "win32":
+        return ""
+    user32 = ctypes.windll.user32
+    if not user32.IsWindow(window):
+        return "cierra"
+    return "minimiza" if user32.IsIconic(window) else "maximiza" if user32.IsZoomed(window) else ""
+
+
+def frame_window(window: int, do: str) -> None:
+    if sys.platform != "win32":
+        return
+    if do == "cierra":
+        ctypes.windll.user32.PostMessageW(window, 0x10, 0, 0)
+    else:
+        ctypes.windll.user32.ShowWindowAsync(window, 6 if do == "minimiza" else 3)
+
+
 class Hand:
     def __init__(
         self,
@@ -591,7 +649,12 @@ class Hand:
         seconds: float = MAX_SECONDS,
         clock: Callable[[], float] = time.monotonic,
         clip: Callable[[], int] = clip_count,
+        state: Callable[[int], str] = window_state,
+        frame: Callable[[int, str], None] = frame_window,
     ):
+        self.state = state
+        self.frame = frame
+        self.where: tuple[float, float] | None = None
         self.clip = clip
         self.motor = motor
         self.drive = drive
@@ -750,9 +813,123 @@ class Hand:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self.arrived.wait(), 0.4)
         await self.motor.start()
-        await self.motor.call("start_session", cursor_badge={"show_session_label": False}, cursor_motion={"style": "spring_settle"})
+        await self.motor.call("start_session", cursor_badge={"show_session_label": False}, cursor_motion=MOTION)
+        self.where = None
         if self.home is not None:
-            await self.motor.call("move_cursor", x=self.home[0], y=self.home[1])
+            await self.glide(*self.home)
+
+    async def glide(self, x: float, y: float) -> None:
+        self.where = (x, y)
+        await self.motor.call("move_cursor", x=x, y=y)
+
+    async def approach(self) -> None:
+        if self.win is not None and await asyncio.to_thread(self.state, self.win.id) != "minimiza":
+            await self.glide(self.win.left + self.win.width * 0.5, self.win.top + self.win.height * 0.4)
+
+    async def sway(self, over: asyncio.Event) -> None:
+        beat = 0
+        while True:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(over.wait(), BEAT)
+            if over.is_set():
+                return
+            if self.where is not None:
+                dx, dy = SWAY[beat % len(SWAY)]
+                beat += 1
+                with contextlib.suppress(MotorError, Refused):
+                    await self.motor.call("move_cursor", x=self.where[0] + dx, y=self.where[1] + dy)
+
+    async def ponder(self, image: bytes, prompt: str, schema: dict[str, Any], hard: bool) -> str:
+        over = asyncio.Event()
+        swaying = asyncio.ensure_future(self.sway(over))
+        try:
+            return await self.drive(image, prompt, schema, hard)
+        finally:
+            over.set()
+            with contextlib.suppress(Exception):
+                await swaying
+
+    async def frame_it(self, do: str, name: str) -> tuple[bool, str] | None:
+        if name:
+            wins = [*await self.windows(), *await self.windows(False)]
+            hit = self.pick(wins, name)
+            if hit is not None and do == "cierra" and (name.replace(" ", "") not in plain(hit.app.removesuffix(".exe")).replace(" ", "") or len({w.id for w in wins if w.pid == hit.pid}) > 1):
+                return None
+            if hit is None:
+                return None
+            self.win = hit
+        if self.win is None:
+            return None
+        win = self.win
+        called = (name or win.app.removesuffix(".exe")).capitalize()
+        self.spoken = True
+        now = await asyncio.to_thread(self.state, win.id)
+        if now == do:
+            return True, f"{called} ya estaba {'minimizada' if do == 'minimiza' else 'maximizada'}."
+        if now == "minimiza":
+            await asyncio.to_thread(self.frame, win.id, do)
+            return True, f"Listo, {'maximicé' if do == 'maximiza' else 'cerré'} {called}."
+        spot = (win.left + win.width - FRAME_AT[do], win.top + 16)
+        await self.tell(True, spot)
+        await self.glide(*spot)
+        button = None
+        with contextlib.suppress(Refused):
+            out = await self.motor.call("get_window_state", pid=win.pid, window_id=win.id, tree_format="both", max_image_dimension=SIDE, max_elements=600)
+            for e in out.get("elements") or []:
+                f = e.get("frame") or {}
+                if e.get("role") == "Button" and e.get("element_token") and plain(str(e.get("label") or "")) in FRAME_NAMES[do] and abs(f.get("y", 9e9) - win.top) < 60:
+                    button = e
+        if button is not None:
+            f = button["frame"]
+            await self.glide(f["x"] + f["w"] / 2, f["y"] + f["h"] / 2)
+        await self.sleep(HOVER)
+        sent = False
+        if button is not None:
+            with contextlib.suppress(Refused):
+                await self.motor.call("click", pid=win.pid, window_id=win.id, element_token=button["element_token"])
+                sent = True
+        if not sent:
+            await asyncio.to_thread(self.frame, win.id, do)
+        for tries in range(12):
+            if await asyncio.to_thread(self.state, win.id) == do:
+                return True, f"Listo, {({'minimiza': 'minimicé', 'maximiza': 'maximicé', 'cierra': 'cerré'})[do]} {called}."
+            if tries == 5 and sent and do != "cierra":
+                await asyncio.to_thread(self.frame, win.id, do)
+            await self.sleep(0.1)
+        if do == "cierra":
+            return True, f"Le di cerrar a {called}, pero sigue abierta; a lo mejor te está preguntando algo."
+        return False, f"{called} no se dejó"
+
+    async def click_it(self, name: str) -> tuple[bool, str] | None:
+        try:
+            view = await self.look()
+        except Refused:
+            return None
+        hits = [(n, e) for n, e in view.items.items() if e.get("role") in PRESSABLE and not e.get("place") and e.get("enabled") is not False and plain(str(e.get("label") or "")) == name]
+        if len(hits) != 1:
+            return None
+        n, item = hits[0]
+        label = words(item["label"])[:50]
+        try:
+            await self.act(view, {"accion": "click", "n": n, "que": item["label"]}, "", [])
+        except (Refused, LookupError):
+            return None
+        self.spoken = True
+        await self.sleep(0.4)
+        if self.win is not None and await asyncio.to_thread(self.state, self.win.id) in ("minimiza", "cierra"):
+            return True, f"Le di clic a «{label}»."
+        with contextlib.suppress(Refused):
+            after = await self.look()
+            if describe_rows(after.items) == describe_rows(view.items) and not await asyncio.to_thread(moved, view.image, after.image):
+                return True, f"Le di clic a «{label}», pero no vi que cambiara nada."
+        return True, f"Le di clic a «{label}»."
+
+    async def quick(self, goal: str) -> tuple[bool, str] | None:
+        order = frame_order(goal)
+        if order is not None:
+            return await self.frame_it(*order)
+        name = click_order(goal)
+        return await self.click_it(name) if name and self.win is not None else None
 
     async def put_away(self) -> None:
         with contextlib.suppress(MotorError, Refused):
@@ -1050,7 +1227,11 @@ class Hand:
             ways.append({"element_token": item["element_token"]})
         if spot is not None:
             ways.append({"x": spot[0], "y": spot[1]})
-            await self.tell(True, (self.win.left + spot[0] / view.width * self.win.width, self.win.top + spot[1] / view.height * self.win.height))
+            place = (self.win.left + spot[0] / view.width * self.win.width, self.win.top + spot[1] / view.height * self.win.height)
+            await self.tell(True, place)
+            with contextlib.suppress(Refused):
+                await self.glide(*place)
+                await self.sleep(HOVER)
         what = f"{kind} «{label}»" if label else kind
         if kind in CLICKS:
             if not ways:
@@ -1122,7 +1303,7 @@ class Hand:
         for wait in (0.0, 2.0, 5.0):
             if wait:
                 await self.sleep(wait)
-            plan = parse_plan(await self.drive(image, prompt, SCHEMA, hard))
+            plan = parse_plan(await self.ponder(image, prompt, SCHEMA, hard))
             if plan is not None:
                 return plan
         raise Stop("la IA que ve la pantalla no me contestó, inténtalo otra vez")
@@ -1174,6 +1355,8 @@ class Hand:
         wins = await self.windows()
         focus = await asyncio.to_thread(self.front) if not app else 0
         self.win = next((w for w in wins if w.id == focus), None) or self.pick(wins, app) or (self.pick(await self.windows(False), app) if app else None)
+        if self.past is None and (short := await self.quick(goal)) is not None:
+            return short
         if self.win is None:
             if not app:
                 raise Stop("no hay ninguna ventana abierta; dime en qué app")
@@ -1184,6 +1367,7 @@ class Hand:
             await self.sleep(1.0)
         if self.past is not None:
             self.win = next((w for w in wins if w.id == self.past.window), self.win)
+        await self.approach()
         history: list[str] = []
         before: tuple[int, str, bytes] | None = None
         seen: tuple[int, dict[int, dict[str, Any]]] | None = None
@@ -1233,7 +1417,7 @@ class Hand:
                 return True, self.asked.question
             if plan.state == "listo" or not plan.steps:
                 check = CHECK.format(goal=goal, today=today(), history=done, notes=notes, answer=plan.answer or "ninguna", rows=rows)
-                ok, why = parse_verdict(await self.drive(view.image, check, VERDICT, True))
+                ok, why = parse_verdict(await self.ponder(view.image, check, VERDICT, True))
                 if ok:
                     self.spoken = bool(plan.answer)
                     return True, plan.answer or why or plan.note
@@ -1266,6 +1450,15 @@ class Hand:
                     history[-1] += " (ya quedó en el portapapeles)"
                     acted = False
                 if self.win.id != spot:
+                    break
+                if await asyncio.to_thread(self.state, spot) == "minimiza":
+                    history.append(f"{self.win.name} ya quedó minimizada; no la vuelvas a minimizar")
+                    if FOLDS.search(plain(goal)) and not re.search(r"\b(?:y|luego|despues)\b", plain(goal)):
+                        return True, f"minimicé {self.win.name}"
+                    rest = [w for w in await self.windows() if w.id != spot]
+                    if not rest:
+                        return True, f"minimicé {self.win.name} y ya no queda otra ventana"
+                    self.win = rest[0]
                     break
             await self.sleep(0.6)
         return False, "le di muchas vueltas y no lo terminé"
