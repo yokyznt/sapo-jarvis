@@ -4,7 +4,7 @@ import pytest
 
 from sapo.clips import ClipResult
 from sapo.config import static_config
-from sapo.files import read_drop, sensitive
+from sapo.files import sensitive
 from sapo.protocol import ProtocolError, decode
 from sapo.tools import Toolbox, clip_seconds, wants_clip
 
@@ -114,7 +114,10 @@ async def test_file_drop_refuses_sensitive(make_brain, outbox, tmp_path):
     keyfile.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nxxx", encoding="utf-8")
     llm = FakeLLM()
     brain = make_brain(llm, config=calm_config())
-    for path in (secret, keyfile, tmp_path / "bbva" / "estado.txt"):
+    bank = tmp_path / "bbva" / "estado.txt"
+    bank.parent.mkdir()
+    bank.write_text("saldo", encoding="utf-8")
+    for path in (secret, keyfile, bank):
         outbox.clear()
         await brain.on_file_drop(str(path))
         assert outbox[-1]["type"] == "say"
@@ -122,29 +125,7 @@ async def test_file_drop_refuses_sensitive(make_brain, outbox, tmp_path):
     assert llm.calls == []
 
 
-async def test_file_drop_too_big(make_brain, outbox, tmp_path):
-    big = tmp_path / "log.txt"
-    big.write_bytes(b"a" * (2 * 1024 * 1024 + 1))
-    llm = FakeLLM()
-    brain = make_brain(llm, config=calm_config())
-    await brain.on_file_drop(str(big))
-    assert llm.calls == [] and "2 MB" in outbox[-1]["text"]
-
-
-def test_read_drop_kinds(tmp_path):
-    code = tmp_path / "main.py"
-    code.write_text("print('hola')\n", encoding="utf-8")
-    assert read_drop(str(code)).kind == "code"
-    binary = tmp_path / "x.bin"
-    binary.write_bytes(b"\x00\x01\x02" * 10)
-    assert read_drop(str(binary)).reason == "unknown"
-    assert read_drop(str(tmp_path / "nope.txt")).reason == "missing"
-    from PIL import Image
-
-    img = tmp_path / "foto.png"
-    Image.new("RGB", (40, 30), "green").save(img)
-    drop = read_drop(str(img))
-    assert drop.kind == "image" and drop.image[:2] == b"\xff\xd8"
+def test_sensitive_names(tmp_path):
     assert sensitive(tmp_path / ".ssh" / "config")
     assert sensitive(tmp_path / "mis_passwords.txt")
     assert not sensitive(tmp_path / "tokenizer.py")

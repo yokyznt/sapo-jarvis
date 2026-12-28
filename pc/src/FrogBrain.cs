@@ -203,6 +203,7 @@ public partial class Frog
                     break;
                 case "notch": NotchData.Read(root); break;
                 case "notch_images": _notch?.ShowPictures(root); break;
+                case "notch_file": _notch?.ShowFile(root); break;
                 case "notch_alert": NotchAlert(root); break;
                 case "confirm_reply":
                 case "confirm_done":

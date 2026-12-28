@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import mimetypes
 import os
 import sys
 import threading
@@ -22,6 +23,7 @@ MEDIA = (
 )
 WRAPPERS = ("ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "documentWithCaptionMessage", "deviceSentMessage", "editedMessage")
 SERVERS = ("s.whatsapp.net", "lid", "g.us")
+MAX_MEDIA = 15 * 1024 * 1024
 BATCH = 200
 
 
@@ -154,6 +156,33 @@ class Worker:
         except Exception as e:
             self.emit("sent", op=op.get("id"), ok=False, error=type(e).__name__)
 
+    def parcel(self, path: Path):
+        ext, light = path.suffix.lower(), path.stat().st_size <= MAX_MEDIA
+        try:
+            if light and ext in (".jpg", ".jpeg", ".png", ".webp"):
+                return self.client.build_image_message(str(path))
+            if light and ext == ".mp4":
+                return self.client.build_video_message(str(path))
+            if light and ext in (".mp3", ".m4a", ".ogg", ".opus"):
+                return self.client.build_audio_message(str(path))
+        except Exception as e:
+            self.emit("warn", text=type(e).__name__)
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        return self.client.build_document_message(str(path), title=path.name, filename=path.name, mimetype=mime)
+
+    def send_file(self, op: dict) -> None:
+        from neonize.utils import build_jid
+
+        user, _, server = str(op.get("jid") or "").partition("@")
+        path = Path(str(op.get("path") or ""))
+        try:
+            if server not in SERVERS or not path.is_absolute() or not path.is_file():
+                raise ValueError("destino")
+            res = self.client.send_message(build_jid(user, server), self.parcel(path))
+            self.emit("sent", op=op.get("id"), ok=True, mid=res.ID, ts=seconds(res.Timestamp))
+        except Exception as e:
+            self.emit("sent", op=op.get("id"), ok=False, error=type(e).__name__)
+
     def leave(self, forget: bool) -> None:
         if forget:
             try:
@@ -172,6 +201,8 @@ class Worker:
             kind = op.get("op") if isinstance(op, dict) else None
             if kind == "send":
                 self.send(op)
+            elif kind == "file":
+                self.send_file(op)
             elif kind in ("stop", "logout"):
                 self.leave(kind == "logout")
         self.leave(False)

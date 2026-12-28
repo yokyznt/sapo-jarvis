@@ -361,14 +361,21 @@ class WhatsApp:
         await self.proc.stdin.drain()
 
     async def send(self, jid: str, text: str) -> None:
+        await self.post({"op": "send", "jid": jid, "text": text}, text, SEND_TIMEOUT)
+
+    async def send_file(self, jid: str, path: Path) -> None:
+        patience = SEND_TIMEOUT + 60 + path.stat().st_size / 200_000
+        await self.post({"op": "file", "jid": jid, "path": str(path)}, f"[archivo] {path.name}", patience)
+
+    async def post(self, op: dict[str, Any], text: str, patience: float) -> None:
         if not self.ready:
             raise WhatsAppError("WhatsApp no está conectado")
         oid = uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         self.waiting[oid] = future
         try:
-            await self.write({"op": "send", "id": oid, "jid": jid, "text": text})
-            res = await asyncio.wait_for(future, SEND_TIMEOUT)
+            await self.write({**op, "id": oid})
+            res = await asyncio.wait_for(future, patience)
         except TimeoutError:
             raise WhatsAppError("WhatsApp no confirmó el envío; revisa el chat antes de repetirlo") from None
         finally:
@@ -376,7 +383,7 @@ class WhatsApp:
         if not res.get("ok"):
             raise WhatsAppError("WhatsApp no pudo enviar el mensaje")
         if self.store is not None:
-            self.store.add([{"id": res.get("mid") or oid, "chat": jid, "sender": "", "mine": True, "ts": int(res.get("ts") or time.time()), "text": text}], live=True)
+            self.store.add([{"id": res.get("mid") or oid, "chat": op["jid"], "sender": "", "mine": True, "ts": int(res.get("ts") or time.time()), "text": text}], live=True)
 
     async def stop(self, forget: bool = False) -> None:
         proc, self.proc = self.proc, None

@@ -13,7 +13,6 @@ from typing import Any
 from .animo import Feeling, Giggle, Temper, feeds, unwey
 from .attention import Attention, Foreground, stem
 from .config import PROMPTS, LiveConfig, Macro, norm_phrase, static_config
-from .files import read_drop
 from .facts import arithmetic, asks_fact, verified
 from .gemini import GeminiError
 from .llm import LLM
@@ -34,6 +33,7 @@ from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
 from .sinrepetir import Once, once
+from .soltados import Dropped
 from .protocol import MAX_SAY, action, calla, confirm, confirm_done, croak, feed, hermes_order, hermes_write, humor, next_id, quiet, say, say_end, say_part, say_start, thinking
 from .ratelimit import RateLimiter
 from .tools import EXACT, FOUND, SEEN, Result, Toolbox, clip_seconds, parse_yes_no, small_talk, wants_clip, wants_tools
@@ -158,6 +158,7 @@ class Brain:
         self.game = False
         self.lock = asyncio.Lock()
         self.tools = tools
+        self.drops = Dropped(self)
         self.confirm_timeout = confirm_timeout
         self.max_calls = max_calls
         self.ctx = Ctx()
@@ -213,6 +214,8 @@ class Brain:
             await self.on_win(msg["what"])
         elif kind == "event":
             await self.on_event(msg["name"], msg.get("boredom", 0.0))
+        elif kind == "file":
+            await self.drops.handle(msg)
         elif kind == "confirm_reply":
             self.interacted()
             self.settle(msg["ok"], msg["id"], msg.get("text"))
@@ -985,12 +988,12 @@ class Brain:
             return "¿Lo mando?"
         return f"Le puse: {note.body.rstrip('.')}{'' if note.body.endswith(('?', '!', '…')) else '.'} ¿Lo mando?" if len(note.body) <= ALOUD else "Te lo dejé escrito. ¿Lo mando?"
 
-    async def ask(self, question: str) -> bool:
+    async def ask(self, question: str, spoken: str = "") -> bool:
         cid = uuid.uuid4().hex[:8]
         note = question if isinstance(question, borrador.Note) else None
         if note is not None:
             self.notes[cid] = note
-        aloud: str | None = self.aloud(note) if note is not None else ""
+        aloud: str | None = self.aloud(note) if note is not None else spoken
         await self.send(thinking(False))
         try:
             while True:
@@ -1109,35 +1112,9 @@ class Brain:
         return self.canned("clip_error")
 
     async def on_file_drop(self, path: str) -> None:
-        self.interacted()
-        self.memory.add_event("file_drop", self.boredom)
-        drop = await asyncio.to_thread(read_drop, path, self.config.brain.blacklist)
-        if drop.kind == "refused":
-            await self.canned_reply({"sensitive": "file_refused", "big": "file_big"}.get(drop.reason, "file_unreadable"))
-            return
-        content = drop.text
-        if drop.kind == "image":
-            see = getattr(self.llm, "see", None)
-            if see is None:
-                await self.canned_reply("file_unreadable")
-                return
-            await self.send(thinking(True))
-            try:
-                content = clip(await asyncio.wait_for(see(drop.image, self.persona.strings["file_vision"]), self.llm_timeout), 600)
-            except Exception as e:
-                log.warning("no pude ver la imagen: %r", e)
-                content = ""
-            finally:
-                await self.send(thinking(False))
-            if not content:
-                await self.canned_reply("file_unreadable")
-                return
-        async with self.lock:
-            reply = await self.think(self.build(self.persona.file_prompt(drop.name, drop.kind, content)))
-        if reply is None or not reply.say:
-            await self.canned_reply("file_unreadable")
-            return
-        await self.deliver(reply)
+        await self.drops.handle({"do": "open", "paths": [path]})
+        if self.drops.tray is not None:
+            await self.drops.work("ask", "", "")
 
     async def on_win(self, what: str) -> None:
         name = f"win_{what}"
@@ -1444,6 +1421,12 @@ class Brain:
         if hand is not None and hand.busy and roblox.stops(text):
             hand.stop()
             self.agent.cancelar()
+            return
+        order = self.drops.understand(text) if self.macro_for(text) is None else None
+        if order is not None:
+            self.last_heard_chat = self.clock()
+            self.memory.add_message("user", text)
+            await self.drops.work(*order)
             return
         reading = lectura.understand(text) if self.macro_for(text) is None else None
         if reading is not None:

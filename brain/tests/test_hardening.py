@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from sapo.config import static_config
-from sapo.files import read_drop
+from sapo.bandeja import TrayError, take
 from sapo.gemini import Gemini, GeminiError
 from sapo.protocol import ProtocolError, decode, relayed
 from sapo.server import Hub, check_gemini, relay
@@ -38,9 +38,12 @@ async def test_relay_ignores_unhashable_type():
 
 
 def test_drop_refuses_unc_paths():
-    assert read_drop(r"\\servidor\compartido\notas.txt").reason == "network"
-    assert read_drop("//servidor/compartido/notas.txt").reason == "network"
-    assert read_drop(r"\\?\UNC\servidor\compartido\notas.txt").reason == "network"
+    with pytest.raises(TrayError):
+        take([r"\\servidor\compartido\notas.txt"], (), "a", 0.0)
+    with pytest.raises(TrayError):
+        take(["//servidor/compartido/notas.txt"], (), "a", 0.0)
+    with pytest.raises(TrayError):
+        take([r"\\?\UNC\servidor\compartido\notas.txt"], (), "a", 0.0)
 
 
 def test_drop_refuses_link_to_sensitive_file(tmp_path):
@@ -57,7 +60,7 @@ def test_drop_refuses_link_to_sensitive_file(tmp_path):
             os.symlink(secret_dir, link, target_is_directory=True)
         except OSError:
             pytest.skip("sin junctions ni symlinks")
-    assert read_drop(str(link / "config")).reason == "sensitive"
+    assert take([str(link / "config")], (), "a", 0.0).private
 
 
 async def test_check_gemini_survives_garbage_model_list():

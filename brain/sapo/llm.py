@@ -749,6 +749,14 @@ class Router:
         reply = await self.ollama.post_chat(self.model, [message], self.gpu, fmt=None, num_predict=260, temperature=0.3)
         return reply["content"]
 
+    async def watch(self, files: list[tuple[str, bytes]], prompt: str) -> str:
+        message = {"role": "user", "content": prompt, "files": [(mime, base64.b64encode(data).decode()) for mime, data in files]}
+        msg = await self.try_gemini(lambda m: self.gemini.generate(m, [message], temperature=0.3, max_tokens=500, timeout=60), self.gemini_models(self.config.brain.gemini_model))
+        if msg is not None:
+            return msg["content"]
+        still = next((data for mime, data in files if mime == "image/jpeg"), None)
+        return await self.see(still, prompt) if still is not None else ""
+
     async def look(self, image: bytes, prompt: str) -> str:
         message = {"role": "user", "content": prompt, "images": [base64.b64encode(image).decode()]}
         msg = await self.try_gemini(lambda m: self.gemini.generate(m, [message], temperature=0.1, max_tokens=300), list(AGENT_MODELS) + self.gemini_models(self.config.brain.gemini_model))

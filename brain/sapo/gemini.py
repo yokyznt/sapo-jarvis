@@ -48,6 +48,8 @@ def to_contents(messages: Messages) -> tuple[str, list[dict[str, Any]]]:
             parts: list[dict[str, Any]] = [{"text": text}] if text else []
             for image in m.get("images") or []:
                 parts.append({"inlineData": {"mimeType": "image/jpeg", "data": image}})
+            for mime, data in m.get("files") or []:
+                parts.append({"inlineData": {"mimeType": mime, "data": data}})
             push("user", parts)
         elif role == "assistant":
             parts = [{"text": text}] if text else []

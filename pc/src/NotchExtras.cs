@@ -154,27 +154,4 @@ public sealed partial class Notch
             Right(x + cw - 12f, y + 20f, val, new Color(b.Level <= 20 ? Warn : Colors.White, a), 12);
         }
     }
-
-    void PaintDrop(Vector2 c, float a)
-    {
-        Ico("folder", c + new Vector2(0f, Mathf.Sin(_time * 6f) * 2f), 18f, new Color(Red, a));
-        Mid(c.X + 20f, Row * 0.5f, "Suelta el archivo y lo leo", new Color(Colors.White, a), 13);
-    }
-
-    public Action<string[]> Dropped;
-    float _dragT;
-    bool _dragOver;
-
-    public bool FileOver(Vector2 screen, float dt)
-    {
-        _dragT -= dt;
-        if (!Win32.KeyDown(0x01)) return _dragOver = false;
-        if (!DockZone(screen)) return _dragOver = false;
-        if (_dragT <= 0f)
-        {
-            _dragT = 0.1f;
-            _dragOver = Win32.FileDrag();
-        }
-        return _dragOver;
-    }
 }
