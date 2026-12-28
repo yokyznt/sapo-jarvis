@@ -253,3 +253,78 @@ async def test_brain_hears_in_siempre_outside_quiet(make_brain, memory, monkeypa
     fixed(monkeypatch, 12)
     await brain.on_heard("esto es una plática normal de la casa")
     assert memory.heard_count() == 1
+
+
+def tapping(conf, *texts):
+    held, now = [False], [100.0]
+    vad = Vad()
+    lis = Listener(vad, Stt(*texts), WakeMatcher(), clock=lambda: now[0])
+    return held, now, vad, lis, Gate(conf, lis, lambda: held[0], clock=lambda: now[0], every=0.0)
+
+
+@pytest.mark.parametrize("mode", ["siempre", "palabra", "ptt"])
+def test_tapping_the_key_opens_the_ear_without_the_name(mode):
+    held, now, vad, lis, gate = tapping(Conf(listen=mode), "pon música tranquila")
+    assert gate.step(audio()) == []
+    held[0] = True
+    assert gate.step(audio()) == [listening(True)]
+    held[0] = False
+    now[0] += 0.1
+    assert gate.step(audio()) == [] and lis.armed
+    now[0] += 2
+    vad.next = [audio()]
+    assert gate.step(audio()) == [listening(False), chat("pon música tranquila")]
+    assert not lis.armed
+    fed = vad.fed
+    gate.step(audio())
+    assert (vad.fed == fed) == (mode == "ptt")
+
+
+def test_tapping_again_closes_the_ear():
+    held, now, vad, lis, gate = tapping(Conf(listen="siempre"))
+    for _ in range(2):
+        held[0] = True
+        gate.step(audio())
+        held[0] = False
+        now[0] += 0.1
+        out = gate.step(audio())
+    assert out == [listening(False)] and not lis.armed
+
+
+def test_tap_without_words_times_out():
+    held, now, vad, lis, gate = tapping(Conf(listen="ptt"))
+    held[0] = True
+    gate.step(audio())
+    held[0] = False
+    now[0] += 0.1
+    gate.step(audio())
+    now[0] += 20
+    assert gate.step(audio()) == [listening(False, True)] and not lis.armed
+
+
+def test_holding_the_key_in_always_mode_takes_everything_as_an_order():
+    held, now, vad, lis, gate = tapping(Conf(listen="siempre"), "pon música tranquila")
+    held[0] = True
+    gate.step(audio())
+    now[0] += 1.5
+    vad.held = [audio()]
+    held[0] = False
+    assert gate.step(audio()) == [chat("pon música tranquila"), listening(False)] and not lis.armed
+
+
+def test_key_does_nothing_when_the_microphone_is_off():
+    held, now, vad, lis, gate = tapping(Conf(listen="apagado"))
+    held[0] = True
+    assert not gate.called() and gate.step(audio()) == [] and vad.fed == 0
+
+
+def test_key_that_interrupted_the_voice_keeps_the_ear_open():
+    held, now, vad, lis, gate = tapping(Conf(listen="siempre"))
+    held[0] = True
+    assert gate.called()
+    lis.armed_until = now[0] + 8
+    gate.step(audio())
+    held[0] = False
+    now[0] += 0.1
+    gate.step(audio())
+    assert lis.armed

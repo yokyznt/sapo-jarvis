@@ -409,7 +409,7 @@ def test_pipeline_cuts_long_phrase_faster(engines):
         fed = 0
         for chunk in chunks(audio, RATE // 50):
             fed += len(chunk)
-            if any(m["type"] == "chat" for m in lis.feed(chunk)):
+            if any(m["type"] in ("chat", "heard") for m in lis.feed(chunk)):
                 return (fed - speech_end) / RATE
         return None
 

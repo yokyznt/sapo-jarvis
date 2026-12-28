@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import sherpa_onnx
 
-from . import models
+from . import models, parecido
 from .g2p import phonemize
 
 log = logging.getLogger("sapo.voice")
@@ -97,7 +97,8 @@ class Wake:
 
 
 class WakeMatcher:
-    def __init__(self, phrase: str = WAKE) -> None:
+    def __init__(self, phrase: str = WAKE, sense: int = 0) -> None:
+        self.sense = sense
         options = [normalize(p) for p in re.split(r"[,;/|]| o ", phrase) if normalize(p)] or [normalize(WAKE)]
         options += [p for p in map(little, options) if p and p not in options]
         self.others = [WakeMatcher(p) for p in options[1:]]
@@ -125,7 +126,29 @@ class WakeMatcher:
 
     def match(self, text: str) -> Wake:
         hits = [m.match_one(text) for m in (self, *self.others)]
-        return max(hits, key=lambda h: (h.found, bool(h.kind)))
+        best = max(hits, key=lambda h: (h.found, bool(h.kind)))
+        if best.found or best.kind == "mencion":
+            return best
+        return self.resemble(text) or best
+
+    def resemble(self, text: str) -> Wake | None:
+        if self.sense <= 0 or all(m.name != "sapo" for m in (self, *self.others)):
+            return None
+        raw = re.sub(r"[.,;:!?¡¿]", " ", text).split()
+        words = [normalize(w) for w in raw]
+        cost, start, end, _ = parecido.closest(words, [sound(w) for w in words], "sapo")
+        if cost > parecido.limit(self.sense):
+            return None
+        return Wake(False, " ".join(raw[end:]), 0.0, "parece", " ".join(raw[:start]), end == len(raw))
+
+    def denied(self, text: str) -> bool:
+        words = normalize(text).split()
+        sounds = [sound(w) for w in words]
+        return parecido.denies(words, sounds)
+
+    def someone(self, text: str) -> bool:
+        words = normalize(text).split()
+        return self.name not in parecido.PEOPLE and parecido.denies(words, [sound(w) for w in words], parecido.PEOPLE)
 
     def level(self, window: list[str]) -> int:
         heard = "".join(sound(w) for w in window)

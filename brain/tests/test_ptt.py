@@ -1,4 +1,6 @@
-from sapo.voice.ptt import Ptt, WinKeys, is_forbidden, key_code
+import pytest
+
+from sapo.voice.ptt import Ptt, WinKeys, combo, is_forbidden, key_code
 
 
 def test_key_names_map_to_virtual_keys():
@@ -63,3 +65,42 @@ def test_win_keys_reads_high_bit():
 
     keys = WinKeys(U())
     assert keys(0x78) and not keys(0x79)
+
+
+@pytest.mark.parametrize("name,mods,code", [
+    ("Ctrl+Alt+J", {"ctrl", "alt"}, 0x4A),
+    ("control + mayús + k", {"ctrl", "shift"}, 0x4B),
+    ("Alt+Espacio", {"alt"}, 0x20),
+    ("Ctrl+Botón lateral 2", {"ctrl"}, 0x06),
+    ("F9", set(), 0x78),
+])
+def test_combinations_are_understood(name, mods, code):
+    assert combo(name) == (frozenset(mods), code)
+
+
+@pytest.mark.parametrize("name", ["k", "Shift+K", "Ctrl+C", "Win+L", "espacio", "Ctrl+Alt+S", "Ctrl+Alt+C", "Ctrl+Alt+Q", "Alt+F4", "Ctrl+", "hola+J", "Ctrl+Ctrl+J"])
+def test_keys_that_would_fire_by_accident_are_rejected(name):
+    assert combo(name) is None
+
+
+def test_combination_needs_exactly_its_modifiers():
+    down = {0x4A}
+    ptt = Ptt(lambda: "Ctrl+Alt+J", read=lambda c: c in down)
+    assert not ptt.poll()
+    down |= {0x11}
+    assert not ptt.poll()
+    down |= {0x12, 0x10}
+    assert not ptt.poll()
+    down -= {0x10}
+    assert ptt.poll()
+    down -= {0x12}
+    assert not ptt.poll()
+
+
+def test_a_tap_shorter_than_a_block_is_not_lost():
+    down = {0x78}
+    ptt = Ptt(lambda: "F9", read=lambda c: c in down)
+    ptt.poll()
+    down.clear()
+    ptt.poll()
+    assert ptt.pressed() and not ptt.pressed()

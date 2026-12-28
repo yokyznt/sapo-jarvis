@@ -10,7 +10,7 @@ const LISTEN = {
   siempre: "Oye todo y decide cuándo meterse a la plática.",
   palabra: "Solo despierta cuando dices la palabra clave.",
   apagado: "No usa el micrófono para nada.",
-  ptt: "Solo te oye mientras mantienes la tecla; lo que digas es una orden.",
+  ptt: "Solo te oye cuando usas la tecla; lo que digas es una orden.",
 };
 const ENGINE = { texto: "Busca la frase en lo que transcribe. No necesita modelo.", oww: "Modelo de palabra clave. Más rápido y ligero." };
 const SIZES = ["Chico", "Mediano", "Grande"];
@@ -21,7 +21,7 @@ const FMT = {
   x: v => Number(v).toFixed(2) + "×",
   s: v => v + "s",
   por: v => v + "%",
-  thr: v => Number(v).toFixed(2),
+  sense: v => (v < 25 ? "Baja" : v < 50 ? "Media" : v < 75 ? "Alta" : v < 95 ? "Muy alta" : "Máxima"),
 };
 const CLIPS = {
   obs: "Usa tu OBS escondido. Graba juegos en pantalla completa exclusiva y es compatible con anti-cheat.",
@@ -286,16 +286,97 @@ setInterval(async () => {
   renderNotch();
 }, 1000);
 
+function senseHint(v) {
+  if (v < 25) return "Solo despierta si le hablas claro y de cerca.";
+  if (v < 50) return "Pocas falsas alarmas; háblale normal.";
+  if (v < 75) return "Te oye aunque hables bajito o no se entienda del todo.";
+  return "Despierta casi con cualquier parecido. A veces va a brincar solo.";
+}
+
+const MODKEYS = [["ctrlKey", "Ctrl"], ["altKey", "Alt"], ["shiftKey", "Shift"], ["metaKey", "Win"]];
+const KEYNAMES = { Space: "Espacio", Pause: "Pausa", ScrollLock: "Bloq despl", Insert: "Insert", Home: "Inicio", End: "Fin" };
+let stopKeys = null;
+
+function renderPtt(parts) {
+  const b = $("#ptt-key");
+  const wait = !!stopKeys;
+  b.classList.toggle("on", wait);
+  if (wait && !(parts && parts.length)) b.textContent = "Presiona la tecla…";
+  else b.replaceChildren(...(parts || S.config.voice.ptt_key.split("+")).map(t => Object.assign(document.createElement("kbd"), { textContent: t })));
+  $("#ptt-hint").textContent = wait ? "Una tecla, un botón lateral del mouse o una combinación. Esc cancela." : S.config.voice.listen === "ptt" ? "Mantenla mientras hablas, o tócala y habla." : "Tócala y habla, sin decir su nombre. También puedes mantenerla.";
+}
+
+function keyName(e) {
+  if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3);
+  if (/^Digit\d$/.test(e.code)) return e.code.slice(5);
+  if (/^F\d{1,2}$/.test(e.code)) return e.code;
+  return KEYNAMES[e.code] || "";
+}
+
+function captureKey() {
+  if (stopKeys) return stopKeys();
+  const mods = e => MODKEYS.filter(([k]) => e[k]).map(([, n]) => n);
+  const save = async name => {
+    stopKeys();
+    await put("voice.ptt_key", name);
+    renderPtt();
+  };
+  let right = false;
+  const down = e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.code === "Escape") return stopKeys();
+    if (e.code === "AltRight") { right = true; return renderPtt(["Alt derecho"]); }
+    if (/^(Control|Alt|Shift|Meta)/.test(e.code)) return renderPtt(mods(e));
+    const key = keyName(e);
+    if (!key) return toast("Esa tecla no se puede usar; prueba otra.");
+    right = false;
+    save([...mods(e), key].join("+"));
+  };
+  const up = e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (right && e.code === "AltRight") return save("Alt derecho");
+    renderPtt(mods(e));
+  };
+  const mouse = e => {
+    if (e.button === 3 || e.button === 4) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      save([...mods(e), `Botón lateral ${e.button - 2}`].join("+"));
+    } else if (!e.target.closest("#ptt-key")) stopKeys();
+  };
+  const back = e => { if (e.button > 2) e.preventDefault(); };
+  const blur = () => stopKeys();
+  stopKeys = () => {
+    window.removeEventListener("keydown", down, true);
+    window.removeEventListener("keyup", up, true);
+    window.removeEventListener("mousedown", mouse, true);
+    window.removeEventListener("blur", blur);
+    setTimeout(() => window.removeEventListener("mouseup", back, true), 400);
+    stopKeys = null;
+    renderPtt();
+  };
+  window.addEventListener("keydown", down, true);
+  window.addEventListener("keyup", up, true);
+  window.addEventListener("mousedown", mouse, true);
+  window.addEventListener("mouseup", back, true);
+  window.addEventListener("blur", blur);
+  renderPtt();
+}
+
 function renderListen() {
   const v = S.config.voice;
   const mode = v.listen;
   $$("#listen button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
   $("#listen-hint").textContent = LISTEN[mode] || "";
   $("#voice-off").hidden = !(S.voice_off && mode === "siempre");
-  $("#ptt-row").hidden = mode !== "ptt";
+  $("#sense-row").classList.toggle("dim", mode === "ptt" || mode === "apagado");
+  $("#sense-hint").textContent = senseHint(v.wake_sense);
+  $("#ptt-row").classList.toggle("dim", mode === "apagado");
+  renderPtt();
   $("#engine-hint").textContent = ENGINE[v.wake_engine] || "";
   $("#listen-more").classList.toggle("dim", mode === "apagado");
-  $("#threshold-row").classList.toggle("dim", v.wake_engine !== "oww");
   const [a, b] = (v.quiet_hours || "").split("-");
   const on = !!v.quiet_hours;
   $("#q-on").checked = on;
@@ -763,6 +844,7 @@ function bind() {
     }
   })));
 
+  $("#ptt-key").onclick = captureKey;
   $$("#listen button").forEach(b => (b.onclick = async () => {
     const r = await pywebview.api.set_listen(b.dataset.v);
     if (r.ok) { S.config.voice.listen = r.value; S.config.brain.ambient = r.ambient; saved(); }
@@ -772,7 +854,7 @@ function bind() {
 
   $$("input[type=checkbox][data-bind]").forEach(i => (i.onchange = async () => { await put(i.dataset.bind, i.checked); render(); }));
   $$("input[type=range][data-bind]").forEach(i => {
-    i.oninput = () => paintRange(i);
+    i.oninput = () => { paintRange(i); if (i.dataset.fmt === "sense") $("#sense-hint").textContent = senseHint(Number(i.value)); };
     i.onchange = async () => {
       const ok = await put(i.dataset.bind, i.dataset.type === "int" ? parseInt(i.value, 10) : Number(i.value));
       if (ok && i.id === "v-speed") tryVoice();

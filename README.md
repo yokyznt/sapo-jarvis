@@ -23,7 +23,7 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | | |
 |---|---|
 | 🐸 **Mascota viva** | Vive encima de todo en una ventana transparente; solo el sapo recibe clics. Lo arrastras entre monitores, lo avientas y rebota como gelatina. Se sienta en tus ventanas y reacciona si las mueves, maximizas o minimizas. |
-| 🎙️ **Te escucha y te contesta** | Di *"Oye sapo"* y te responde con voz (Gemini o 100 % local). Después de contestarte te escucha 8 s más para que sigas la plática sin repetir su nombre. Clic derecho → **Hablarle** para escribirle. |
+| 🎙️ **Te escucha y te contesta** | Di *"Oye sapo"* y te responde con voz (Gemini o 100 % local). Si le cuesta oírte, sube la sensibilidad en Preferencias; también puedes llamarlo con una tecla o combinación. Después de contestarte te escucha 8 s más para que sigas la plática sin repetir su nombre. Clic derecho → **Hablarle** para escribirle. |
 | 🖥️ **Controla tu PC** | Abre apps y páginas, sube el volumen, pone música, te recuerda cosas, toma notas y acomoda ventanas. Lo irreversible (apagar, borrar) siempre te lo pregunta. |
 | 📄 **Resume archivos** | Le sueltas un archivo encima y te dice de qué trata. |
 | 👀 **Ve tu pantalla** | *"¿Cuál es la respuesta?"*, *"¿por qué sale este error?"*, *"recuérdame esta entrega"*, *"¿dónde le pico?"*, *"avísame cuando termine la descarga"*. Lee la ventana, razona y contesta sobre eso. También compara el precio de lo que ves con Amazon, Walmart y Liverpool: *"¿está caro esto?"*. |

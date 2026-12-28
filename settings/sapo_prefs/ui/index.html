@@ -169,7 +169,8 @@
 <h2>Escucha</h2>
 <div class="row models" hidden><div class="lbl"><h3>Modelos de voz</h3><p class="hint models-hint" aria-live="polite"></p></div><button class="btn models-go">Descargar</button></div>
 <div class="row"><div class="lbl"><h3>Modo</h3><p class="hint" id="listen-hint"></p></div><div class="seg" id="listen"><button data-v="siempre">Siempre</button><button data-v="palabra">Con la palabra</button><button data-v="ptt">Con tecla</button><button data-v="apagado">Apagado</button></div></div>
-<div class="row" id="ptt-row" hidden><div class="lbl"><h3>Tecla para hablar</h3><p class="hint">Mantenla presionada mientras hablas: F9, una letra o Alt derecho.</p></div><input type="text" data-bind="voice.ptt_key" maxlength="30" class="field" placeholder="F9" spellcheck="false" aria-label="Tecla para hablar"></div>
+<div class="row" id="sense-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint" id="sense-hint"></p></div><div class="range"><input type="range" min="0" max="100" step="5" data-bind="voice.wake_sense" data-type="int" data-fmt="sense" aria-label="Sensibilidad para despertarlo"><output></output></div></div>
+<div class="row" id="ptt-row"><div class="lbl"><h3>Tecla para que escuche</h3><p class="hint" id="ptt-hint" aria-live="polite"></p></div><button class="btn keys" id="ptt-key" aria-label="Cambiar la tecla para que escuche"></button></div>
 <p class="note" id="voice-off" hidden>Le dijiste «deja de escucharme». Dile «escúchame siempre» para que vuelva a oír todo.</p>
 <div id="listen-more">
 <div class="row"><div class="lbl"><h3>Palabra clave</h3><p class="hint">Varias separadas por coma.</p></div><input type="text" data-bind="voice.wake" maxlength="40" class="field" placeholder="oye sapo" spellcheck="false" aria-label="Palabra clave"></div>
@@ -179,7 +180,6 @@
 <details class="more"><summary>Más opciones</summary>
 <div class="row"><div class="lbl"><h3>Transcripción</h3><p class="hint">La precisa descarga Parakeet (470 MB) y entiende mejor; la rápida usa menos memoria.</p></div><div class="seg" data-bind="voice.stt"><button data-v="preciso">Precisa</button><button data-v="rapido">Rápida</button></div></div>
 <div class="row"><div class="lbl"><h3>Detector</h3><p class="hint" id="engine-hint"></p></div><div class="seg" data-bind="voice.wake_engine"><button data-v="texto">Texto</button><button data-v="oww">Modelo</button></div></div>
-<div class="row" id="threshold-row"><div class="lbl"><h3>Sensibilidad</h3><p class="hint">Bajo despierta fácil; alto, menos falsas alarmas.</p></div><div class="range"><input type="range" min="0.5" max="0.99" step="0.01" data-bind="voice.wake_threshold" data-type="float" data-fmt="thr" aria-label="Sensibilidad"><output></output></div></div>
 </details>
 </div>
 </div>

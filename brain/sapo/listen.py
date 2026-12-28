@@ -49,10 +49,10 @@ def listen_state(conf: Any, now: datetime | clock_time) -> str:
 def valid_ptt(name: Any) -> str:
     if not isinstance(name, str):
         return DEFAULT_PTT
-    from .voice.ptt import key_code
+    from .voice.ptt import combo
 
     name = " ".join(name.split())
-    return name if name and key_code(name) is not None else DEFAULT_PTT
+    return name if name and combo(name) is not None else DEFAULT_PTT
 
 
 def norm_quiet(text: Any) -> str:

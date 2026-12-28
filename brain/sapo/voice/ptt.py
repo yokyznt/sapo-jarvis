@@ -6,8 +6,6 @@ from collections.abc import Callable
 
 log = logging.getLogger("sapo.ptt")
 
-FORBIDDEN = {"ctrl", "control", "shift", "space", "espacio"}
-
 NAMED = {
     "alt derecho": 0xA5,
     "altgr": 0xA5,
@@ -51,9 +49,34 @@ def key_code(name: str) -> int | None:
     return None
 
 
+MODS = {"ctrl": (0x11,), "alt": (0x12,), "shift": (0x10,), "win": (0x5B, 0x5C)}
+ALIAS = {"control": "ctrl", "mayus": "shift", "mayusculas": "shift", "windows": "win", "super": "win"}
+SPACE = {"space", "espacio"}
+TAKEN = {
+    (frozenset({"ctrl", "shift"}), 0x20),
+    (frozenset({"ctrl", "alt"}), ord("C")),
+    (frozenset({"ctrl", "alt"}), ord("S")),
+    (frozenset({"ctrl", "alt"}), ord("Q")),
+    (frozenset({"alt"}), 0x73),
+}
+
+
+def combo(name: str) -> tuple[frozenset[str], int] | None:
+    parts = [p.strip() for p in normalize(name).split("+")]
+    mods = [ALIAS.get(p, p) for p in parts[:-1]]
+    if not parts[-1] or len(set(mods)) != len(mods) or any(m not in MODS for m in mods):
+        return None
+    code = 0x20 if parts[-1] in SPACE and mods else key_code(parts[-1])
+    if code is None or (frozenset(mods), code) in TAKEN:
+        return None
+    typed = code == 0x20 or 0x30 <= code <= 0x5A
+    if typed and (set(mods) <= {"shift"} or mods == ["ctrl"] or mods == ["win"]):
+        return None
+    return frozenset(mods), code
+
+
 def is_forbidden(name: str) -> bool:
-    parts = {p.strip() for p in normalize(name).replace("+", " ").split()}
-    return bool(parts & FORBIDDEN)
+    return combo(name) is None
 
 
 class WinKeys:
@@ -77,32 +100,38 @@ class Ptt:
         self.interval = interval
         self.sleep = sleep
         self.down = False
+        self.edge = False
         self.stop_flag = threading.Event()
         self.thread: threading.Thread | None = None
 
-    def code(self) -> int | None:
+    def held(self) -> bool:
         try:
-            name = self.name()
+            wanted = combo(self.name())
         except Exception:
-            return None
-        if is_forbidden(name):
-            return None
-        return key_code(name)
+            wanted = None
+        if wanted is None or self.read is None:
+            self.edge = False
+            return False
+        mods, code = wanted
+        if not self.read(code):
+            return False
+        if not mods or self.down:
+            return all(any(map(self.read, MODS[m])) for m in mods)
+        return all(any(map(self.read, codes)) == (m in mods) for m, codes in MODS.items())
 
     def poll(self) -> bool:
-        code = self.code()
-        if code is None or self.read is None:
-            self.down = False
-            return False
+        was = self.down
         try:
-            self.down = bool(self.read(code))
+            self.down = self.held()
         except Exception as e:
             log.warning("no pude leer la tecla: %r", e)
             self.down = False
+        self.edge = self.edge or (self.down and not was)
         return self.down
 
     def pressed(self) -> bool:
-        return self.down
+        edge, self.edge = self.edge, False
+        return self.down or edge
 
     def run(self) -> None:
         while not self.stop_flag.is_set():
