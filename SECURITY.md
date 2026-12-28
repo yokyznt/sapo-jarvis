@@ -16,7 +16,7 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 
 | Servidor | Cuándo | Qué recibe |
 |---|---|---|
-| `generativelanguage.googleapis.com` | Cerebro o voz en Gemini | Lo que le pides, el contexto de la plática y el texto que lee. La imagen y los textos de la ventana que tienes al frente si le preguntas por tu pantalla o le pides vigilarla, y una captura si la visión está activa |
+| `generativelanguage.googleapis.com` | Cerebro o voz en Gemini | Lo que le pides, el contexto de la plática y el texto que lee. La imagen y los textos de la ventana que tienes al frente si le preguntas por tu pantalla o le pides vigilarla, y una captura si la visión está activa. De un archivo que sueltas, solo cuando preguntas qué trae: hasta 12,000 caracteres de su texto, hasta seis imágenes, o una copia reducida del video (8 minutos) o del audio (40 minutos) |
 | `api.groq.com` | Solo si pones `GROQ_API_KEY` | El texto de la plática, como respaldo |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Clima | Ciudad o coordenadas aproximadas |
 | `api.frankfurter.dev`, `open.er-api.com`, `api.coingecko.com` | Preguntas de cambio de moneda o cripto | Solo las monedas |
@@ -36,7 +36,7 @@ Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com
 
 Si interrumpes al sapo con su nombre, revisa 2.5 s más, en tu PC, por si le dices que se calle. Al callarlo, o al tocar el círculo de escucha del sapo o del notch, deja de tomar órdenes hasta que lo vuelvas a llamar por su nombre o con la tecla. El micrófono sigue atento a su nombre; para apagarlo del todo usa el modo de escucha en Preferencias.
 
-`www.w3.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
+`www.w3.org`, `schemas.openxmlformats.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
 
 ## Lo que queda en disco
 
@@ -63,7 +63,15 @@ Todo está en `%APPDATA%\Sapo`.
 | `cache/imagenes/` | Miniaturas de la última búsqueda de imágenes | Se reemplazan en cada búsqueda | `imagenes.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
 
-Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py`) y el perfil de OBS para grabarlos (`obs.py`). `brain.py` guarda si el oído ambiental está apagado.
+Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py`) el perfil de OBS para grabarlos (`obs.py`) y los archivos que le pides convertir, junto al original o en Descargas (`bandeja.py`, `escribe.py`). `brain.py` guarda si el oído ambiental está apagado.
+
+## Archivos que sueltas
+
+- Soltarlo solo lo muestra en el notch. No se lee ni se manda hasta que eliges qué hacer, salvo si lo sueltas encima del sapo: ahí te dice qué trae.
+- Convertir se hace en tu PC. Office solo se usa si está activado. El original no se modifica. Las copias temporales se borran al terminar.
+- Los que parecen privados (contraseñas, llaves, `.env`, tu lista privada) no se leen ni llegan a la IA.
+- Para mandarlo por WhatsApp te enseña el archivo y el contacto, y espera tu sí. Para otras apps lo copia al portapapeles y abre la app; tú eliges el chat y lo pegas.
+- Lo recuerda 15 minutos, solo en memoria.
 
 ## WhatsApp
 

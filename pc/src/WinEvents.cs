@@ -479,6 +479,22 @@ public partial class Frog
         Eat(files[0]);
     }
 
+    void Hand(string[] paths)
+    {
+        if (paths.Length == 0) return;
+        _napTimer = 0f;
+        _boredom = Mathf.Max(0f, _boredom - 0.3f);
+        if (!_wsOpen)
+        {
+            Say("Espérame tantito, todavía estoy despertando.");
+            return;
+        }
+        _notch.Swallow();
+        Croak("plop");
+        GD.Print("notch file");
+        Send(new Dictionary<string, object> { ["type"] = "file", ["do"] = "open", ["paths"] = paths.Length > 200 ? paths[..200] : paths });
+    }
+
     void Eat(string path)
     {
         if (string.IsNullOrEmpty(path)) return;

@@ -18,6 +18,8 @@ CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024
 MAX_SAY = 280
 MAX_CHAT = 2000
+MAX_DROPS = 200
+FILE_ACTIONS = ("open", "ask", "convert", "send", "share", "show", "close")
 
 
 class ProtocolError(ValueError):
@@ -84,6 +86,15 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         if not isinstance(cid, str) or not cid or not isinstance(on, bool):
             raise ProtocolError("confirm_edit necesita id y on")
         return {"type": "confirm_edit", "id": cid[:64], "on": on}
+    if kind == "file":
+        do, paths = data.get("do"), data.get("paths")
+        if do not in FILE_ACTIONS:
+            raise ProtocolError(f"acción de archivo desconocida: {do!r}")
+        if do == "open":
+            if not isinstance(paths, list) or not 0 < len(paths) <= MAX_DROPS or not all(isinstance(p, str) and p.strip() and len(p) <= MAX_PATH and "\x00" not in p for p in paths):
+                raise ProtocolError("file open necesita paths")
+            return {"type": "file", "do": do, "paths": [p.strip() for p in paths]}
+        return {"type": "file", "do": do, "id": str(data.get("id") or "")[:64], "to": str(data.get("to") or "")[:300], "net": str(data.get("net") or "")[:20]}
     if kind == "notch":
         do = data.get("do")
         if not isinstance(do, str) or do not in NOTCH_ACTIONS:

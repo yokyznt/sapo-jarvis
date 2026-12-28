@@ -8,9 +8,9 @@ brain = os.path.abspath(os.path.join(SPECPATH, "..", "brain"))
 FUERA = [
     "tkinter", "pytest", "_pytest", "IPython", "matplotlib", "setuptools", "pkg_resources", "pip",
     "faster_whisper", "ctranslate2", "av", "tokenizers", "huggingface_hub", "hf_xet", "fsspec", "onnxruntime",
-    "cryptography", "PIL._avif", "PIL.AvifImagePlugin", "PIL._imagingtk", "PIL._imagingcms",
+    "cryptography", "PIL._imagingtk", "PIL._imagingcms",
 ]
-SOLO_CEREBRO = ["neonize", "phonenumbers", "pypdf", "segno", "winrt", "soundcard", "uiautomation", "pycaw", "google", "magic", "Crypto", "bs4", "PIL"]
+SOLO_CEREBRO = ["neonize", "phonenumbers", "pypdfium2", "pypdfium2_raw", "pillow_heif", "segno", "winrt", "soundcard", "uiautomation", "pycaw", "google", "magic", "Crypto", "bs4", "PIL"]
 SOLO_VOZ = ["sherpa_onnx"]
 SOBRAN = ("arm64", "32bit")
 
