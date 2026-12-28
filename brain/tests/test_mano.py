@@ -71,6 +71,8 @@ def hand(motor, plans, checks=(True,), **kw):
         await asyncio.sleep(0)
 
     kw.setdefault("front", lambda: 0)
+    kw.setdefault("state", lambda window: "")
+    kw.setdefault("frame", lambda window, do: None)
     made = Hand(motor, drive, sleep=nap, panic=lambda: False, **kw)
     made.prompts = prompts
     return made
@@ -106,7 +108,9 @@ async def test_the_cursor_comes_out_of_the_frog_and_goes_back():
 
     h.signal = signal
     assert (await h.run("dale ok"))[0]
-    assert motor.done("move_cursor") == [{"x": 300, "y": -40}] * 2
+    moves = motor.done("move_cursor")
+    assert moves[0] == moves[-1] == {"x": 300, "y": -40}
+    assert {"x": 160.0, "y": -470.0} in moves
     assert sent[0] == {"type": "hand", "on": True} and sent[-1] == {"type": "hand", "on": False}
     assert sent[1] == {"type": "hand", "on": True, "x": 160, "y": -470}
 

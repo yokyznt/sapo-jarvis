@@ -895,9 +895,14 @@ MANDO = re.compile(
     r"(?:(?:toma|agarra|ten)\s+(?:el\s+)?(?:control|mando)(?:\s+de\s+(?:la|mi)\s+(?:compu|computadora|pc))?(?!\s+de\b)"
     r"|(?:controla|maneja|usa|agarra)\s+(?:la|mi)\s+(?:compu|computadora|pc)"
     r"|(?:saca|usa|con|activa|prende|enciende|despierta|trae|agarra)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton)"
-    r"|(?:saca|usa|activa|prende|enciende)\s+el\s+cursor|modo\s+cursor)\b(?:\W+(?:y|e|para|que|luego)\b)*\W*"
+    r"|(?:saca|usa|activa|prende|enciende|con)\s+el\s+cursor|modo\s+cursor)\b(?:\W+(?:y|e|para|que|luego)\b)*\W*"
 )
 MANDO_FIN = re.compile(r"\s+(?:con|usando)\s+tu\s+(?:propio\s+)?(?:cursor|mouse|raton)\W*$")
+MANDO_EL = re.compile(
+    INICIO + r"(?:(?:me|le|q|que|puedes|podrias|quiero|necesito|ocupo)\s+)*"
+    r"(?:minimi[szc]|maximi[szc]|cierr|cerr|abr|pon|quit|mand|escrib|busc|dale|darle|haz|muev|mover|arrastr|selecc|pic[ao]|picale|apriet|presion|oprim|puls|sub[ei]|baj|guard|copi|peg|borr|cambi|entr|toca|marc|elig|llen|dibuj)\w*\b.*?"
+    r"(?P<fin>\s+(?:con|usando)\s+el\s+(?:cursor|mouse|raton)\W*)$"
+)
 
 
 UNO = r"(?:la|el|los|las|este|esta|estos|estas|ese|esa|esos|esas|mi|mis|un|una|al|a la|a ese|a este|en la|en el)"
@@ -976,6 +981,9 @@ def al_mando(texto: str) -> str:
     m = MANDO_FIN.search(llano)
     if m:
         return "" if te_toca(texto) else texto[: m.start()].strip()
+    m = MANDO_EL.search(llano)
+    if m:
+        return "" if te_toca(texto) else texto[: m.start("fin")].strip()
     if SOLTAR.search(llano) or DESPUES.search(llano) and "?" not in texto:
         m = ARRANQUE.search(llano)
         return texto[m.end() if m else 0 :].strip()
