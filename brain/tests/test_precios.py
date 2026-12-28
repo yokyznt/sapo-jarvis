@@ -1,9 +1,11 @@
+import asyncio
 import json
+import time
 
 import httpx
 import pytest
 
-from sapo.precios import Offer, listing, offers, same, sure, verdict
+from sapo.precios import FRESH, Memo, Offer, listing, offers, same, sure, verdict
 
 
 def amazon(*rows):
@@ -104,3 +106,45 @@ def test_in_doubt_the_code_says_nothing():
     assert verdict("Logitech G502 Hero", 0, "Tecno", [fine]) == ""
     assert verdict("Logitech G502 Hero", 1099, "Walmart México", [fine]) == ""
     assert verdict("Logitech G502 Hero", 1099, "Tecno", [fine, Offer("Amazon", "Logitech G502 X", 800)]) == ""
+
+
+def slow_walmart(seconds, asked=None, **pages):
+    base = net(**pages)
+
+    async def get(url, params=None, kind="json"):
+        if asked is not None:
+            asked.append(url)
+        if "walmart" in url:
+            await asyncio.sleep(seconds)
+        return await base(url, params, kind)
+
+    return get
+
+
+async def test_a_slow_store_is_not_awaited_when_it_is_already_dear(monkeypatch):
+    monkeypatch.setattr("sapo.precios.GRACE", 0.05)
+    get = slow_walmart(0.6, amazon=amazon(("Mouse Logitech G502 Hero", "700.00")), walmart=walmart(("Mouse Logitech G502 Hero", 650, "IN_STOCK")))
+    start, memo = time.perf_counter(), Memo()
+    found = await offers(get, "Logitech G502 Hero", 1099, memo)
+    assert time.perf_counter() - start < 0.4 and [o.price for o in found] == [700.0]
+    await asyncio.sleep(0.7)
+    assert [o.price for o in await offers(get, "Logitech G502 Hero", 1099, memo)] == [650, 700.0]
+
+
+@pytest.mark.parametrize(("title", "price"), [("Mouse Logitech G502 Hero", "1200.00"), ("Mouse Logitech G502 X Hero Plus", "700.00"), ("Mouse Logitech G502 Hero reacondicionado", "700.00")])
+async def test_a_good_price_waits_for_every_store(monkeypatch, title, price):
+    monkeypatch.setattr("sapo.precios.GRACE", 0.01)
+    get = slow_walmart(0.2, amazon=amazon((title, price)), walmart=walmart(("Mouse Logitech G502 Hero", 650, "IN_STOCK")))
+    assert 650 in [o.price for o in await offers(get, "Logitech G502 Hero", 1099)]
+
+
+async def test_prices_are_kept_ten_minutes_and_empty_answers_are_not():
+    now, asked = [0.0], []
+    get = slow_walmart(0, asked, amazon=amazon(("Consola Nintendo Switch 2", "11544.00")))
+    memo = Memo(lambda: now[0])
+    first = await offers(get, "Nintendo Switch 2", 12999, memo)
+    assert await offers(get, "nintendo  switch 2", 12999, memo) == first
+    assert sum("amazon" in u for u in asked) == 1 and sum("walmart" in u for u in asked) == 2
+    now[0] = FRESH + 1
+    await offers(get, "Nintendo Switch 2", 12999, memo)
+    assert sum("amazon" in u for u in asked) == 2

@@ -11,6 +11,8 @@ from typing import Any
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
+from .ausencia import Ausencia
+from .dia import Dia
 from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
 from .ambient import Ambient, known_projects
 from .brain import Brain
@@ -35,7 +37,7 @@ from .roblox import Player
 from .vault import KeyStore
 from .limpieza import clean_old
 from .portapapeles import Clips
-from .precios import offers
+from .precios import Memo, offers
 from .vista import Vista
 from .whatsapp import WhatsApp
 
@@ -209,13 +211,23 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
         tools.vista = Vista(tools.hand, router.reason, lambda: config.brain.blacklist)
         tools.vista.talk = lambda: memory.recent_messages(6)
         tools.vista.search = lambda q: search_for(tools, q)
-        tools.vista.prices = lambda product, seen: offers(tools.get, product, seen)
+        seen_prices = Memo()
+        tools.vista.prices = lambda product, seen: offers(tools.get, product, seen, seen_prices)
         tools.vista.notice = brain.watch_notice
     mixer = mezclador.build()
     if tools and mixer:
         tools.attach_mixer(mixer)
-    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer)
+    brain.away = Ausencia(idle_seconds)
+    brain.dia = Dia()
+    if tools:
+        tools.away = brain.away
+        tools.dia = brain.dia
+        tools.quick.tell = brain.disk_notice
+        tools.quick.rooms().blacklist = lambda: config.brain.blacklist
+    feed = NotchFeed(hub.send, reminders, notify=lambda: tools.notify if tools else None, clips=brain.clips, mixer=mixer, away=brain.away, day=brain.dia)
     feed.speak = brain.give_notice
+    feed.whatsapp = lambda: whatsapp.ready
+    whatsapp.on_mail = feed.mail
     feed.open_chat = lambda session: brain.order_hermes("open", session, "")
     feed.bridged = lambda: config.brain.hermes and brain.hermes_alive()
     try:

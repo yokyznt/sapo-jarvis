@@ -174,6 +174,8 @@ public sealed class Core
         GD.Print($"core: {s.Name} {note}");
     }
 
+    static readonly string[] Foreign = { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV" };
+
     void Start(Service s, DateTime now)
     {
         s.Starts.Add(now);
@@ -189,6 +191,7 @@ public sealed class Core
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
+            foreach (var name in Foreign) psi.Environment.Remove(name);
             psi.Environment["PYTHONUTF8"] = "1";
             psi.Environment["SAPO_PADRE"] = "1";
             psi.Environment["PYTHONIOENCODING"] = "utf-8";

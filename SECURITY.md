@@ -23,15 +23,18 @@ Gemini es un servicio de Google en internet. Si lo usas como cerebro o como voz,
 | `www.bing.com`, `es.wikipedia.org`, `news.google.com` | Preguntas que hay que consultar en internet | Las palabras de esa pregunta. También se leen hasta tres páginas de los resultados, que ven tu IP |
 | `www.bing.com`, `es.wikipedia.org`, `api.openverse.org`, `commons.wikimedia.org` | Cuando pides imágenes de algo | Las palabras de lo que buscas, con el filtro para adultos activo. Las miniaturas se bajan de esos servicios, no de la página original; esa solo se abre si haces clic en la imagen |
 | `www.amazon.com.mx`, `www.walmart.com.mx`, `www.liverpool.com.mx` | Cuando preguntas si algo de tu pantalla está caro o dónde está más barato | El nombre del producto. Ven tu IP; sin tu cuenta ni cookies de tu navegador |
+| `lrclib.net` | Al sonar una canción en una app de música, si tienes el bloque «Letra» en el notch | El título, el artista y la duración. Lo que suena en tu navegador no se consulta. La letra queda en memoria |
 | `ipapi.co`, `ipwho.is` | Clima sin ciudad elegida | Tu IP, para estimar la ciudad. No se guarda |
 | `api.anthropic.com`, `chatgpt.com` | Uso de IA activo | El token de tu propia cuenta, para leer tu consumo |
 | `api.github.com`, `github.com` | Actualizaciones | Nada personal. El instalador se rechaza si su SHA-256 no coincide o no viene |
 | `huggingface.co` | Solo si corres el código fuente con transcripción precisa y tarjeta NVIDIA; el instalador no lo usa | Nada personal. Descarga el modelo Whisper |
 | Servidores de WhatsApp | Solo si lo vinculas | Lo mismo que WhatsApp en un dispositivo vinculado |
 
-El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
+El reconocimiento de voz corre en tu PC: el audio del micrófono no se sube. Mientras habla, también reconoce «cállate» o «guarda silencio» sin su nombre, solo para callarse. Después de contestarte por voz algo que le pediste, sigue escuchando 8 s sin que digas su nombre (verás el globo suave) y se cierra con silencio o despedida; nunca en llamada, con push-to-talk o con el micrófono apagado. Los modelos de voz se descargan de GitHub cuando lo aceptas y se comprueban con una huella SHA-256 fijada en el código (`voice/models.py`).
 
 Estos sitios solo se abren en tu navegador cuando lo pides: `aistudio.google.com`, `ai.google.dev`, `duckduckgo.com`, `gemini.google.com`, `www.google.com`, `mail.google.com`, `maps.google.com`, `classroom.google.com`, `www.youtube.com`, `www.office.com`, `web.whatsapp.com`, `discord.com`, `web.telegram.org`, `x.com`, `www.twitch.tv`, `www.tiktok.com`, `www.netflix.com`, `www.instagram.com`, `www.facebook.com`, `www.roblox.com`, `www.mercadolibre.com.mx`, `www.amazon.com.mx`.
+
+Si interrumpes al sapo con su nombre, revisa 2.5 s más, en tu PC, por si le dices que se calle. Al callarlo, o al tocar el círculo de escucha del sapo o del notch, deja de tomar órdenes hasta que lo vuelvas a llamar por su nombre o con la tecla. El micrófono sigue atento a su nombre; para apagarlo del todo usa el modo de escucha en Preferencias.
 
 `www.w3.org` y `scripts.sil.org` aparecen en el código como identificadores. No hay conexión con ellos.
 
@@ -47,6 +50,9 @@ Todo está en `%APPDATA%\Sapo`.
 | `phone_style.json` | Estilo de respuesta para el celular | DPAPI | `phone.py` |
 | `whatsapp/sesion.sello` | Sesión de WhatsApp con el Sapo cerrado | DPAPI | `whatsapp.py` |
 | `whatsapp/estado.json` | Estado de la conexión y QR temporal | QR con DPAPI | `whatsapp.py` |
+| `lectura.json` | De quién te lee los mensajes: los contactos y grupos que elegiste | DPAPI | `lectura.py` |
+| `dia.json` | Minutos por app de los últimos 7 días y los avisos de tiempo que pediste para hoy. Solo el nombre del programa: ni títulos, ni páginas, ni lo de tu lista privada. No se guarda si apagas que el sapo vea en qué andas | DPAPI | `dia.py` |
+| `acomodos.json` | Los acomodos de ventanas que guardaste: programa, dónde está instalado, posición y tamaño. Ni títulos, ni páginas, ni lo de tu lista privada | DPAPI | `acomodo.py` |
 | `config.json` | Preferencias | Sin secretos | `store.py`, `Config.cs` |
 | `mascota.json` | Cuánto brilla su color | Sin secretos | `Pet.cs` |
 | `ia.json`, `cuentas.json` | Nombre de cada cuenta y porcentaje usado | Sin tokens | `ia_usage.py`, `ia.py` |
@@ -65,7 +71,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 - Los chats están en una base SQLite en memoria (`Chats` en `whatsapp.py`).
 - El resultado de leer o buscar chats no se manda a ningún modelo de IA. Con la voz de Gemini se muestra escrito y no se lee.
 - Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
-- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. Sale en el notch (o en el globo si lo apagaste) y puedes decir sí, no o qué cambiar; si cambias algo hablando, te lo enseña otra vez antes de enviar. Lo que corriges ahí no pasa por ningún modelo ni se guarda. Si no contestas, no se envía.
+- Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. Sale en el notch (o en el globo si lo apagaste) y puedes decir sí, no o qué cambiar; si cambias algo hablando, te lo enseña otra vez antes de enviar. Lo que corriges ahí no pasa por ningún modelo ni se guarda. Solo si le pides redactar («mándale un saludo», «hazlo más bonito») el pedido y el borrador van al modelo que uses, sin decirle para quién es, y te dice en voz alta cómo quedó: con la voz de Gemini ese texto pasa por Google. Si no contestas, no se envía.
 - Desvincular cierra la sesión y borra la carpeta.
 
 ## Redes
@@ -79,7 +85,9 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 ## Avisos
 
 - El sapo lee las notificaciones que Windows ya te muestra. Los avisos no se mandan a ningún modelo de lenguaje.
+- Para decirte qué te perdiste anota quién escribió, de qué app y a qué hora, sin el texto del mensaje, y mira cuánto llevas sin tocar el teclado o el mouse. Son hasta 80 avisos, solo en memoria (`ausencia.py`).
 - De fábrica los mensajes solo salen en el notch. Si eliges «Leer» o «Decir quién» y usas la voz de Gemini, lo que diga pasa por Google para convertirlo en audio. Con la voz local no sale de tu PC.
+- Con WhatsApp vinculado, los mensajes nuevos salen de esa conexión, solo de memoria. Tú eliges de quién leer; de fábrica no lee grupos.
 - Si un aviso parece traer un código o una contraseña, no se lee en voz alta.
 - `avisos_apps.json` guarda solo el nombre de las aplicaciones que han avisado, para que puedas apagarlas.
 - El puente de Hermes manda al sapo, por `127.0.0.1`, el título del chat cuando termina o te necesita.
@@ -117,6 +125,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 
 - El historial guarda hasta 20 textos por una hora, solo en memoria (`portapapeles.py`). Nunca se escribe en disco y se puede apagar.
 - No entra lo que un gestor de contraseñas marca como privado, lo copiado en una ventana de la lista negra ni lo que parece una llave o token. Una contraseña copiada de otro lado sin esa marca sí entra.
+- `rapidas.py` contesta en tu PC, sin modelo, cosas como la fecha, la RAM, el disco, tu IP local, las baterías, tus notas o la canción de Spotify. Tu IP, tus notas, el nombre de tus descargas y el de las carpetas que más ocupan no se mandan a ningún modelo y, con la voz de Gemini, se muestran escritos y no se leen. Cuánto llevas en la PC y en qué apps tampoco va a un modelo ni queda en la plática, pero sí se dice en voz alta: con la voz de Gemini, esos nombres de programa pasan por Google. Lo demás queda en la plática y se dice en voz alta, así que con Gemini pasa por Google. Pide permiso antes de apagar la compu, vaciar la papelera, borrar una nota o apagar el micrófono, y nunca abre un programa recién descargado: solo te enseña la carpeta.
 - «Qué copié» se contesta en el globo, sin modelo. Si pides algo como «traduce lo que copié», ese texto sí va a tu modelo, salvo que esté marcado como privado.
 - Copiar y pegar solo ocurre cuando lo pides, nunca en pantalla completa, y no pega varias líneas en una terminal.
 

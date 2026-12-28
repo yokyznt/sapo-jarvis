@@ -22,6 +22,8 @@ public sealed record NotchOut(string Id, string Name, bool Default, string Label
     public string Short => Label.Length > 0 ? Label : Name;
 }
 
+public readonly record struct NotchLine(float At, string Text);
+
 public sealed record NotchBattery(string Name, int Level, string Kind);
 
 public static class NotchData
@@ -37,11 +39,30 @@ public static class NotchData
     public static List<NotchApp> Apps = new();
     public static List<NotchOut> Outs = new();
     public static List<NotchBattery> Batteries = new();
+    public static List<NotchLine> Lyrics = new();
+    public static int DayTotal;
+    public static List<(string Name, int Min)> DayApps = new(), Week = new();
+    static string _lyricsOf = "";
     public static int Rev;
     static float _pos;
     static ulong _at;
 
     public static bool HasMusic => Title.Length > 0;
+    public static bool HasLyrics => Lyrics.Count > 0 && _lyricsOf == Title + "|" + Artist;
+    public static bool Player => App is not ("" or "Chrome" or "Edge" or "Firefox" or "Brave" or "Opera" or "YouTube");
+
+    public static int LyricAt(float pos)
+    {
+        int lo = 0, hi = Lyrics.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (Lyrics[mid].At <= pos) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo - 1;
+    }
+
     public static float Position => Mathf.Min(Length > 0f ? Length : float.MaxValue, _pos + (Playing ? (Time.GetTicksMsec() - _at) / 1000f : 0f));
 
     static string S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
@@ -70,6 +91,22 @@ public static class NotchData
         {
             if (m.ValueKind == JsonValueKind.Object) SetMusic(S(m, "title"), S(m, "artist"), S(m, "app"), m.TryGetProperty("playing", out var p) && p.ValueKind == JsonValueKind.True, N(m, "pos"), N(m, "len"), S(m, "cover"));
             else SetMusic("", "", "", false, 0f, 0f, "");
+        }
+        if (root.TryGetProperty("day", out var dy))
+        {
+            bool has = dy.ValueKind == JsonValueKind.Object;
+            DayTotal = has && dy.TryGetProperty("total", out var tt) ? tt.GetInt32() : 0;
+            DayApps = Pairs(dy, "apps");
+            Week = Pairs(dy, "week");
+        }
+        if (root.TryGetProperty("lyrics", out var ly))
+        {
+            var list = new List<NotchLine>();
+            _lyricsOf = ly.ValueKind == JsonValueKind.Object ? S(ly, "song") : "";
+            if (ly.ValueKind == JsonValueKind.Object && ly.TryGetProperty("lines", out var rows) && rows.ValueKind == JsonValueKind.Array)
+                foreach (var l in rows.EnumerateArray())
+                    if (l.ValueKind == JsonValueKind.Array && l.GetArrayLength() == 2) list.Add(new NotchLine(l[0].GetSingle(), l[1].GetString() ?? ""));
+            Lyrics = list;
         }
         if (root.TryGetProperty("notices", out var ns) && ns.ValueKind == JsonValueKind.Array)
         {
@@ -118,10 +155,24 @@ public static class NotchData
         Rev++;
     }
 
+    static List<(string, int)> Pairs(JsonElement of, string key)
+    {
+        var list = new List<(string, int)>();
+        if (of.ValueKind == JsonValueKind.Object && of.TryGetProperty(key, out var rows) && rows.ValueKind == JsonValueKind.Array)
+            foreach (var l in rows.EnumerateArray())
+                if (l.ValueKind == JsonValueKind.Array && l.GetArrayLength() == 2) list.Add((l[0].GetString() ?? "", l[1].GetInt32()));
+        return list;
+    }
+
     public static void Demo()
     {
+        DayTotal = 382;
+        DayApps = new() { ("Minecraft", 171), ("Visual Studio Code", 124), ("Chrome", 58), ("Discord", 21) };
+        Week = new() { ("L", 210), ("M", 0), ("M", 455), ("J", 320), ("V", 95), ("S", 610), ("D", 382) };
         var now = DateTime.Now;
         SetMusic("Canción de ejemplo", "Artista", "Spotify", true, 74f, 212f, "");
+        _lyricsOf = Title + "|" + Artist;
+        Lyrics = new() { new(60f, "Una línea que ya pasó"), new(66f, "Otra que acaba de sonar"), new(72f, "Esta es la que va sonando ahorita"), new(200f, "Y esta es la que sigue, un poco más larga que las demás"), new(206f, ""), new(210f, "La última") };
         Notices = new()
         {
             new(1, "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.", now.AddMinutes(-3)),

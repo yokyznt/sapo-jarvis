@@ -7,6 +7,21 @@ from pathlib import Path
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "Sapo"
+APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+ALLOWED = b"\x02" + bytes(11)
+
+
+def switch(key: str) -> str:
+    return APPROVED if key == RUN_KEY else f"{key}Approved"
+
+
+def blocked(key: str = RUN_KEY, name: str = NAME) -> bool:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, switch(key)) as k:
+            value, _ = winreg.QueryValueEx(k, name)
+            return bool(value) and bool(value[0] & 1)
+    except OSError:
+        return False
 
 
 def get(key: str = RUN_KEY, name: str = NAME) -> str | None:
@@ -21,6 +36,9 @@ def get(key: str = RUN_KEY, name: str = NAME) -> str | None:
 def set(command: str, key: str = RUN_KEY, name: str = NAME) -> None:
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as k:
         winreg.SetValueEx(k, name, 0, winreg.REG_SZ, command)
+    if blocked(key, name):
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, switch(key), 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, name, 0, winreg.REG_BINARY, ALLOWED)
 
 
 def remove(key: str = RUN_KEY, name: str = NAME) -> None:

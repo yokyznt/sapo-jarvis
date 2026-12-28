@@ -133,6 +133,7 @@ public partial class Frog
                 case "humor":
                     SetHumor(root.GetProperty("name").GetString() ?? "", root.GetProperty("seconds").GetSingle());
                     break;
+                case "calla": Shut(); break;
                 case "feed": AskFood(); break;
                 case "prefs":
                     var tab = root.GetProperty("tab").GetString();
@@ -282,6 +283,20 @@ public partial class Frog
     void Hush()
     {
         Send(new Dictionary<string, object> { ["type"] = "hush" });
+        Shut();
+    }
+
+    void Unlisten()
+    {
+        Send(new Dictionary<string, object> { ["type"] = "unlisten" });
+        _listening = false;
+        GD.Print("unlisten");
+    }
+
+    bool OnRing(Vector2 c) => _listening && c.DistanceTo(_pos + new Vector2(0f, -_hop.V - R * 0.1f)) <= R * 1.34f;
+
+    void Shut()
+    {
         _owed = "";
         _notch?.HushText();
         if (_streaming) _hushedId = _sayId;
@@ -393,6 +408,14 @@ public partial class Frog
             float t = Mathf.PosMod((_time - _listenFrom) * 0.55f + i * 0.5f, 1f);
             float e = t * (2f - t);
             DrawArc(body, rr + R * e * 0.75f, 0f, Mathf.Tau, 64, new Color(Ear, (1f - t) * (1f - t) * 0.6f), 3f, true);
+        }
+        if (OnRing(_cursor))
+        {
+            var at = body + new Vector2(rr, -rr) * 0.72f;
+            float half = R * 0.1f;
+            DrawCircle(at, R * 0.28f, new Color(0.04f, 0.04f, 0.05f), true, -1f, true);
+            DrawArc(at, R * 0.28f, 0f, Mathf.Tau, 40, Ear, 2.5f, true);
+            DrawRect(new Rect2(at - Vector2.One * half, Vector2.One * half * 2f), Colors.White);
         }
         for (int s = -1; s <= 1; s += 2)
             for (int i = 0; i < 3; i++)

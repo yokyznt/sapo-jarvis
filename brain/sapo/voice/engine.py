@@ -46,6 +46,8 @@ SOUNDS = (
 )
 MENTIONS = frozenset("el un al del ese este aquel mi tu su nuestro otro cada ningun algun mismo pobre de a con para por sin como que".split())
 ATTENTION = frozenset("oye oiga oyeme ey hey eh ei ay ah a ver bueno mira ok okay oh y pues este hoy".split())
+OYE = frozenset("oye oyye oie oy o oh ho hoy".split())
+GLUED = OYE | {"e", "es", "a", "ey", "hey"}
 
 
 def sound(word: str) -> str:
@@ -71,6 +73,17 @@ def one_off(a: str, b: str) -> bool:
     while tail < short - head and a[-1 - tail] == b[-1 - tail]:
         tail += 1
     return max(len(a), len(b)) - head - tail <= 1
+
+
+def unglue(words: list[str], phrase: list[str]) -> list[str]:
+    name, out = phrase[-1], list(words)
+    for i, word in enumerate(words):
+        if word.endswith(name) and word[: -len(name)] in GLUED and all(w in ATTENTION or w in OYE for w in words[:i]):
+            out[i] = name if len(phrase) == 1 or i else f"{phrase[0]}{name}" if word[: -len(name)] in OYE else name
+            break
+    if len(phrase) == 2 and phrase[0] == "oye" and len(out) > 1 and out[0] in OYE and out[1] == name:
+        out[0] = "oye"
+    return out
 
 
 @dataclass
@@ -124,7 +137,7 @@ class WakeMatcher:
 
     def match_one(self, text: str) -> Wake:
         raw = re.sub(r"[.,;:!?¡¿]", " ", text).split()
-        words = [normalize(w) for w in raw]
+        words = unglue([normalize(w) for w in raw], self.phrase.split())
         hits: list[tuple[int, int, int, bool]] = []
         for start in range(len(words)):
             for end in {start + self.size - 1, start + self.size, start + self.size + 1}:
@@ -192,6 +205,17 @@ class Turn:
     falling: bool
 
 
+class Boost:
+    def __init__(self, top: float = 10.0, goal: float = 0.3, fade: float = 0.995) -> None:
+        self.top, self.goal, self.fade = top, goal, fade
+        self.peak = 0.0
+
+    def __call__(self, window: np.ndarray) -> np.ndarray:
+        self.peak = max(float(np.abs(window).max()), self.peak * self.fade)
+        gain = min(self.top, max(1.0, self.goal / max(self.peak, 1e-6)))
+        return window if gain == 1.0 else (window * gain).astype(np.float32)
+
+
 class Vad:
     store: np.ndarray | None = None
     hint: tuple[int, float] | None = None
@@ -206,6 +230,7 @@ class Vad:
         config.sample_rate = RATE
         config.num_threads = 1
         self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=30)
+        self.boost = Boost()
         self.silence = silence
         self.quick = min(quick, silence)
         self.long = long
@@ -320,7 +345,7 @@ class Vad:
         while len(self.pending) >= WINDOW:
             window = self.pending[:WINDOW]
             self.remember(window)
-            self.vad.accept_waveform(window)
+            self.vad.accept_waveform(self.boost(window))
             self.pending = self.pending[WINDOW:]
             self.notice()
             while not self.vad.empty():
@@ -364,6 +389,8 @@ class Stt:
         )
 
     def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:
+        if samples.size < rate // 10:
+            return ""
         stream = self.rec.create_stream()
         stream.accept_waveform(rate, samples.astype(np.float32))
         self.rec.decode_stream(stream)

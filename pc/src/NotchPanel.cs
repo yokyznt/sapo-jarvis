@@ -24,8 +24,8 @@ public sealed partial class Notch
     };
     static readonly Dictionary<string, string> Blocks = new()
     {
-        ["reproductor"] = "reproductor", ["lista_avisos"] = "avisos", ["calendario"] = "calendario", ["clima_horas"] = "horas", ["lista_recordatorios"] = "pendientes",
-        ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel",
+        ["reproductor"] = "reproductor", ["letra"] = "letra", ["lista_avisos"] = "avisos", ["calendario"] = "calendario", ["clima_horas"] = "horas", ["lista_recordatorios"] = "pendientes",
+        ["panel_temporizador"] = "panel", ["panel_cronometro"] = "panel", ["panel_foco"] = "panel", ["dia"] = "dia",
         ["g_cpu"] = "grafica", ["g_gpu"] = "grafica", ["g_ram"] = "grafica", ["g_red"] = "grafica", ["b_disco"] = "barra", ["b_bateria"] = "barra", ["baterias"] = "baterias",
         ["t_captura"] = "herramienta", ["t_portapapeles"] = "herramienta", ["t_silenciar"] = "herramienta", ["t_bajar"] = "herramienta", ["t_subir"] = "herramienta", ["t_escritorio"] = "herramienta",
         ["t_bloquear"] = "herramienta", ["t_pantalla"] = "herramienta", ["t_archivos"] = "herramienta", ["t_tareas"] = "herramienta", ["t_chat"] = "herramienta", ["t_cursor"] = "herramienta", ["t_calma"] = "herramienta", ["t_comida"] = "herramienta",
@@ -33,8 +33,8 @@ public sealed partial class Notch
     };
     static readonly Dictionary<string, string[]> DefContent = new()
     {
-        ["musica"] = new[] { "reproductor" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
-        ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
+        ["musica"] = new[] { "reproductor", "letra" }, ["avisos"] = new[] { "lista_avisos" }, ["agenda"] = new[] { "calendario", "clima_horas", "lista_recordatorios" },
+        ["tiempo"] = new[] { "panel_temporizador", "panel_cronometro", "panel_foco", "dia" }, ["sistema"] = new[] { "g_cpu", "g_gpu", "g_ram", "g_red", "b_disco", "b_bateria", "baterias" },
         ["herramientas"] = new[] { "t_captura", "t_portapapeles", "t_silenciar", "t_bajar", "t_subir", "t_escritorio", "t_bloquear", "t_pantalla", "t_archivos", "t_tareas", "t_chat", "t_cursor", "t_calma", "t_comida" },
         ["portapapeles"] = new[] { "lista_copiados" }, ["volumen"] = new[] { "apps_audio" }, ["juego"] = new[] { "moscas" }, ["ia"] = new[] { "cuentas_ia" },
     };
@@ -173,10 +173,13 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Drop", "Listening", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "elegir", "juego", "ia", "Alert", "Alert-fuera", "Drop", "Listening", "Listening-parar", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
+
+    bool EarHot;
 
     public void DemoStep(string id)
     {
+        EarHot = id == "Listening-parar";
         _detail = Array.IndexOf(AllPages, id) >= 0;
         if (_detail) Go(id);
         if (id == "elegir")
@@ -189,6 +192,7 @@ public sealed partial class Notch
         else DropAsk();
         if (id == "Images" && System.Environment.GetEnvironmentVariable("SAPO_IMAGENES") is { Length: > 0 } sample) ShowPictures(JsonDocument.Parse(sample).RootElement);
         if (id == "Alert") SetAlert("notice", "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.");
+        if (id == "Alert-fuera") SetAlert("back", "2 horas fuera", "Mientras no estabas", "Hermes te está esperando. Tienes 5 mensajes nuevos por WhatsApp, de Ana, Luis y 2 más. Sonó tu recordatorio: sacar la ropa.");
         if (_ia.Count > 0) return;
         _ia.Add(new IaRow("Claude Code", "claude", 38f, 61f, DateTimeOffset.Now.AddMinutes(134)));
         _ia.Add(new IaRow("Claude · Escuela", "claude", 82f, 45f, DateTimeOffset.Now.AddMinutes(71)));
@@ -313,12 +317,37 @@ public sealed partial class Notch
         }
     }
 
-    public void SetAlert(string kind, string app, string title, string text, string link = "") => (_alertKind, _alertApp, _alertTitle, _alertText, _alertRef) = (kind, app, title, text, link);
+    const float AlertStep = 18f;
+    string[] _alertRows = Array.Empty<string>();
+
+    public void SetAlert(string kind, string app, string title, string text, string link = "")
+    {
+        (_alertKind, _alertApp, _alertTitle, _alertText, _alertRef) = (kind, app, title, text, link);
+        _alertRows = kind == "back" ? Rows(text, 304f, 12, 3) : Array.Empty<string>();
+    }
+
+    string[] Rows(string text, float w, int size, int most)
+    {
+        var rows = new List<string>();
+        var row = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = row.Length == 0 ? word : row + " " + word;
+            if (row.Length > 0 && rows.Count < most - 1 && Width(next, size, true) > w)
+            {
+                rows.Add(row);
+                next = word;
+            }
+            row = next;
+        }
+        if (row.Length > 0) rows.Add(row);
+        return rows.ToArray();
+    }
 
     void PaintAlert(Rect2 r, float a)
     {
         bool rem = _alertKind == "reminder";
-        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "audio" => ("volume-2", Where("volumen", "apps_audio")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
+        var (icon, page) = _alertKind switch { "reminder" => ("alarm-clock", Where("agenda", "lista_recordatorios")), "ia" => ("gauge", Where("ia", "cuentas_ia")), "memory" => ("memory-stick", ""), "battery" => ("battery", Where("sistema", "baterias")), "clip" => ("clipboard", Where("portapapeles", "lista_copiados")), "audio" => ("volume-2", Where("volumen", "apps_audio")), "hermes" => ("check", ""), "ask" => ("message-square", ""), "message" => ("message-square", Where("avisos", "lista_avisos")), _ => ("bell", Where("avisos", "lista_avisos")) };
         Hit(r.Grow(-3f), () =>
         {
             if (_alertKind is "hermes" or "ask")
@@ -337,6 +366,14 @@ public sealed partial class Notch
         Round(box, 10, new Color(rem ? Amber : Red, 0.2f * a));
         Ico(icon, box.GetCenter(), 19f, new Color(rem ? Amber : Red, a));
         float x = box.End.X + 12f, w = r.End.X - 16f - x;
+        if (_alertRows.Length > 0)
+        {
+            float room = Width(_alertApp, 11, true);
+            Mid(x, 22f, Fit(_alertTitle, w - room - 10f, 14), new Color(Colors.White, a), 14);
+            Mid(x + w - room, 22f, _alertApp, new Color(Soft, a), 11, true);
+            for (int i = 0; i < _alertRows.Length; i++) Mid(x, 43f + i * AlertStep, Fit(_alertRows[i], w, 12), new Color(Soft, a), 12, true);
+            return;
+        }
         var title = _alertTitle.Length > 0 ? _alertTitle : _alertApp;
         var sub = _alertText.Length > 0 ? _alertApp + " · " + _alertText : _alertTitle.Length > 0 ? _alertApp : "Notificación nueva";
         Mid(x, 22f, Fit(title, w, 14), new Color(Colors.White, a), 14);
@@ -493,6 +530,80 @@ public sealed partial class Notch
             Right(x + mw, y + 80f, Span(len), new Color(Soft, a), 11, true);
         }
         Transport(x + mw * 0.5f, y + 98f, a, 1f);
+    }
+
+    const float LyricH = 112f, LyricStep = 31f, LyricLead = 0.25f;
+    float _lyricY;
+    int _lyricAt = -1;
+    bool _lyricsUp;
+
+    void StepLyrics(float dt)
+    {
+        int now = NotchData.HasLyrics ? NotchData.LyricAt(NotchData.Position + LyricLead) : -1;
+        bool up = _lyricsUp && _kind == NotchKind.Detail;
+        _lyricsUp = false;
+        if (!up || Mathf.Abs(now - _lyricY) > 3f) _lyricY = now;
+        else _lyricY = Mathf.Lerp(_lyricY, now, 1f - Mathf.Exp(-dt * 9f));
+        if (Mathf.Abs(now - _lyricY) < 0.01f) _lyricY = now;
+        _lyricAt = now;
+    }
+
+    int LyricKey => HashCode.Combine(_lyricAt, Mathf.RoundToInt(_lyricY * 60f));
+
+    static string Spent(int min) => min < 60 ? min + " min" : min % 60 == 0 ? min / 60 + " h" : $"{min / 60} h {min % 60:00}";
+
+    void PaintDay(Rect2 r, float a)
+    {
+        Card(r, a);
+        float x = r.Position.X + 14f, y = r.Position.Y, lw = r.Size.X * 0.36f;
+        Mid(x, y + 18f, "Hoy", new Color(Soft, a), 12, true);
+        Mid(x, y + 44f, Spent(NotchData.DayTotal), new Color(Colors.White, a), 24);
+        int n = NotchData.Week.Count, peak = 60;
+        foreach (var d in NotchData.Week) peak = Math.Max(peak, d.Min);
+        float step = lw / Math.Max(1, n), bw = Mathf.Min(12f, step - 5f), floor = y + 114f;
+        for (int i = 0; i < n; i++)
+        {
+            var (day, min) = NotchData.Week[i];
+            bool now = i == n - 1;
+            float cx = x + step * (i + 0.5f), tall = Mathf.Max(3f, 42f * min / peak);
+            Round(new Rect2(cx - bw * 0.5f, floor - tall, bw, tall), Mathf.RoundToInt(Mathf.Min(3f, tall * 0.5f)), now ? new Color(Red, a) : new Color(1f, 1f, 1f, (min > 0 ? 0.34f : 0.13f) * a));
+            Mid(cx - Width(day, 10, true) * 0.5f, floor + 13f, day, new Color(now ? Colors.White : Soft, a), 10, true);
+        }
+        float rx = x + lw + 22f, rw = r.End.X - 14f - rx;
+        for (int i = 0; i < Math.Min(4, NotchData.DayApps.Count); i++)
+        {
+            var (name, min) = NotchData.DayApps[i];
+            float ry = y + 18f + i * 32f;
+            var time = Spent(min);
+            Mid(rx, ry, Fit(name, rw - Width(time, 11, true) - 10f, 12), new Color(Colors.White, a), 12);
+            Right(rx + rw, ry, time, new Color(Soft, a), 11, true);
+            Rail(new Rect2(rx, ry + 11f, rw, 3f), min / (float)Math.Max(1, NotchData.DayApps[0].Min), i == 0 ? Red : Soft, a);
+        }
+    }
+
+    void PaintLyrics(Rect2 r, float a)
+    {
+        _lyricsUp = true;
+        Card(r, a);
+        float cx = r.GetCenter().X, cy = r.GetCenter().Y, w = r.Size.X - 32f;
+        for (int i = Mathf.Max(0, Mathf.FloorToInt(_lyricY) - 1); i <= Mathf.Min(NotchData.Lyrics.Count - 1, Mathf.CeilToInt(_lyricY) + 1); i++)
+        {
+            float d = i - _lyricY, far = Mathf.Abs(d);
+            if (far >= 1.6f) continue;
+            float k = Mathf.Clamp(1f - far, 0f, 1f), show = Mathf.Lerp(0.5f, 1f, k) * Mathf.Clamp((1.6f - far) / 0.5f, 0f, 1f);
+            var (at, text) = NotchData.Lyrics[i];
+            float y = cy + d * LyricStep;
+            if (text.Length == 0)
+            {
+                for (int j = -1; j <= 1; j++) _c.DrawCircle(new Vector2(cx + j * 11f, y), 2.4f, new Color(1f, 1f, 1f, a * show), true, -1f, true);
+                continue;
+            }
+            int size = far < 0.5f ? 17 : 13;
+            while (size > 12 && Width(text, size) > w) size--;
+            var said = Fit(text, w, size);
+            Mid(cx - Width(said, size) * 0.5f, y, said, new Color(Soft.Lerp(Colors.White, k), a * show), size);
+            if (far > 0.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - LyricStep * 0.5f, r.Size.X, LyricStep), () => { NotchData.Seek(at); Tell("seek", null, at); }));
+        }
     }
 
     void PageNotices(float x0, float top, float w, float h, float a)
@@ -777,6 +888,8 @@ public sealed partial class Notch
     {
         "" => false,
         "cancion" => NotchData.HasMusic,
+        "letra" => NotchData.HasLyrics,
+        "dia" => NotchData.DayTotal > 0,
         "baterias" => NotchData.Batteries.Count > 0,
         "barra" => id != "b_bateria" || SysStats.Battery >= 0,
         "ia" => _ia.Count > 0,
@@ -802,6 +915,7 @@ public sealed partial class Notch
         "cancion" => 52f,
         "boton" => 26f,
         "reproductor" => NotchData.HasMusic ? 124f : 84f,
+        "letra" => LyricH,
         "avisos" => NotchData.Notices.Count == 0 ? 84f : Mathf.Min(4, NotchData.Notices.Count) * 50f + 28f,
         "copiados" => NotchData.Clips.Count == 0 ? 84f : Mathf.Min(ClipRows, NotchData.Clips.Count) * 38f + 28f,
         "apps" => AppsTall(),
@@ -809,7 +923,7 @@ public sealed partial class Notch
         "calendario" => CalH,
         "horas" => 96f,
         "pendientes" => 108f,
-        "panel" => 142f,
+        "panel" or "dia" => 142f,
         "grafica" => 72f,
         "barra" or "baterias" => 40f,
         "herramienta" => 66f,
@@ -836,7 +950,7 @@ public sealed partial class Notch
         while (at < ids.Count)
         {
             var kind = KindOf(ids[at]);
-            if (narrow && (kind is "calendario" or "apps" or "juego")) break;
+            if (narrow && (kind is "calendario" or "dia" or "apps" or "juego")) break;
             int n = 1, most = Most(kind, narrow), start = at, run = 1;
             while (at + run < ids.Count && KindOf(ids[at + run]) == kind) run++;
             if (kind == "herramienta") most = Mathf.CeilToInt(run / Mathf.Ceil(run / (float)most));
@@ -885,6 +999,8 @@ public sealed partial class Notch
                 case "ia": HomeIa(r, a); break;
                 case "boton": bx = HomeButton(s.Id, s.First ? x : bx, y, a); break;
                 case "reproductor": PageMusic(x, y, rw, a); break;
+                case "letra": PaintLyrics(r, a); break;
+                case "dia": PaintDay(r, a); break;
                 case "avisos": PageNotices(x, y, rw, h, a); break;
                 case "calendario": PaintCalendar(x, y, rw, a); break;
                 case "horas": PaintHours(x, y, rw, a); break;
@@ -936,7 +1052,9 @@ public sealed partial class Notch
         Hit(r, () => TopClick("musica"), a, 12);
         Cover(new Rect2(x + 8f, y + 8f, 36f, 36f), a);
         Mid(x + 56f, y + 18f, Fit(NotchData.Title, w - 190f, 13), new Color(Colors.White, a), 13);
-        Mid(x + 56f, y + 35f, Fit(NotchData.Artist, w - 190f, 11), new Color(Soft, a), 11, true);
+        int line = NotchData.HasLyrics && NotchData.Playing ? NotchData.LyricAt(NotchData.Position + LyricLead) : -1;
+        bool sung = line >= 0 && NotchData.Lyrics[line].Text.Length > 0;
+        Mid(x + 56f, y + 35f, Fit(sung ? NotchData.Lyrics[line].Text : NotchData.Artist, w - 190f, 11), new Color(sung ? Tummy : Soft, a), 11, true);
         Transport(x + w - 64f, y + 26f, a, 0.86f);
     }
 

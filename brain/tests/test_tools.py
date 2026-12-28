@@ -257,9 +257,9 @@ async def test_timer(box):
 
     box.notify = notify
     r = await box.run("set_timer", {"minutes": 5, "text": "sacar la pizza"})
-    assert r.text == "listo: aviso a las 08:05 (5.0 min): sacar la pizza"
+    assert r.text == "listo: aviso a las 08:05 (5 min): sacar la pizza"
     r = await box.run("set_timer", {"at": "7:30", "text": "junta"})
-    assert "07:30 (1410.0 min)" in r.text
+    assert "07:30 (1410 min)" in r.text
     await asyncio.gather(*box.timers)
     assert fired == ["sacar la pizza", "junta"]
     assert not (await box.run("set_timer", {"at": "25:00", "text": "x"})).ok

@@ -114,6 +114,15 @@
 <h2>Mensajes</h2>
 <div class="row"><div class="lbl"><h3>Cuando te escriben</h3><p class="hint">Discord, WhatsApp, Telegram, correo y otros que avisen por Windows.</p></div><button class="btn small" data-try="mensajes" aria-label="Probar aviso: Cuando te escriben">Probar</button><div class="seg" data-bind="avisos.mensajes"><button data-v="leer">Leer</button><button data-v="quien">Decir quién</button><button data-v="notch">Solo notch</button><button data-v="no">Nada</button></div></div>
 <p class="hint" id="read-hint"></p>
+<div id="read-box">
+<div class="row"><div class="lbl"><h3>De quién</h3><p class="hint" id="read-from"></p></div><div class="seg" id="read-de"><button data-v="personas">Personas</button><button data-v="todos">Todos</button><button data-v="elegidos">Solo elegidos</button></div></div>
+<div class="row"><div class="lbl"><h3>Siempre leer</h3><p class="hint">Un contacto, un grupo o una app.</p></div></div>
+<div class="chips" id="read-si"></div>
+<div class="keyline"><input type="text" id="read-si-in" class="field" placeholder="Agregar nombre" maxlength="60" aria-label="Agregar a siempre leer"><button class="btn" id="read-si-add">Agregar</button></div>
+<div class="row"><div class="lbl"><h3>Nunca leer</h3><p class="hint">Salen en el notch, sin voz.</p></div></div>
+<div class="chips" id="read-no"></div>
+<div class="keyline"><input type="text" id="read-no-in" class="field" placeholder="Agregar nombre" maxlength="60" aria-label="Agregar a nunca leer"><button class="btn" id="read-no-add">Agregar</button></div>
+</div>
 </div>
 <div class="group">
 <h2>Hermes</h2>

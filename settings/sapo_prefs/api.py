@@ -3,7 +3,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import __version__, autostart, cable, carpetas, gemini, ia, mic, modelos, phone, redes, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, cable, carpetas, gemini, ia, lectura, mic, modelos, phone, redes, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -42,6 +42,7 @@ class Api:
             "phone": phone.state(),
             "notice_apps": store.notice_apps(),
             "whatsapp": whatsapp.state(),
+            "reading": lectura.state(),
             "voice_off": (store.home() / "oido_apagado").is_file(),
             "maximized": bool(self._frame and self._frame.maximized()),
             "about": {"version": __version__, "home": str(store.home()), "config": str(store.config_path())},
@@ -51,7 +52,7 @@ class Api:
         cfg = cfg or store.effective()
         reg = autostart.get(self._run_key, self._run_name)
         command = cfg["startup"]["command"] or reg or autostart.default_command()
-        return {"enabled": reg is not None, "command": command, "available": autostart.command_ok(command), "found": autostart.found()}
+        return {"enabled": reg is not None and not autostart.blocked(self._run_key, self._run_name), "command": command, "available": autostart.command_ok(command), "found": autostart.found()}
 
     def set(self, section: str, key: str, value) -> dict:
         try:
@@ -206,6 +207,13 @@ class Api:
         except OSError:
             return {"ok": False, "error": "Windows no me dejó cambiar el inicio automático.", "startup": self._startup()}
         return {"ok": True, "startup": self._startup()}
+
+    def reading_set(self, key: str, value) -> dict:
+        try:
+            with self._lock:
+                return {"ok": True, "reading": lectura.update(key, value)}
+        except (OSError, ValueError, TypeError):
+            return {"ok": False, "error": "No pude guardar ese cambio.", "reading": lectura.state()}
 
     def whatsapp_state(self) -> dict:
         return whatsapp.state()

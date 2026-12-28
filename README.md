@@ -28,7 +28,12 @@ Brinca sobre tus ventanas, platica contigo por voz o texto, controla tu PC y se 
 | 📄 **Resume archivos** | Le sueltas un archivo encima y te dice de qué trata. |
 | 👀 **Ve tu pantalla** | *"¿Cuál es la respuesta?"*, *"¿por qué sale este error?"*, *"recuérdame esta entrega"*, *"¿dónde le pico?"*, *"avísame cuando termine la descarga"*. Lee la ventana, razona y contesta sobre eso. También compara el precio de lo que ves con Amazon, Walmart y Liverpool: *"¿está caro esto?"*. |
 | 🎬 **Clips** | *"Sapo, clipea eso"* guarda los últimos 30 s con audio, también en juegos de pantalla completa exclusiva (vía OBS). |
-| 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, y temporizador. Tú eliges qué va en cada lado. Antes de mandar un mensaje te enseña para quién es y qué dice: contestas sí, no, o lo modificas ahí mismo. |
+| 🏝️ **Notch** | Una isla arriba de la pantalla con hora, uso de IA (Claude/Codex), CPU, RAM, temporizador y la letra de la canción que suena, al ritmo. Tú eliges qué va en cada lado. Antes de mandar un mensaje te enseña para quién es y qué dice: contestas sí, no, o lo modificas ahí mismo. Si le pides mandar un saludo, él lo redacta. |
+| 📨 **Lee tus mensajes** | Te lee en voz alta lo que te mandan. Tú eliges de quién: personas, grupos o solo los que digas. Con «cállate» se calla al instante. |
+| 👋 **¿Qué me perdí?** | Si dejas la PC más de 10 minutos, al volver te enseña en el notch quién te escribió y qué pasó. También se lo puedes preguntar. |
+| ⏳ **Tu día** | En el notch ves cuánto llevas hoy en la PC, en qué apps y cómo fue tu semana. O pregúntale: *"¿cuánto llevo en Minecraft?"*, *"¿en qué se me fue el día?"*, *"avísame cuando lleve 2 horas en Minecraft"* |
+| 🪟 **Acomodos** | Pon tus ventanas como te gustan y di *"guarda este acomodo como tarea"*. Luego, con *"pon mi acomodo de tarea"* las regresa a su lugar y abre las que falten. |
+| 🩺 **¿Por qué va lenta?** | Revisa memoria, procesador, disco y programas trabados, y te dice la causa. También *"cierra lo que no responde"*, *"¿qué ocupa más en el disco D?"* y *"¿qué se abre con Windows?"*. Si a Windows se le acaba la memoria, te avisa en el notch. |
 | 💚 **Tiene humor** | Verde si todo va bien. Si lo insultas se pone rojo y grosero, triste se pone azul y si lo ignoras horas se va apagando. Dale de comer o discúlpate y vuelve al verde. |
 | 🎨 **A tu gusto** | 9 accesorios, 3 tamaños, 3 niveles de energía y croacs propios. Se guarda en el notch cuando no lo quieres ver. |
 | 🔄 **Se actualiza solo** | Revisa GitHub cada media hora y se instala en silencio cuando no estás jugando. |
@@ -56,6 +61,7 @@ Al abrirlo por primera vez sale una guía: qué sabe hacer, cómo se maneja y c�
 
 - **Gemini (recomendado):** saca una key gratis en [aistudio.google.com/apikey](https://aistudio.google.com/apikey) y pégala en Preferencias → Cerebro. Se guarda cifrada con DPAPI de Windows, nunca en texto plano. En el plan gratis Google puede usar lo que le mandes para mejorar sus productos.
 - **Local:** sin key usa [Ollama](https://ollama.com) (`qwen3.5:4b`) y voz local. Si Gemini falla o se acaba el cupo, piensa con Ollama solo.
+- **Lo de diario no gasta cupo:** timers, ventanas, pestañas, volumen, batería, RAM, disco o «apaga la compu en 30 minutos» se resuelven en tu PC al instante. Si Gemini tarda, el modelo local empieza a pensar al mismo tiempo y contesta el que acabe primero.
 - **Su voz no cambia:** siempre usa la que elegiste. Si Gemini no contesta, lo intenta otra vez con la misma y, si no puede, te lo deja escrito en el globo.
 
 ## Clips

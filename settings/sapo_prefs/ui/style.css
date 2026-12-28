@@ -284,6 +284,10 @@ select option { background: #18181b; color: var(--ink); }
 .b-player .cover .wi { width: 28px; height: 28px; }
 .bl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
 .bl-main b { font-size: 15px; }
+.bl > .bl-lyrics { gap: 8px; text-align: center; align-items: center; }
+.bl-lyrics b { font-size: 15px; }
+.bl > .bl-day { gap: 8px; }
+.bl-day b { font-size: 22px; }
 .bl-main u { flex: none; }
 .keys { display: flex; align-items: center; justify-content: center; gap: 18px; }
 .keys .wi { color: #fff; }
@@ -418,3 +422,5 @@ select option { background: #18181b; color: var(--ink); }
 .tour-group { margin-top: 0; padding-bottom: 16px; }
 .tour-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 28px; }
 @media (prefers-reduced-motion: reduce) { .tour * { transition: none; } }
+#read-hint { margin-bottom: 10px; }
+#read-box .keyline { margin-bottom: 12px; }

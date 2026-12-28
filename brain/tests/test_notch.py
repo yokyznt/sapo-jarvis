@@ -224,3 +224,67 @@ def test_clip_view_copies_drops_and_reports(feed, tmp_path):
     desk.keep = False
     asyncio.run(feed.step_clips())
     assert feed.state["clips"] is None
+
+
+async def test_lyrics_follow_the_song_and_the_block(feed, tmp_path):
+    asked = []
+
+    class Lyrics:
+        async def find(self, song):
+            asked.append(song["title"])
+            return [[1.0, song["title"]]]
+
+    feed.lyrics = Lyrics()
+    song = {"title": "A", "artist": "B", "playing": True, "pos": 1.0, "len": 100.0, "cover": "", "app": "Spotify"}
+    feed.state["music"] = song
+    await feed.step_lyrics()
+    await feed.step_lyrics()
+    assert feed.state["lyrics"] == {"song": "A|B", "lines": [[1.0, "A"]]} and asked == ["A"]
+    feed.state["music"] = {**song, "title": "C"}
+    await feed.step_lyrics()
+    assert feed.state["lyrics"]["song"] == "C|B"
+    feed.state["music"] = {**song, "app": "Chrome"}
+    await feed.step_lyrics()
+    assert feed.state["lyrics"] is None and asked == ["A", "C"]
+    feed.state["music"] = song
+    (tmp_path / "config.json").write_text('{"pc": {"notch": "apagado"}}')
+    await feed.step_lyrics()
+    assert feed.state["lyrics"] is None and asked == ["A", "C"]
+
+
+async def test_messages_are_noted_without_their_text_and_told_on_return(feed, tmp_path):
+    now, idle = [1000.0], [0.0]
+    feed.away.clock, feed.away.idle = lambda: now[0], lambda: idle[0]
+    idle[0] = 700.0
+    await feed.step_away()
+    await feed.tell([{"id": 1, "app": "Discord", "title": "Ana", "text": "secreto", "at": ""}, {"id": 2, "app": "Steam", "title": "Oferta", "text": "", "at": ""}])
+    assert "secreto" not in str(feed.away.kept) and "Oferta" not in str(feed.away.kept)
+    feed.sent.clear()
+    now[0], idle[0] = 1100.0, 1.0
+    await feed.step_away()
+    await feed.step_away()
+    alerts = [m for m in feed.sent if m["type"] == "notch_alert"]
+    assert [a["text"] for a in alerts] == ["Te escribió Ana por Discord. Hubo avisos de Steam."] and alerts[0]["title"] == "Mientras no estabas"
+
+
+async def test_muted_messages_are_not_noted(feed, tmp_path):
+    (tmp_path / "config.json").write_text('{"avisos": {"mensajes": "no", "silencio": ["Steam"]}}')
+    await feed.tell([{"id": 1, "app": "Discord", "title": "Ana", "text": "x", "at": ""}, {"id": 2, "app": "Steam", "title": "y", "text": "", "at": ""}])
+    assert not feed.away.kept
+
+
+async def test_the_day_is_sent_only_when_the_block_is_shown(feed, tmp_path):
+    class Day:
+        def pack(self):
+            return {"total": 20, "apps": [["Chrome", 20]], "week": []}
+
+        def due(self):
+            return ["Ya llevas 20 minutos en Chrome"]
+
+    feed.day = Day()
+    await feed.step_day()
+    assert feed.state["day"]["total"] == 20
+    assert feed.sent[-1]["title"] == "Ya llevas 20 minutos en Chrome" and feed.sent[-1]["kind"] == "reminder"
+    (tmp_path / "config.json").write_text('{"pc": {"notch": "apagado"}}')
+    await feed.step_day()
+    assert feed.state["day"] is None

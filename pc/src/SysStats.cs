@@ -105,28 +105,32 @@ public static class SysStats
                 _wake.WaitOne();
                 continue;
             }
-            if (GetSystemTimes(out long i1, out long k1, out long u1))
+            try
             {
-                long total = k1 - k0 + (u1 - u0), idle = i1 - i0;
-                if (total > 0) Cpu = (int)Math.Clamp(Math.Round(100.0 * (total - idle) / total), 0, 100);
-                i0 = i1; k0 = k1; u0 = u1;
+                if (GetSystemTimes(out long i1, out long k1, out long u1))
+                {
+                    long total = k1 - k0 + (u1 - u0), idle = i1 - i0;
+                    if (total > 0) Cpu = (int)Math.Clamp(Math.Round(100.0 * (total - idle) / total), 0, 100);
+                    i0 = i1; k0 = k1; u0 = u1;
+                }
+                var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+                if (GlobalMemoryStatusEx(ref m))
+                {
+                    Ram = (int)m.dwMemoryLoad;
+                    RamTotal = m.a / 1073741824f;
+                    RamUsed = (m.a - m.b) / 1073741824f;
+                }
+                if (GetSystemPowerStatus(out var p))
+                {
+                    bool has = p.Flag != 128 && p.Flag != 255 && p.Percent <= 100;
+                    Battery = has ? p.Percent : -1;
+                    Charging = p.AC == 1;
+                }
+                if (gpu != IntPtr.Zero) Gpu = ReadGpu(q, gpu);
+                ReadNet();
+                Record(Cpu, Gpu, Ram, Down < 0 ? -1 : (int)Math.Min(int.MaxValue, Down / 1024));
             }
-            var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
-            if (GlobalMemoryStatusEx(ref m))
-            {
-                Ram = (int)m.dwMemoryLoad;
-                RamTotal = m.a / 1073741824f;
-                RamUsed = (m.a - m.b) / 1073741824f;
-            }
-            if (GetSystemPowerStatus(out var p))
-            {
-                bool has = p.Flag != 128 && p.Flag != 255 && p.Percent <= 100;
-                Battery = has ? p.Percent : -1;
-                Charging = p.AC == 1;
-            }
-            if (gpu != IntPtr.Zero) Gpu = ReadGpu(q, gpu);
-            ReadNet();
-            Record(Cpu, Gpu, Ram, Down < 0 ? -1 : (int)Math.Min(int.MaxValue, Down / 1024));
+            catch (Exception) { Gpu = -1; }
         }
     }
 
