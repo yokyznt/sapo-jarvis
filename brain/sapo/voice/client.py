@@ -669,6 +669,10 @@ class Listener:
         if len(hit.rest) >= MIN_COMMAND:
             out = self.notify(listening(True))
             command = self.fix(segment, self.better(segment, hit.rest, False))
+            if len(command) < MIN_COMMAND:
+                log.info("solo era mi nombre, sigo escuchando")
+                self.armed_until = self.clock() + self.timeout
+                return out
             if unfinished(command) or bare(command):
                 return self.finish(command, out)
             return self.finish(command, out + [listening(False)])

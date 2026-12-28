@@ -205,6 +205,17 @@ class Turn:
     falling: bool
 
 
+class Boost:
+    def __init__(self, top: float = 10.0, goal: float = 0.3, fade: float = 0.995) -> None:
+        self.top, self.goal, self.fade = top, goal, fade
+        self.peak = 0.0
+
+    def __call__(self, window: np.ndarray) -> np.ndarray:
+        self.peak = max(float(np.abs(window).max()), self.peak * self.fade)
+        gain = min(self.top, max(1.0, self.goal / max(self.peak, 1e-6)))
+        return window if gain == 1.0 else (window * gain).astype(np.float32)
+
+
 class Vad:
     store: np.ndarray | None = None
     hint: tuple[int, float] | None = None
@@ -219,6 +230,7 @@ class Vad:
         config.sample_rate = RATE
         config.num_threads = 1
         self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=30)
+        self.boost = Boost()
         self.silence = silence
         self.quick = min(quick, silence)
         self.long = long
@@ -333,7 +345,7 @@ class Vad:
         while len(self.pending) >= WINDOW:
             window = self.pending[:WINDOW]
             self.remember(window)
-            self.vad.accept_waveform(window)
+            self.vad.accept_waveform(self.boost(window))
             self.pending = self.pending[WINDOW:]
             self.notice()
             while not self.vad.empty():
