@@ -298,7 +298,7 @@ public partial class Frog : Node2D
         if (_nearT > 0f) fps = Math.Max(fps, 30);
         if (_food is { Moving: true }) fps = Math.Max(fps, 60);
         if (_hidden) fps = 8;
-        if (_notch != null) fps = Math.Max(fps, _notch.Fps);
+        if (_notch != null) fps = Math.Max(fps, _notch.Pace);
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
     }

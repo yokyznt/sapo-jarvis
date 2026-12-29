@@ -1,11 +1,14 @@
 import ctypes
 import logging
 import subprocess
+import threading
+import time
 from ctypes import wintypes
 
 log = logging.getLogger("sapo.brillo")
 
 NO_WINDOW = 0x08000000
+RECHECK = 600.0
 GET_WMI = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness"
 SET_WMI = "$m = @(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods); if ($m.Count -eq 0) { exit 3 }; $m | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout=1;Brightness=%d} | Out-Null"
 
@@ -20,6 +23,8 @@ def powershell(script: str, timeout: float = 15.0) -> str:
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             creationflags=NO_WINDOW,
         )
@@ -52,52 +57,84 @@ def physical_monitors() -> list[PhysicalMonitor]:
     return found
 
 
+def release(monitors: list[PhysicalMonitor]) -> None:
+    for m in monitors:
+        ctypes.windll.dxva2.DestroyPhysicalMonitor(wintypes.HANDLE(m.handle))
+
+
 def ddc_get() -> int | None:
     dxva2 = ctypes.windll.dxva2
-    for m in physical_monitors():
-        lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
-        if dxva2.GetMonitorBrightness(m.handle, ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)) and hi.value > lo.value:
-            return round((cur.value - lo.value) * 100 / (hi.value - lo.value))
-    return None
+    monitors = physical_monitors()
+    try:
+        for m in monitors:
+            lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
+            if dxva2.GetMonitorBrightness(wintypes.HANDLE(m.handle), ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)) and hi.value > lo.value:
+                return round((cur.value - lo.value) * 100 / (hi.value - lo.value))
+        return None
+    finally:
+        release(monitors)
 
 
 def ddc_set(percent: int) -> bool:
     dxva2 = ctypes.windll.dxva2
     done = False
-    for m in physical_monitors():
-        lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
-        if dxva2.GetMonitorBrightness(m.handle, ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)) and hi.value > lo.value:
-            value = lo.value + round(percent * (hi.value - lo.value) / 100)
-            done = bool(dxva2.SetMonitorBrightness(m.handle, value)) or done
-    return done
+    monitors = physical_monitors()
+    try:
+        for m in monitors:
+            lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
+            if dxva2.GetMonitorBrightness(wintypes.HANDLE(m.handle), ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)) and hi.value > lo.value:
+                value = lo.value + round(percent * (hi.value - lo.value) / 100)
+                done = bool(dxva2.SetMonitorBrightness(wintypes.HANDLE(m.handle), value)) or done
+        return done
+    finally:
+        release(monitors)
 
 
 class Brillo:
+    def __init__(self, clock=time.monotonic) -> None:
+        self.clock = clock
+        self.level: int | None = None
+        self.read_at: float | None = None
+        self.lock = threading.Lock()
+
+    def note(self, level: int | None) -> None:
+        self.level, self.read_at = level, self.clock()
+
+    def glance(self) -> int | None:
+        if self.read_at is None or self.clock() - self.read_at > RECHECK:
+            try:
+                self.get()
+            except BrilloError:
+                self.note(None)
+        return self.level
+
     def get(self) -> int:
-        try:
-            out = powershell(GET_WMI)
-            if out.isdigit():
-                return int(out)
-        except BrilloError:
-            log.info("WMI sin brillo")
-        try:
-            level = ddc_get()
-        except (OSError, AttributeError):
-            level = None
-        if level is None:
-            raise BrilloError("este monitor no deja controlar el brillo desde aquí")
-        return level
+        with self.lock:
+            try:
+                level = ddc_get()
+            except (OSError, AttributeError):
+                level = None
+            if level is None:
+                try:
+                    out = powershell(GET_WMI)
+                    level = int(out) if out.isdigit() else None
+                except BrilloError:
+                    log.info("WMI sin brillo")
+            if level is None:
+                raise BrilloError("este monitor no deja controlar el brillo desde aquí")
+            self.note(level)
+            return level
 
     def set(self, percent: int) -> None:
         percent = max(0, min(100, int(percent)))
-        try:
-            powershell(SET_WMI % percent)
-            return
-        except BrilloError:
-            log.info("WMI no pudo poner brillo")
-        try:
-            ok = ddc_set(percent)
-        except (OSError, AttributeError):
-            ok = False
-        if not ok:
-            raise BrilloError("este monitor no deja controlar el brillo desde aquí")
+        with self.lock:
+            try:
+                ok = ddc_set(percent)
+            except (OSError, AttributeError):
+                ok = False
+            if not ok:
+                try:
+                    powershell(SET_WMI % percent)
+                except BrilloError as e:
+                    raise BrilloError("este monitor no deja controlar el brillo desde aquí") from e
+            self.note(percent)

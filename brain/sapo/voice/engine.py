@@ -408,7 +408,7 @@ class Stt:
     def __init__(self, root: Path | None = None) -> None:
         path = models.ensure("stt", root)
         self.rec = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
-            model=str(path / "model.int8.onnx"), tokens=str(path / "tokens.txt"), num_threads=threads()
+            model=str(path / "model.int8.onnx"), tokens=str(path / "tokens.txt"), num_threads=1
         )
 
     def transcribe(self, samples: np.ndarray, rate: int = RATE) -> str:

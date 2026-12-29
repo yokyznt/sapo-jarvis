@@ -7,7 +7,7 @@ using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images, Ask, File }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images, Ask, File, Pick }
 
 public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Cursor, Calm, AlertDone, Feed, Game, Unlisten }
 
@@ -329,12 +329,15 @@ public sealed partial class Notch
     public bool Visible => _shown;
     public bool Peek;
     public bool Enabled => _enabled;
+    public int Pace => !_shown || _through ? Fps : Math.Max(Fps, _hover || _hoverT > 0f || _nearT > 0f || _noting ? 60 : 0);
+    float _nearT;
+    Vector2 _curAt;
     public int Fps
     {
         get
         {
             if (!_shown) return 0;
-            if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging) return _hz;
+            if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging || _sliding) return _hz;
             if (_open <= 0f) return 0;
             if (_lyricY != _lyricAt) return 60;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
@@ -517,7 +520,9 @@ public sealed partial class Notch
             _sizeV = Vector2.Zero;
             if (_moving) _spots.Hide();
             EndEdit(false);
-            _pressNotch = _moving = _gliding = false;
+            EndNote(true);
+            Pipette.Stop();
+            _pressNotch = _moving = _gliding = _sliding = false;
             _prevLmb = Win32.KeyDown(0x01);
             return;
         }
@@ -550,7 +555,7 @@ public sealed partial class Notch
             _origin = new Vector2I(Mathf.RoundToInt(o.X), Mathf.RoundToInt(o.Y));
             MoveWindow();
         }
-        bool through = !_moving && !_pressNotch && !_pressFrog && !_editing && Taken(desk);
+        bool through = !_moving && !_pressNotch && !_pressFrog && !_editing && !_noting && !_sliding && Taken(desk);
         if (through != _through)
         {
             _through = through;
@@ -568,8 +573,12 @@ public sealed partial class Notch
         var cur = new Vector2(cp.X, cp.Y);
         var local = ToLocal(cur);
         bool lmb = Win32.KeyDown(0x01);
+        _nearT = cur != _curAt && Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(170f).HasPoint(local) ? 0.6f : _nearT - dt;
+        _curAt = cur;
         UpdateHover(dt, local, lmb, input.Dragging);
         if ((_hover || Peek) && input.Kind == NotchKind.Idle && _detail) input.Kind = NotchKind.Detail;
+        StepNote(ref input);
+        StepPick(dt, ref input);
         _in = input;
         if (input.Kind != _kind)
         {
@@ -615,7 +624,7 @@ public sealed partial class Notch
         FindHot(local);
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _fileRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), HashCode.Combine(_oy, _open > 0f ? LyricKey : 0)));
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _fileRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), HashCode.Combine(_oy, _open > 0f ? LyricKey : 0, HashCode.Combine(_noting, _noteAt, _time - _noteDoneAt < 1.6f, _picking, _pickT > 0f, Pipette.Rgb, NotchTools.Awake))));
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;
@@ -632,7 +641,7 @@ public sealed partial class Notch
         else if (_open < 0.5f) zone = local.Y >= (_bottom ? -8f : 0f) && local.Y < 18f && Mathf.Abs(local.X - BarRect().GetCenter().X) < 80f;
         else zone = (_bottom || local.Y >= 0f) && Shape(1f).Grow(14f).HasPoint(local);
         if (dragging || _through) zone = false;
-        if (_moving) zone = true;
+        if (_moving || _noting || _sliding) zone = true;
         if (zone && lmb && !_hover && !_pressFrog && !_pressNotch && _hoverOpen) zone = false;
         _preGoal = zone && _openTarget <= 0f ? 1f : 0f;
         if (zone)
@@ -874,6 +883,7 @@ public sealed partial class Notch
             case NotchKind.Images: return PicturesLayout();
             case NotchKind.Ask: return AskLayout();
             case NotchKind.File: return FileLayout();
+            case NotchKind.Pick: return new Vector2(330, Row);
         }
         return new Vector2(_subs.On ? Mathf.Clamp(_subs.Widest + SlotW + 26f, 200f, SubWide + SlotW + 30f) : 200f, Row);
     }
@@ -918,7 +928,8 @@ public sealed partial class Notch
         if (lmb && !_prevLmb)
         {
             if (live && _in.Docked && _slot.HasPoint(local)) { _pressFrog = true; _pressAt = cur; }
-            else if (OnEdit(local)) { }
+            else if (OnEdit(local) || OnPad(local)) { }
+            else if (live && !MiniNow && Grab(local)) { }
             else if (live && GameTap(local)) { }
             else if (Shape(Mathf.Clamp(_open, 0f, 1f)).Grow(_open < 0.5f ? Reach : 3f).HasPoint(local))
             {
@@ -928,6 +939,7 @@ public sealed partial class Notch
                 _grab = cur - (Vector2)_origin;
             }
         }
+        if (_sliding) Slide(local, lmb);
         if (_pressFrog)
         {
             if (!lmb) { _pressFrog = false; _event = _in.Under == NotchKind.Listening ? NotchEvent.Unlisten : NotchEvent.Pet; }
@@ -1025,6 +1037,7 @@ public sealed partial class Notch
     void Paint()
     {
         _hits.Clear();
+        _sliders.Clear();
         if (!_shown) return;
         var basis = new Vector2(0f, _oy);
         _c.DrawSetTransform(basis);
@@ -1066,6 +1079,7 @@ public sealed partial class Notch
             case NotchKind.Images: PaintPictures(o, c, a); break;
             case NotchKind.Ask: PaintAsk(o, c, a); break;
             case NotchKind.File: PaintFile(o, c, a); break;
+            case NotchKind.Pick: PaintPick(o, c, a); break;
             case NotchKind.Listening: PaintListening(o, c, a); break;
             case NotchKind.Thinking: PaintThinking(o, c, a); break;
             case NotchKind.Dock: PaintDock(o, c, a); break;

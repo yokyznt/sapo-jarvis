@@ -199,7 +199,8 @@ class Dropped:
             tray.text = clip(await brain.llm.see(seen[0][1], strings["file_vision"]), 600)
             if not tray.text:
                 return None
-        body = bandeja.relevant(tray.text, question)
+        whole = len(tray.paths) <= 8 and len(tray.text) < bandeja.MAX_CHARS and all(p.stat().st_size <= bandeja.MAX_READ for p in tray.paths if tray.kind == "text")
+        body = await asyncio.to_thread(bandeja.excerpt, tray.text, question, whole)
         prompt = brain.persona.file_prompt(tray.name, LABELS[tray.kind], body, question)
         async with brain.lock:
             return await brain.think(brain.build(prompt))

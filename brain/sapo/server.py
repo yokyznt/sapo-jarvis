@@ -11,6 +11,7 @@ from typing import Any
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
+from .apuntes import Apuntes
 from .ausencia import Ausencia
 from .dia import Dia
 from .attention import Attention, MicWatch, capture, idle_seconds, read_foreground
@@ -230,6 +231,12 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     feed.speak = brain.give_notice
     feed.whatsapp = lambda: whatsapp.ready
     whatsapp.on_mail = feed.mail
+    whatsapp.on_lost = lambda: brain.give_notice({"kind": "prefs", "app": "WhatsApp", "title": "WhatsApp cerró la sesión", "text": "tócame para volver a vincularlo", "secs": 12}, "notch")
+    if tools:
+        feed.apuntes = Apuntes(lambda: tools.notes_dir or tools.pc.folder("documents") / "Sapo", tools.pc.trash, tools.pc.set_clipboard)
+        feed.brightness = tools.brightness
+    if mixer:
+        feed.mic = mezclador.Mic()
     feed.open_chat = lambda session: brain.order_hermes("open", session, "")
     feed.bridged = lambda: config.brain.hermes and brain.hermes_alive()
     try:

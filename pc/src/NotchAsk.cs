@@ -180,7 +180,7 @@ public sealed partial class Notch
         _editFocus = focus;
         _askRev++;
         MeasureAsk();
-        StyleEdit();
+        StyleEdit(_edit);
         _edit.Text = _ask.Text;
         _edit.ClearUndoHistory();
         int last = _edit.GetLineCount() - 1;
@@ -249,20 +249,20 @@ public sealed partial class Notch
         MoveWindow();
     }
 
-    void StyleEdit()
+    void StyleEdit(TextEdit edit)
     {
         var sb = new StyleBoxFlat { BgColor = new Color(0f, 0f, 0f, 0f), BorderColor = new Color(Red, 0.9f), AntiAliasing = true };
         sb.SetBorderWidthAll(Mathf.Max(1, Mathf.RoundToInt(1.5f * _scale)));
         sb.SetCornerRadiusAll(Mathf.RoundToInt(12f * _scale));
         sb.ContentMarginLeft = sb.ContentMarginRight = AskIn * _scale;
         sb.ContentMarginTop = sb.ContentMarginBottom = (AskIn - 2f) * _scale;
-        _edit.AddThemeStyleboxOverride("normal", sb);
-        _edit.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        _edit.AddThemeFontOverride("font", _label);
-        _edit.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(AskSize * _scale));
-        _edit.AddThemeColorOverride("font_color", Colors.White);
-        _edit.AddThemeColorOverride("caret_color", Colors.White);
-        _edit.AddThemeColorOverride("selection_color", new Color(Red, 0.45f));
+        edit.AddThemeStyleboxOverride("normal", sb);
+        edit.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        edit.AddThemeFontOverride("font", _label);
+        edit.AddThemeFontSizeOverride("font_size", Mathf.RoundToInt(AskSize * _scale));
+        edit.AddThemeColorOverride("font_color", Colors.White);
+        edit.AddThemeColorOverride("caret_color", Colors.White);
+        edit.AddThemeColorOverride("selection_color", new Color(Red, 0.45f));
     }
 
     void PlaceEdit()

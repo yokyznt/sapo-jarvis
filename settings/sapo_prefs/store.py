@@ -10,7 +10,7 @@ from . import system
 
 BLACKLIST = ["keepass", "1password", "bitwarden", "bbva", "banamex", "santander", "banorte", "whatsapp", "outlook", "gmail", "inprivate", "incógnito", "hermes"]
 
-PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "volumen", "juego", "ia")
+PAGES = ("inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "notas", "volumen", "juego", "ia")
 
 DEFAULTS = {
     "pc": {"accessory": "none", "energy": "Normal", "size": 0, "monitor": "auto", "notch": "principal", "notch_siempre": True, "notch_reposo": "mini", "notch_hover": True, "notch_color": "rojo", "notch_anim": "rebote", "notch_reloj": "12", "notch_segundos": False, "notch_pos": "auto", "notch_layout": {"v": 2, "izq": ["sapo", "fecha", "reloj"], "der": ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], "abajo": ["titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"]}, "notch_paginas": list(PAGES), "notch_contenido": {}, "notch_claude": True, "notch_codex": True, "food": "normal", "food_monitor": "auto", "notch_abre": "lado", "notch_punto": True, "notch_redondez": "normal", "notch_borde": False, "auto_update": True, "notch_opacidad": 1.0, "notch_escala": 1.0, "notch_auto_ocultar": False, "notch_fondo": "negro", "notch_mini": "hora", "sounds": True, "volume": 0.6},

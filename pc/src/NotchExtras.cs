@@ -98,12 +98,12 @@ public sealed partial class Notch
         const float ow = 152f;
         float bx = x0 + 154f, bw = w - 154f - 48f - ow - 10f;
         Rail(new Rect2(bx, cy - 2f, bw, 4f), p.Volume / 100f, p.Muted ? Dim : Red, a);
-        const int steps = 20;
-        for (int s = 0; s <= steps; s++)
+        Slider(new Rect2(bx - 8f, y + 6f, bw + 16f, 26f), 0.06f, (v, send) =>
         {
-            int to = s * 100 / steps;
-            _hits.Add(new HitBox(new Rect2(bx + bw * (s - 0.5f) / steps, y + 6f, bw / steps, 26f), () => Tell("app_volume", p.Id, to)));
-        }
+            int to = Mathf.RoundToInt(v * 100f), at = NotchData.Apps.FindIndex(q => q.Id == p.Id);
+            if (at >= 0) NotchData.Apps[at] = NotchData.Apps[at] with { Volume = to };
+            if (send) Tell("app_volume", p.Id, to);
+        }, 8f);
         Right(bx + bw + 40f, cy, p.Volume + "%", new Color(p.Muted ? Soft : Colors.White, a), 12);
         bool open = _outFor == p.Id;
         var r = new Rect2(x0 + w - ow - 6f, y + 6f, ow, 26f);

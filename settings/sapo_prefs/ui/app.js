@@ -1027,7 +1027,7 @@ const ROOM = { izq: 14, der: 14, pag: 20 };
 const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], abajo: ["titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"] };
 const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock", ajustes: "settings", flecha: "chevron-up", titulo: "layout-grid" };
 const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
-const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
+const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], notas: ["sticky-note", "Notas"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
 const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
 
 const itemOf = id => (S.notch_widgets || []).find(w => w.id === id) || {};
@@ -1052,11 +1052,11 @@ const BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"], TAB_ONLY 
 const KINDS = {
   reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip",
   reproductor: "player", letra: "lyrics", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel", dia: "day",
-  g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", baterias: "batteries", lista_copiados: "clips", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
+  g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", b_brillo: "bar", baterias: "batteries", lista_copiados: "clips", lista_notas: "notes", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
 };
 const KIND_MAX = { card: 3, panel: 3, chip: 3, tile: 4, graph: 2, bar: 2, tool: 6 }, SIDE_MAX = { card: 2, panel: 2, tile: 2, tool: 4 };
-const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, lyrics: 112, day: 142, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, apps: 126, game: 220, accounts: 110 };
-const KIND_MIN = { notices: 128, clips: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "day", "apps", "game"], LOW_ROOM = 344;
+const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, lyrics: 112, day: 142, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, notes: 142, apps: 126, game: 220, accounts: 110 };
+const KIND_MIN = { notices: 128, clips: 104, notes: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "day", "apps", "game"], LOW_ROOM = 344;
 const kindOf = id => KINDS[id] || (id.startsWith("t_") ? "tool" : "tile");
 const groupOf = zone => zone === "izq" || zone === "der" ? "top" : zone;
 const zonesOf = group => group === "top" ? ["izq", "der"] : [group];
@@ -1301,10 +1301,11 @@ const BLOCKS = {
   pending: () => `<small>Pendientes</small>` + line(icon2("alarm-clock"), "Tomar agua", "", "<small>12 min</small>") + line(icon2("alarm-clock"), "Llamar al banco", "", "<small>18:00</small>"),
   panel: id => { const [name, time, keys] = { panel_temporizador: ["Temporizador", "25:00", ["5", "15", "25", "45"]], panel_cronometro: ["Cronómetro", "00:00", ["Iniciar"]], panel_foco: ["Foco", "25 / 5", ["Empezar"]] }[id]; return `<small>${name}</small><b class="big">${time}</b><span class="ems">${keys.map(k => `<em>${k}</em>`).join("")}</span>`; },
   graph: id => { const [name, val, col, data] = GRAPHS[id]; return `<span class="gh">${icon(id)}<small>${name}</small><b>${val}</b></span><svg class="spark" viewBox="0 0 110 31" preserveAspectRatio="none" aria-hidden="true"><polyline points="${data.map((v, i) => `${i * 10},${30 - v}`).join(" ")}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; },
-  bar: id => icon(id) + (id === "b_disco" ? rail(63) + "<b>352 GB libres</b>" : rail(87, "#7fd08a") + "<b>87%</b>"),
+  bar: id => icon(id) + (id === "b_disco" ? rail(63) + "<b>352 GB libres</b>" : id === "b_brillo" ? rail(70, "#f2c14e") + "<b>70%</b>" : rail(87, "#7fd08a") + "<b>87%</b>"),
   batteries: () => `${icon2("battery")}<small>Audífonos</small><b>80%</b>${icon2("battery")}<small>Control</small><b>60%</b>`,
   tool: id => icon(id) + `<small>${widgetName(id)}</small>`,
   clips: () => ["Texto que copiaste", "https://ejemplo.com", "Otra nota"].map(t => line(icon2("clipboard"), t, "")).join(""),
+  notes: () => ["Lista del súper", "Ideas para el video", "Apuntes de clase"].map(t => line(icon2("sticky-note"), t, "")).join(""),
   apps: () => [["Música", 70, "Bocinas"], ["Navegador", 45, "Audífonos"], ["Juego", 90, "Audífonos"]].map(([n, v, o]) => line(icon2("volume-2"), n, "", rail(v) + `<small>${v}%</small><em>${o}</em>`)).join(""),
   game: () => `<span class="flies">${icon2("bug").repeat(4)}</span>${icon("sapo")}`,
   accounts: iaCards,

@@ -24,7 +24,7 @@ from .mano import plain
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 FRESH = 900.0
 MAX_FILES = 30
-MAX_READ = 8 * 1024 * 1024
+MAX_READ = 32 * 1024 * 1024
 MAX_CHARS = 1_500_000
 MAX_PAGES = 400
 MAX_ENTRY = 60 * 1024 * 1024
@@ -688,7 +688,7 @@ def read_text(path: Path) -> str:
     if PRIVATE_KEY.search(raw):
         raise PrivateError("Ahí hay una llave privada. Ni la leo.")
     text = decode_text(raw)
-    return strip_page(text) if kind == "web" else text[:MAX_CHARS]
+    return strip_page(text) if kind == "web" else text
 
 
 def jpeg(img, side: int = 1600) -> bytes:
@@ -725,6 +725,12 @@ def looks(path: Path) -> list[tuple[str, bytes]]:
         light = "-t 480 -vf fps=2,scale=-2:360 -c:v libx264 -preset veryfast -crf 33 -pix_fmt yuv420p -c:a aac -ac 1 -b:a 32k" if kind == "video" else "-t 2400 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 32k"
         run([exe, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(path), *light.split(), "-fs", str(MAX_CLOUD), str(out)], 240)
         return [("video/mp4" if kind == "video" else "audio/mp3", out.read_bytes())]
+
+
+def excerpt(text: str, question: str, whole: bool = True) -> str:
+    if len(text) <= SHOWN and whole:
+        return text
+    return "[Son fragmentos de un archivo más largo. Si aquí no viene lo que preguntan, di que no lo encontraste en lo que leíste; no asegures que no está.]\n" + relevant(text, question)
 
 
 def relevant(text: str, question: str, limit: int = SHOWN) -> str:

@@ -363,5 +363,29 @@ class Mixer:
             self.audio.use(self.device(self.audio.devices()[1], output))
 
 
+class Mic:
+    def endpoint(self) -> Any:
+        import comtypes
+        from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+
+        comtypes.CoInitialize()
+        try:
+            dev = AudioUtilities.GetMicrophone()
+            return None if dev is None else dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume)
+        except (OSError, comtypes.COMError):
+            return None
+
+    def read(self) -> bool | None:
+        end = self.endpoint()
+        return None if end is None else bool(end.GetMute())
+
+    def mute(self, off: bool) -> bool:
+        end = self.endpoint()
+        if end is None:
+            return False
+        end.SetMute(int(off), None)
+        return True
+
+
 def build() -> Mixer | None:
     return Mixer() if sys.platform == "win32" else None

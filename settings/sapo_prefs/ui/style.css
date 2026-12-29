@@ -279,7 +279,7 @@ select option { background: #18181b; color: var(--ink); }
 .w-block u { flex: 1; height: 4px; min-width: 20px; border-radius: 2px; background: linear-gradient(90deg, var(--c) var(--v), rgba(255, 255, 255, 0.13) var(--v)); }
 .w-block em { display: grid; place-items: center; height: 26px; padding: 0 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.09); font-style: normal; font-size: 12px; }
 .w-block .sun .wi { width: 26px; height: 26px; color: #f2c14e; }
-.b-notices, .b-clips, .b-apps, .b-pending, .b-accounts, .b-panel, .b-graph, .b-calendar { flex-direction: column; align-items: stretch; justify-content: space-evenly; gap: 0; }
+.b-notices, .b-clips, .b-notes, .b-apps, .b-pending, .b-accounts, .b-panel, .b-graph, .b-calendar { flex-direction: column; align-items: stretch; justify-content: space-evenly; gap: 0; }
 .bl { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .bl > span { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
 .bl b { overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
