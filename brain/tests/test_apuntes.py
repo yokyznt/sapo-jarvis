@@ -1,4 +1,5 @@
 import os
+import threading
 from datetime import datetime
 
 import pytest
@@ -138,3 +139,17 @@ async def test_a_deaf_monitor_is_told_in_the_notch(tmp_path):
     feed.brightness = Deaf()
     await feed.handle(decode('{"type":"notch","do":"bright","value":80}'))
     assert sent[0]["type"] == "notch_alert" and sent[-1] == {"type": "notch", "bright": 40}
+
+
+def test_only_the_last_brightness_of_a_drag_is_applied(monkeypatch):
+    b, done = Brillo(), []
+    monkeypatch.setattr("sapo.brillo.ddc_set", lambda v: done.append(v) or True)
+    with b.lock:
+        jobs = [threading.Thread(target=b.set, args=(v,)) for v in (30, 40, 50)]
+        for j in jobs:
+            j.start()
+            while b.want != j._args[0]:
+                pass
+    for j in jobs:
+        j.join()
+    assert done == [50] and b.level == 50

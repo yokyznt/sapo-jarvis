@@ -94,8 +94,15 @@ def ddc_get() -> int | None:
         release(monitors)
 
 
+def put_level(m: PhysicalMonitor, value: int) -> bool:
+    if not ctypes.windll.dxva2.SetMonitorBrightness(wintypes.HANDLE(m.handle), value):
+        return False
+    time.sleep(REST)
+    seen = levels(m)
+    return seen is not None and abs(seen[1] - value) <= 2
+
+
 def ddc_set(percent: int) -> bool:
-    put = ctypes.windll.dxva2.SetMonitorBrightness
     done = False
     monitors = physical_monitors()
     try:
@@ -107,7 +114,7 @@ def ddc_set(percent: int) -> bool:
                 RANGES[i] = (seen[0], seen[2])
             lo, hi = RANGES[i]
             value = lo + round(percent * (hi - lo) / 100)
-            if insist(lambda: put(wintypes.HANDLE(m.handle), value)):
+            if insist(lambda: put_level(m, value)):
                 done = True
             else:
                 RANGES.pop(i, None)
@@ -121,6 +128,7 @@ class Brillo:
         self.clock = clock
         self.level: int | None = None
         self.read_at: float | None = None
+        self.want: int | None = None
         self.lock = threading.Lock()
 
     def note(self, level: int | None) -> None:
@@ -152,8 +160,10 @@ class Brillo:
             return level
 
     def set(self, percent: int) -> None:
-        percent = max(0, min(100, int(percent)))
+        percent = self.want = max(0, min(100, int(percent)))
         with self.lock:
+            if self.want != percent:
+                return
             try:
                 ok = ddc_set(percent)
             except (OSError, AttributeError):
