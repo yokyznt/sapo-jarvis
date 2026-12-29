@@ -9,6 +9,8 @@ log = logging.getLogger("sapo.brillo")
 
 NO_WINDOW = 0x08000000
 RECHECK = 600.0
+REST = 0.06
+RANGES: dict[int, tuple[int, int]] = {}
 GET_WMI = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness"
 SET_WMI = "$m = @(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods); if ($m.Count -eq 0) { exit 3 }; $m | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout=1;Brightness=%d} | Out-Null"
 
@@ -62,29 +64,53 @@ def release(monitors: list[PhysicalMonitor]) -> None:
         ctypes.windll.dxva2.DestroyPhysicalMonitor(wintypes.HANDLE(m.handle))
 
 
+def insist(ask, tries: int = 4) -> bool:
+    for i in range(tries):
+        if ask():
+            return True
+        if i < tries - 1:
+            time.sleep(REST)
+    return False
+
+
+def levels(m: PhysicalMonitor, tries: int = 4) -> tuple[int, int, int] | None:
+    lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
+    ask = ctypes.windll.dxva2.GetMonitorBrightness
+    ok = insist(lambda: ask(wintypes.HANDLE(m.handle), ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)), tries)
+    return (lo.value, cur.value, hi.value) if ok and hi.value > lo.value else None
+
+
 def ddc_get() -> int | None:
-    dxva2 = ctypes.windll.dxva2
     monitors = physical_monitors()
     try:
-        for m in monitors:
-            lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
-            if dxva2.GetMonitorBrightness(wintypes.HANDLE(m.handle), ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)) and hi.value > lo.value:
-                return round((cur.value - lo.value) * 100 / (hi.value - lo.value))
+        for tries in (1, 4):
+            for m in monitors:
+                seen = levels(m, tries)
+                if seen:
+                    lo, cur, hi = seen
+                    return round((cur - lo) * 100 / (hi - lo))
         return None
     finally:
         release(monitors)
 
 
 def ddc_set(percent: int) -> bool:
-    dxva2 = ctypes.windll.dxva2
+    put = ctypes.windll.dxva2.SetMonitorBrightness
     done = False
     monitors = physical_monitors()
     try:
-        for m in monitors:
-            lo, cur, hi = wintypes.DWORD(), wintypes.DWORD(), wintypes.DWORD()
-            if dxva2.GetMonitorBrightness(wintypes.HANDLE(m.handle), ctypes.byref(lo), ctypes.byref(cur), ctypes.byref(hi)) and hi.value > lo.value:
-                value = lo.value + round(percent * (hi.value - lo.value) / 100)
-                done = bool(dxva2.SetMonitorBrightness(wintypes.HANDLE(m.handle), value)) or done
+        for i, m in enumerate(monitors):
+            if i not in RANGES:
+                seen = levels(m, 1 if done else 4)
+                if not seen:
+                    continue
+                RANGES[i] = (seen[0], seen[2])
+            lo, hi = RANGES[i]
+            value = lo + round(percent * (hi - lo) / 100)
+            if insist(lambda: put(wintypes.HANDLE(m.handle), value)):
+                done = True
+            else:
+                RANGES.pop(i, None)
         return done
     finally:
         release(monitors)

@@ -11,6 +11,7 @@ import httpx
 from .energia import commit, leaker, shortage
 from .apuntes import NoteError
 from .ausencia import Ausencia, span
+from .brillo import BrilloError
 from .avisos import ia_line, is_chat, message_line, other_line
 from .baterias import low, read_batteries
 from .config import DEFAULT_BLACKLIST, AvisosConfig, home_dir
@@ -643,7 +644,11 @@ class NotchFeed:
             elif do == "mic" and self.mic is not None:
                 await self.switch_mic(msg.get("value", 0) > 0)
             elif do == "bright" and self.brightness is not None:
-                await asyncio.to_thread(self.brightness.set, int(msg.get("value", 0)))
+                try:
+                    await asyncio.to_thread(self.brightness.set, int(msg.get("value", 0)))
+                except BrilloError:
+                    self.state["bright"] = None
+                    await self.send({"type": "notch_alert", "kind": "bright", "id": 0, "app": "Brillo", "title": "El monitor no contestó", "text": "vuelve a intentarlo"})
                 await self.step_bright()
             elif do in ("app_volume", "app_mute", "app_output") and self.mixer is not None:
                 act = {"app_volume": self.mixer.set_volume, "app_mute": self.mixer.set_mute, "app_output": self.mixer.route}[do]

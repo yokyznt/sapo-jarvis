@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 
 from sapo.apuntes import MAX_NOTE, Apuntes, NoteError
-from sapo.brillo import RECHECK, Brillo, BrilloError
+from sapo.brillo import RECHECK, Brillo, BrilloError, insist
 from sapo.notch import NotchFeed, pc_config
 from sapo.protocol import decode
 from sapo.reminders import Reminders
@@ -110,3 +110,31 @@ async def test_the_notch_writes_notes_and_mutes_the_mic(notes, tmp_path):
     assert sent[-1]["type"] == "notch_alert" and "ya no está" in sent[-1]["title"]
     await feed.handle(decode('{"type":"notch","do":"mic","value":1}'))
     assert feed.mic.off and feed.state["mic"] is True
+
+
+def test_a_slow_monitor_is_asked_again(monkeypatch):
+    monkeypatch.setattr("sapo.brillo.REST", 0)
+    answers = [False, False, True]
+    assert insist(lambda: answers.pop(0)) and not answers
+    assert not insist(lambda: False)
+
+
+async def test_a_deaf_monitor_is_told_in_the_notch(tmp_path):
+    sent = []
+
+    async def send(msg):
+        sent.append(msg)
+
+    class Deaf:
+        level = 40
+
+        def set(self, percent):
+            raise BrilloError("no")
+
+        def glance(self):
+            return self.level
+
+    feed = NotchFeed(send, Reminders(tmp_path / "r.json"), home=tmp_path)
+    feed.brightness = Deaf()
+    await feed.handle(decode('{"type":"notch","do":"bright","value":80}'))
+    assert sent[0]["type"] == "notch_alert" and sent[-1] == {"type": "notch", "bright": 40}
