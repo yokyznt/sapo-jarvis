@@ -7,7 +7,7 @@ using Godot;
 
 namespace Sapo;
 
-public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images, Ask, File, Pick }
+public enum NotchKind { Idle, Listening, Thinking, Speaking, Say, Alert, Detail, Dock, Drop, Images, Ask, File, Pick, Lyric }
 
 public enum NotchEvent { None, Undock, Pet, Prefs, Sound, Timer, Chat, Cursor, Calm, AlertDone, Feed, Game, Unlisten }
 
@@ -100,6 +100,7 @@ public sealed partial class Notch
         _fill = Config.GetString("notch_fondo", "negro");
         _miniKind = Config.GetString("notch_mini", "hora");
         _soundOn = Config.GetBool("sounds", true);
+        _live = Config.GetBool("notch_letra", true);
         _autoHide = Config.GetBool("notch_auto_ocultar", false);
         _dotOn = Config.GetBool("notch_punto", true);
         _abre = Config.GetString("notch_abre", "lado") switch { "arriba" => "arriba", "abajo" => "abajo", _ => "lado" };
@@ -330,6 +331,7 @@ public sealed partial class Notch
     public bool Peek;
     public bool Enabled => _enabled;
     public int Pace => !_shown || _through ? Fps : Math.Max(Fps, _hover || _hoverT > 0f || _nearT > 0f || _noting ? 60 : 0);
+    bool _still = true;
     float _nearT;
     Vector2 _curAt;
     public int Fps
@@ -339,13 +341,15 @@ public sealed partial class Notch
             if (!_shown) return 0;
             if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging || _sliding) return _hz;
             if (_open <= 0f) return 0;
-            if (_lyricY != _lyricAt) return 60;
+            if (LyricRolling && (_kind == NotchKind.Lyric || LyricLit)) return _hz;
+            if ((_kind == NotchKind.Lyric || LyricLit) && Lighting) return 60;
+            if (_kind == NotchKind.Lyric) return _in.Docked ? 12 : 0;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
             if (_kind == NotchKind.Ask && !_editing && _in.Under == NotchKind.Idle && _askAge > 1f) return 0;
             if (_kind == NotchKind.File && _file is { State: not ("busy" or "opening") } && _in.Under == NotchKind.Idle && _since > 1f) return 0;
             if (_kind == NotchKind.Images && _in.Under == NotchKind.Idle && _picsAge > 1.4f) return 0;
-            return _hz;
+            return _since < 0.6f ? _hz : 60;
         }
     }
     int _paintKey;
@@ -567,7 +571,7 @@ public sealed partial class Notch
             _topT = 0.2f;
             Win32.PassMouse(_hwnd, _through);
             KeepOnTop();
-            _hz = Mathf.Clamp(Mathf.RoundToInt(DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen(_w.GetWindowId()))), 60, 120);
+            _hz = Mathf.Clamp(Mathf.RoundToInt(DisplayServer.ScreenGetRefreshRate(DisplayServer.WindowGetCurrentScreen(_w.GetWindowId()))), 60, 240);
         }
         Win32.GetCursorPos(out var cp);
         var cur = new Vector2(cp.X, cp.Y);
@@ -579,6 +583,7 @@ public sealed partial class Notch
         if ((_hover || Peek) && input.Kind == NotchKind.Idle && _detail) input.Kind = NotchKind.Detail;
         StepNote(ref input);
         StepPick(dt, ref input);
+        if (StripOn(dt, input.Kind != NotchKind.Idle || _noting || _through || input.Dragging || desk.GameRunning && desk.GameMonitor == mon || desk.FullscreenOn(mon))) input.Kind = NotchKind.Lyric;
         _in = input;
         if (input.Kind != _kind)
         {
@@ -603,6 +608,7 @@ public sealed partial class Notch
         _openTarget = _kind != NotchKind.Idle || _hover || Peek || RestMode != "barra" || TimerOn || WatchOn ? 1f : 0f;
         if (_openTarget > 0f) SysStats.Want();
         _target = Layout();
+        if (_still) dt = Mathf.Min(dt, 1f / 60f);
         bool opening = _openTarget > _open;
         Spring(ref _open, ref _openV, _openTarget, (opening ? 3.4f : 4.2f) * _springK, opening ? _bounce : 1f, dt);
         _open = Mathf.Clamp(_open, 0f, 1.06f);
@@ -616,6 +622,7 @@ public sealed partial class Notch
         }
         _size = _size.Clamp(BarSize, new Vector2(W - 4f, H - 4f));
         Spring(ref _pre, ref _preV, _preGoal, 5f, 0.55f, dt);
+        _still = !Moving;
         FitAnchor();
         Plan();
         StepPage(dt);
@@ -884,6 +891,7 @@ public sealed partial class Notch
             case NotchKind.Ask: return AskLayout();
             case NotchKind.File: return FileLayout();
             case NotchKind.Pick: return new Vector2(330, Row);
+            case NotchKind.Lyric: return StripLayout();
         }
         return new Vector2(_subs.On ? Mathf.Clamp(_subs.Widest + SlotW + 26f, 200f, SubWide + SlotW + 30f) : 200f, Row);
     }
@@ -1065,7 +1073,7 @@ public sealed partial class Notch
         _box.CornerRadiusBottomRight = Mathf.RoundToInt(atB ? 0f : atR ? flat : full);
         _c.DrawStyleBox(_box, r.GrowIndividual(0f, atT ? 2f : 0f, 0f, atB ? 2f : 0f));
         if (e < 0.6f) return;
-        float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * Mathf.Clamp(1f - (_size - _target).Length() / 90f, 0f, 1f);
+        float a = _alpha * Mathf.Clamp((e - 0.75f) / 0.25f, 0f, 1f) * (_kind == NotchKind.Lyric ? 1f : Mathf.Clamp(1f - (_size - _target).Length() / 140f, 0f, 1f));
         if (a <= 0.01f) return;
         var o = Open(_size);
         var c = new Vector2(o.Position.X + 24f, Row * 0.5f);
@@ -1080,6 +1088,7 @@ public sealed partial class Notch
             case NotchKind.Ask: PaintAsk(o, c, a); break;
             case NotchKind.File: PaintFile(o, c, a); break;
             case NotchKind.Pick: PaintPick(o, c, a); break;
+            case NotchKind.Lyric: PaintStrip(o, c, a); break;
             case NotchKind.Listening: PaintListening(o, c, a); break;
             case NotchKind.Thinking: PaintThinking(o, c, a); break;
             case NotchKind.Dock: PaintDock(o, c, a); break;

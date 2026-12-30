@@ -73,6 +73,10 @@ def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
     return any(names.intersection(map(str, z)) for z in layout.values() if isinstance(z, list))
 
 
+def sings(pc: dict) -> bool:
+    return pc.get("notch_letra", True) is not False and str(pc.get("notch", "principal")).lower() not in ("apagado", "off", "no")
+
+
 def sky_icon(code: Any, day: bool = True) -> str:
     if code in (0, 1):
         return "sun" if day else "moon"
@@ -414,7 +418,8 @@ class NotchFeed:
 
     async def step_music(self) -> None:
         clock = asyncio.get_running_loop().time()
-        now = await self.media.read() if uses(pc_config(self.home), "musica", ("musica", "inicio")) else None
+        conf = pc_config(self.home)
+        now = await self.media.read() if uses(conf, "musica", ("musica", "inicio")) or sings(conf) else None
         old = self.state["music"]
         if changed_music(old, now, clock - self.music_at):
             self.state["music"] = now
@@ -423,7 +428,8 @@ class NotchFeed:
 
     async def step_lyrics(self) -> None:
         song = self.state["music"]
-        if not searchable(song) or not uses(pc_config(self.home), "letra", ("musica",)):
+        conf = pc_config(self.home)
+        if not searchable(song) or not (uses(conf, "letra", ("musica",)) or sings(conf)):
             await self.put("lyrics", None)
             return
         if (self.state["lyrics"] or {}).get("song") == tag(song):

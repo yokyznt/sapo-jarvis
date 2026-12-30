@@ -185,7 +185,9 @@ public static class NotchData
         var now = DateTime.Now;
         SetMusic("Canción de ejemplo", "Artista", "Spotify", true, 74f, 212f, "");
         _lyricsOf = Title + "|" + Artist;
-        Lyrics = new() { new(60f, "Una línea que ya pasó"), new(66f, "Otra que acaba de sonar"), new(72f, "Esta es la que va sonando ahorita"), new(200f, "Y esta es la que sigue, un poco más larga que las demás"), new(206f, ""), new(210f, "La última") };
+        Lyrics = new();
+        var verses = new[] { "Se me fue la tarde", "mirando la lluvia caer", "y el charco me dijo quédate", "que aquí nunca es tarde para volver", "", "Croac, croac, ya salió la luna" };
+        for (int i = 0; i < 60; i++) Lyrics.Add(new(60f + i * 2.6f, verses[i % verses.Length]));
         Notices = new()
         {
             new(1, "Correo", "Entrega del viernes", "Ya quedó la versión final, revísala cuando puedas.", now.AddMinutes(-3)),
