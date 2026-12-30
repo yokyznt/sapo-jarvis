@@ -138,6 +138,34 @@ object Intents {
     private val agentHead = Regex("^(?:en (?:el|mi) (?:cel|celular|telefono)|en el cel|hazme|haz que|ayudame a|puedes)\\s+(.+)$")
     private val agentVerb = Regex("^(?:busca|buscame|buscar|reproduce|reproduceme|ponme|pon|activa|activame|desactiva|prende|apaga|cambia|sigue a|publica|comparte|descarga|descargame|instala|guarda|marca|responde|contesta|dale like|likea|silencia|archiva|agrega|anade|crea|programa|pide|ordena|ve a|entra a|entra en|metete a)\\b.+\\b(?:en|de|del|con)\\s+(?:el |la |mi )?[a-z0-9]+.*$")
 
+    private val hushRe = Regex(
+        "^(?:ya |oye |que )*(?:callate|calladito|callado|calla|callese|silencio|guarda silencio|haz silencio|cierra (?:la boca|el hocico|el pico)|deja de hablar|para de hablar|no hables|ya no hables|shh+)(?: (?:ya|la boca|el hocico|por favor|un rato|tantito))*$"
+    )
+    private const val SONG = "(?:musica|musiquita|rolas?|cancion(?:es)?|playlist|algo de musica|una rola|una cancion|unas rolas|la musica|mi musica)"
+    private val playRe = Regex("^(?:pon|ponme|ponle|ponte|poner|reproduce|reproduceme|toca|tocame|quiero (?:oir|escuchar))(?: (?:un poco de|algo de|la|mi|una|unas|tantita|poquita))? $SONG(?: (?:de|del) (.+))?$")
+    private val inApp = Regex(" en (?:el |la )?(?:spotify|youtube|yt|you tube|deezer|tidal|amazon|apple|soundcloud|tele|bocina|compu|pc)\\b")
+    private val pauseRe = Regex("^(?:pausa|pausale|pausar|deten|para|quita|quitale|apaga|detener)(?: a)?(?: (?:la|esa|esta|mi))? $SONG$|^(?:pausa|pausale)$")
+    private val resumeRe = Regex("^(?:sigue|siguele|continua|reanuda|quita la pausa|dale play|play)(?: (?:con|a))?(?: (?:la|esa|mi))?(?: $SONG)?$")
+    private val nextRe = Regex("^(?:(?:pon|ponme|pasa|pasale|salta|cambia|cambiale)(?: a| de)? )?(?:la |a la |otra |esta |de )?(?:siguiente|que sigue|otra)(?: $SONG)?$|^(?:salta|cambia|cambiale|pasa|pasale)(?: de| a)?(?: la| esta| esa)? $SONG$")
+    private val prevRe = Regex("^(?:(?:pon|ponme|regresa|regresale|vuelve)(?: a)? )?(?:la )?$SONG(?: de)? (?:anterior|antes)$|^(?:pon |regresa a |vuelve a )?la anterior$")
+
+    private const val GIFT =
+        "(?:un (?:saludo|saludito|abrazo|beso|mensaje bonito|mensaje lindo)|saludos|una (?:felicitacion|disculpa|invitacion)|las gracias|felicidades|los buenos dias|las buenas (?:tardes|noches)|buenos dias|buenas (?:tardes|noches)|el pesame)"
+    private val giftRe = Regex(
+        "^(?:mandale|manda|mandame|mandar|enviale|envia|enviar|dale|dar|escribele|escribe|dile)(?: $VIA)? ($GIFT)(?: $VIA)? (?:a|al|para|pa) (.+?)(?:(?: |, ?)((?:por|para|y|de|que)\\b .+))?$"
+    )
+    private val greetRe = Regex("^(?:saluda|saludame|saludar) (?:a|al) (.+)$")
+    private val praiseRe = Regex("^(?:felicita|felicitame|felicitar) (?:a|al) (.+?)(?: (por .+))?$")
+    private val askRe = Regex("^(?:preguntale|preguntar|pregunta) (?:a|al) (.+?) ((?:si|que|como|cuando|donde|a que|cuanto|cuantos|por que|quien|cual)\\b.*)$")
+    private val inviteRe = Regex("^(?:invita|invitame|invitar) (?:a|al) (.+?) (al? .+)$")
+    private val sorryRe = Regex("^(?:agradecele|(?:pidele|pide) (?:perdon|disculpas|una disculpa)) (?:a|al) (.+?)(?: (por .+))?$")
+    private val draftTail = Regex("[ ,]+(?:por|en|via) (?:mensaje(?: de texto)?|$WA|sms)$")
+    private val smsWord = Regex("\\b(?:sms|mensaje de texto)\\b")
+
+    private const val MSGS = "(?:los |mis )?(?:mensajes?|whats|whatsapps?)"
+    private val readOff = Regex("^(?:ya )?no (?:me )?(?:leas|estes leyendo) (?:mas )?$MSGS(?: (?:de|del) (.+))?$|^deja de leer(?:me)? $MSGS(?: (?:de|del) (.+))?$")
+    private val readOn = Regex("^(?:lee|leeme|leer|leerme|empieza a leer|empieza a leerme) $MSGS(?: que me (?:manden|lleguen|mande))?(?: (?:de|del) (.+))$")
+
     private val ampm = Regex("""(\d)\s*([ap])\.?\s?m\.?(?=\s|$)""")
     private val dotTime = Regex("""\b(\d{1,2})\.(\d{2})\b""")
     private val punct = Regex("[¿¡?!,;\"“”]")
@@ -172,9 +200,13 @@ object Intents {
         val n = numeric(f)
         pcHead.find(f)?.let { m -> cut(s, m.groups[1]!!.range).takeIf { it.isNotEmpty() }?.let { return Command.Pc(it) } }
         typeRe.find(f)?.let { m -> cut(s, m.groups[1]!!.range).trim { it.isWhitespace() || it in QUOTES }.takeIf { it.isNotEmpty() }?.let { return Command.Type(it) } }
+        if (hushRe.matches(f)) return Command.Hush
+        reading(s, f)?.let { return it }
+        draft(s, f)?.let { return it }
         message(s, f)?.let { return it }
         callRe.find(f)?.let { m -> cut(s, m.groups[1]!!.range).takeIf { it.isNotEmpty() }?.let { return Command.Call(it) } }
         pcTail.find(f)?.let { m -> return Command.Pc(cut(s, m.groups[1]!!.range)) }
+        media(s, f)?.let { return it }
         screen(s, f)?.let { return it }
         if (timerWord.containsMatchIn(f)) {
             val secs = duration(n)
@@ -189,6 +221,42 @@ object Intents {
         if (agentVerb.matches(f)) return Command.Agent(s)
         openRe.find(f)?.let { m -> cut(s, m.groups[1]!!.range).takeIf { it.isNotEmpty() }?.let { return Command.OpenApp(it) } }
         return Command.Chat(raw)
+    }
+
+    private fun media(s: String, f: String): Command? {
+        if (inApp.containsMatchIn(f)) return null
+        playRe.find(f)?.let { m -> return Command.Music(m.groups[1]?.let { cut(s, it.range) }.orEmpty()) }
+        return when {
+            pauseRe.matches(f) -> Command.Media(Command.Media.PAUSE)
+            prevRe.matches(f) -> Command.Media(Command.Media.PREVIOUS)
+            nextRe.matches(f) -> Command.Media(Command.Media.NEXT)
+            resumeRe.matches(f) -> Command.Media(Command.Media.PLAY)
+            else -> null
+        }
+    }
+
+    private fun reading(s: String, f: String): Command? {
+        readOff.find(f)?.let { m -> return Command.ReadChats((m.groups[1] ?: m.groups[2])?.let { cut(s, it.range) }, false) }
+        readOn.find(f)?.let { m -> return Command.ReadChats(cut(s, m.groups[1]!!.range), true) }
+        return null
+    }
+
+    private fun draft(s: String, f: String): Command? {
+        val sms = smsWord.containsMatchIn(f)
+        val end = draftTail.find(f)?.range?.first ?: f.length
+        val a = s.substring(0, end)
+        val b = f.substring(0, end)
+        fun part(m: MatchResult, i: Int) = m.groups[i]?.let { cut(a, it.range) }.orEmpty()
+        fun make(who: String, topic: String) = if (who.isEmpty()) null else Command.Draft(who, topic.trim(), sms)
+        giftRe.find(b)?.let { m -> return make(part(m, 2), part(m, 1) + " " + part(m, 3)) }
+        greetRe.find(b)?.let { m -> return make(part(m, 1), "un saludo") }
+        praiseRe.find(b)?.let { m -> return make(part(m, 1), "una felicitación " + part(m, 2)) }
+        askRe.find(b)?.let { m -> return make(part(m, 1), "preguntarle " + part(m, 2)) }
+        inviteRe.find(b)?.let { m -> return make(part(m, 1), "invitarle " + part(m, 2)) }
+        sorryRe.find(b)?.let { m ->
+            return make(part(m, 1), (if (b.startsWith("agradecele")) "darle las gracias " else "pedirle una disculpa ") + part(m, 2))
+        }
+        return null
     }
 
     private fun screen(s: String, f: String): Command? {
@@ -208,7 +276,7 @@ object Intents {
         return null
     }
 
-    fun needsConfirm(c: Command): Boolean = c is Command.Call || c is Command.Sms || c is Command.WhatsApp
+    fun needsConfirm(c: Command): Boolean = c is Command.Call || c is Command.Sms || c is Command.WhatsApp || c is Command.Draft
 
     fun confirmText(c: Command): String = when (c) {
         is Command.Call -> "¿Le marco a ${c.who}?"
@@ -244,6 +312,16 @@ object Intents {
         is Command.Scroll -> if (c.down) "¿Bajo la pantalla?" else "¿Subo la pantalla?"
         is Command.Type -> "¿Escribo “${c.text}”?"
         Command.ReadScreen -> "¿Te digo qué hay en la pantalla?"
+        is Command.Draft -> "¿Le redacto un mensaje a ${c.who}?"
+        is Command.Music -> if (c.what.isEmpty()) "¿Pongo música?" else "¿Pongo música de ${c.what}?"
+        is Command.Media -> when (c.action) {
+            Command.Media.PAUSE -> "¿Pauso la música?"
+            Command.Media.NEXT -> "¿Pongo la siguiente?"
+            Command.Media.PREVIOUS -> "¿Pongo la anterior?"
+            else -> "¿Le sigo a la música?"
+        }
+        is Command.ReadChats -> if (c.on) "¿Te leo los mensajes de ${c.who}?" else "¿Dejo de leerte mensajes?"
+        Command.Hush -> "¿Me callo?"
         is Command.Agent -> "¿Hago esto en tu cel: “${c.goal}”?"
     }
 

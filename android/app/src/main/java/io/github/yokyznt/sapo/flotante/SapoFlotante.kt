@@ -34,7 +34,10 @@ import io.github.yokyznt.sapo.MainActivity
 import io.github.yokyznt.sapo.Permisos
 import io.github.yokyznt.sapo.R
 import io.github.yokyznt.sapo.Store
+import io.github.yokyznt.sapo.Lector
 import io.github.yokyznt.sapo.core.Command
+import io.github.yokyznt.sapo.core.Cortador
+import io.github.yokyznt.sapo.core.Dictamen
 import io.github.yokyznt.sapo.core.Intents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +70,7 @@ class SapoFlotante : Service() {
     private var oyo: String? = null
     private var trabajo: Job? = null
     private var pendiente: Pair<String, () -> Unit>? = null
+    private var respuesta: ((String) -> Unit)? = null
     private var ultimaActividad = System.currentTimeMillis()
 
     private val coreo = Choreographer.getInstance()
@@ -109,10 +113,18 @@ class SapoFlotante : Service() {
         ejecutor = Ejecutor(this)
         oreja = Oreja(
             this,
-            listo = { burbuja.mostrar(null, "Te escucho… 👂", dura = null); anclar() },
-            parcial = { burbuja.mostrar(it, "…", dura = null); anclar() },
-            final = { procesar(it) },
-            fallo = { decir(it) }
+            listo = { if (respuesta == null) { burbuja.mostrar(null, "Te escucho… 👂", dura = null); anclar() } },
+            parcial = { if (respuesta == null) { burbuja.mostrar(it, "…", dura = null); anclar() } },
+            final = { t ->
+                val r = respuesta
+                respuesta = null
+                vista.animo = Animo.Normal
+                if (r != null) r(t) else procesar(t)
+            },
+            fallo = {
+                vista.animo = Animo.Normal
+                if (respuesta == null) decir(it) else respuesta = null
+            }
         )
         tam = tamano()
         tamAjuste = Store.ajustes.tamano
@@ -438,6 +450,8 @@ class SapoFlotante : Service() {
 
     private fun tocar() {
         actividad()
+        respuesta = null
+        Lector.callar()
         if (oreja.escuchando) {
             oreja.parar()
             vista.animo = Animo.Normal
@@ -458,6 +472,7 @@ class SapoFlotante : Service() {
 
     private fun escuchar() {
         oyo = null
+        if (Store.ajustes.voz) voz().calentar()
         vista.animo = Animo.Escuchando
         burbuja.mostrar(null, "Te escucho… 👂", dura = null)
         anclar()
@@ -465,6 +480,7 @@ class SapoFlotante : Service() {
     }
 
     private fun menu() {
+        respuesta = null
         oreja.parar()
         vista.animo = Animo.Normal
         burbuja.mostrar(
@@ -481,6 +497,8 @@ class SapoFlotante : Service() {
     }
 
     private fun callar() {
+        respuesta = null
+        Lector.callar()
         voz?.callar()
         oreja.parar()
         trabajo?.cancel()
@@ -494,10 +512,37 @@ class SapoFlotante : Service() {
         }
     }
 
-    private fun hablar(texto: String) {
-        if (!Store.ajustes.voz) return
-        val v = voz ?: Voz(this).also { voz = it }
-        v.decir(texto)
+    private fun voz() = voz ?: Voz(this).also { voz = it }
+
+    private fun hablar(texto: String, fin: (() -> Unit)? = null) {
+        if (Store.ajustes.voz) voz().decir(texto, fin) else fin?.invoke()
+    }
+
+    private fun platicar(texto: String) {
+        vista.animo = Animo.Pensando
+        burbuja.mostrar(oyo, "Déjame ver… 🤔", dura = null)
+        anclar()
+        trabajo?.cancel()
+        trabajo = scope.launch {
+            val hilo = if (Store.ajustes.voz) voz().abrir() else null
+            val corta = Cortador()
+            val junto = StringBuilder()
+            val dicho = ejecutor.platicar(texto) { t ->
+                withContext(Dispatchers.Main.immediate) {
+                    junto.append(t)
+                    vista.animo = Animo.Normal
+                    burbuja.mostrar(oyo, junto.toString().trim(), dura = null)
+                    anclar()
+                    corta.mas(t).forEach { hilo?.mas(it) }
+                }
+            }
+            if (junto.isEmpty()) hilo?.mas(dicho) else corta.resto()?.let { hilo?.mas(it) }
+            hilo?.cerrar()
+            vista.animo = Animo.Normal
+            burbuja.mostrar(oyo, dicho)
+            anclar()
+            actividad()
+        }
     }
 
     private fun decir(texto: String) {
@@ -512,6 +557,8 @@ class SapoFlotante : Service() {
         oyo = texto
         val c = runCatching { Intents.parse(texto, LocalDateTime.now()) }.getOrElse { Command.Chat(texto) }
         when {
+            c is Command.Hush -> callar()
+            c is Command.Chat -> platicar(c.text)
             Intents.needsConfirm(c) -> conContacto(c)
             else -> {
                 vista.animo = Animo.Pensando
@@ -530,6 +577,7 @@ class SapoFlotante : Service() {
         is Command.Call -> c.who
         is Command.Sms -> c.who
         is Command.WhatsApp -> c.who
+        is Command.Draft -> c.who
         else -> ""
     }
 
@@ -550,21 +598,82 @@ class SapoFlotante : Service() {
                 decir("No encontré a «$who» en tus contactos 🤔")
                 return@launch
             }
-            confirmar(c, k)
+            if (c is Command.Draft) {
+                burbuja.mostrar(oyo, "Se lo redacto… ✍️", dura = null)
+                anclar()
+                val texto = ejecutor.redactar(k.nombre.substringBefore(" "), c.topic)
+                if (texto == null) {
+                    decir("No pude redactarlo. Revisa tu internet y tu key de Gemini.")
+                    return@launch
+                }
+                confirmar(if (c.sms) Command.Sms(c.who, texto) else Command.WhatsApp(c.who, texto), k)
+            } else confirmar(c, k)
+        }
+    }
+
+    private fun escrito(c: Command) = when (c) {
+        is Command.Sms -> c.text
+        is Command.WhatsApp -> c.text
+        else -> ""
+    }
+
+    private fun esperar(luego: (String) -> Unit) {
+        if (!Permisos.tiene(this, Manifest.permission.RECORD_AUDIO)) return
+        respuesta = luego
+        vista.animo = Animo.Escuchando
+        oreja.escuchar()
+    }
+
+    private fun dejarDeOir() {
+        respuesta = null
+        voz?.callar()
+        oreja.parar()
+        vista.animo = Animo.Normal
+    }
+
+    private fun cambiar(c: Command, k: Contacto, cambio: String) {
+        vista.animo = Animo.Pensando
+        burbuja.mostrar(cambio, "Lo cambio… ✍️", dura = null)
+        anclar()
+        trabajo?.cancel()
+        trabajo = scope.launch {
+            val texto = ejecutor.cambiar(k.nombre.substringBefore(" "), escrito(c), cambio)
+            when {
+                texto == null -> decir("No pude cambiarlo; no mandé nada.")
+                c is Command.Sms -> confirmar(c.copy(text = texto), k)
+                c is Command.WhatsApp -> confirmar(c.copy(text = texto), k)
+            }
         }
     }
 
     private fun confirmar(c: Command, k: Contacto) {
         val pregunta = runCatching { Intents.confirmText(c) }.getOrElse { "¿Lo hago?" }
+        val texto = escrito(c)
         vista.animo = Animo.Normal
+        val no = { dejarDeOir(); decir("Va, no hago nada 👍") }
+        val opciones = mutableListOf("Sí" to { dejarDeOir(); confirmado(c, k) }, "No" to no)
+        if (texto.isNotEmpty()) opciones += "Cambiar" to {
+            dejarDeOir()
+            burbuja.mostrar(null, "«$texto»\n¿Qué le cambio?", dura = 30_000)
+            anclar()
+            hablar("¿Qué le cambio?") { esperar { cambiar(c, k, it) } }
+        }
         burbuja.mostrar(
             oyo,
             "$pregunta\n${k.nombre} · ${k.numero}",
-            listOf("Sí" to { confirmado(c, k) }, "No" to { decir("Va, no hago nada 👍") }),
+            opciones,
             dura = 30_000
         )
         anclar()
-        hablar(pregunta)
+        hablar(pregunta) {
+            if (burbuja.pregunta) esperar { t ->
+                when (val d = Dictamen.leer(t)) {
+                    Dictamen.Si -> confirmado(c, k)
+                    Dictamen.No -> no()
+                    is Dictamen.Cambio -> if (texto.isEmpty()) no() else cambiar(c, k, d.texto)
+                }
+            }
+        }
     }
 
     private fun confirmado(c: Command, k: Contacto) {
@@ -621,6 +730,8 @@ class SapoFlotante : Service() {
         @Volatile private var vivo: SapoFlotante? = null
 
         val activo get() = vivo != null
+
+        val ocupado get() = vivo?.let { it.oreja.escuchando || it.respuesta != null || it.voz?.hablando == true } == true
 
         fun sincronizar(ctx: Context) {
             val app = ctx.applicationContext

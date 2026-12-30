@@ -35,4 +35,16 @@ sealed interface Command {
     data class Type(val text: String) : Command
     data object ReadScreen : Command
     data class Agent(val goal: String) : Command
+    data class Draft(val who: String, val topic: String, val sms: Boolean) : Command
+    data class Music(val what: String) : Command
+    data class Media(val action: String) : Command {
+        companion object {
+            const val PLAY = "play"
+            const val PAUSE = "pause"
+            const val NEXT = "next"
+            const val PREVIOUS = "previous"
+        }
+    }
+    data class ReadChats(val who: String?, val on: Boolean) : Command
+    data object Hush : Command
 }

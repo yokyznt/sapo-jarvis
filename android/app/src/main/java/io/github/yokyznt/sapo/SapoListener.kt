@@ -84,6 +84,7 @@ class SapoListener : NotificationListenerService() {
             if (nuevos.any { it.mio }) Autorespuesta.cancelar(contacto, "contestaste tú")
             val ultimo = nuevos.last()
             if (ultimo.mio) return
+            if (sugerir) nuevos.filter { !it.mio }.takeLast(3).forEach { Lector.llego(ctx, contacto, grupo, it) }
             if (sugerir && Store.activo(contacto)) {
                 val mencion = grupo && Guard.mentions(ultimo.texto, misNombres(estilo))
                 if (!Autorespuesta.intentar(ctx, contacto, ultimo.texto, grupo, mencion)) Sugeridor.sugerir(ctx, contacto, ultimo.texto)

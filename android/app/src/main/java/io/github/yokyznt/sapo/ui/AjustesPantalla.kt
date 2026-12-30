@@ -130,10 +130,12 @@ fun AjustesPantalla() {
         Tarjeta("Cómo me porto") {
             Text(
                 "• Solo leo WhatsApp y WhatsApp Business.\n" +
-                    "• Nunca me meto en grupos.\n" +
+                    "• En grupos solo me meto si tú los prendes.\n" +
                     "• Solo sugiero para contactos de tu lista; tú decides si se manda, salvo en modo automático.\n" +
                     "• Tus chats, tu estilo y tu historial se quedan en el cel.\n" +
-                    "• Si vinculas tu PC, solo le mando tu perfil de estilo y si estás ocupado; nunca tus mensajes.",
+                    "• Si vinculas tu PC, solo le mando tu perfil de estilo y si estás ocupado; nunca tus mensajes.\n" +
+                    "• Con tu key, lo que digo en voz alta se vuelve audio en Google, también los mensajes que me pidas leer. Si parecen traer un código o contraseña, no los leo.\n" +
+                    "• Lo que platicamos solo vive en la memoria y se me olvida a los 15 minutos.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }

@@ -4,28 +4,39 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.app.SearchManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
+import android.provider.MediaStore
+import android.view.KeyEvent
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import android.telephony.SmsManager
 import io.github.yokyznt.sapo.Agente
 import io.github.yokyznt.sapo.Control
+import io.github.yokyznt.sapo.Conversa
 import io.github.yokyznt.sapo.Enlace
 import io.github.yokyznt.sapo.Permisos
 import io.github.yokyznt.sapo.Gemini
 import io.github.yokyznt.sapo.Llave
 import io.github.yokyznt.sapo.Store
+import io.github.yokyznt.sapo.core.Borrador
 import io.github.yokyznt.sapo.core.Command
 import io.github.yokyznt.sapo.core.Contacts
+import io.github.yokyznt.sapo.core.Platica
+import io.github.yokyznt.sapo.core.Turno
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import java.text.Normalizer
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 data class Contacto(val nombre: String, val numero: String)
@@ -105,12 +116,16 @@ class Ejecutor(private val ctx: Context) {
         is Command.Battery -> pila()
         is Command.Pc -> pc(c.text)
         is Command.Chat -> platicar(c.text)
-        is Command.Call, is Command.Sms, is Command.WhatsApp -> "Eso necesita que me confirmes 🙏"
+        is Command.Call, is Command.Sms, is Command.WhatsApp, is Command.Draft -> "Eso necesita que me confirmes 🙏"
         is Command.Screen -> pantalla(c.action)
         is Command.Tap -> tocar(c.target)
         is Command.Scroll -> sinAcceso() ?: if (Control.deslizar(c.down)) "Va 👌" else "No hay nada que deslizar aquí 🤔"
         is Command.Type -> sinAcceso() ?: if (Control.escribir(c.text)) "Escrito ✍️" else "No encontré dónde escribir 🤔"
         Command.ReadScreen -> leer()
+        is Command.Music -> musica(c.what)
+        is Command.Media -> medio(c.action)
+        is Command.ReadChats -> leerChats(c)
+        Command.Hush -> ""
         is Command.Agent -> Agente.hacer(ctx, c.goal) { abrirApp(it) }
     }
 
@@ -292,16 +307,87 @@ class Ejecutor(private val ctx: Context) {
         return Enlace.preguntar(texto) ?: "No estoy conectado a tu PC 💻"
     }
 
-    private suspend fun platicar(texto: String): String {
+    suspend fun platicar(texto: String, trozo: suspend (String) -> Unit = {}): String {
         val key = withContext(Dispatchers.IO) { Llave.leer(ctx) }
-            ?: return "Croac 🐸 Para platicar necesito tu key de Gemini; ponla en Ajustes."
-        val prompt = "Eres el Sapo, un sapito mexicano tierno, chistoso y buena onda que vive flotando en el celular de tu dueño. " +
-            "Contesta en español de México, cálido y breve: una o dos frases cortas, sin listas, sin markdown y con un emoji como mucho. " +
-            "Si te piden algo que no puedes hacer, dilo con cariño.\n\nTu dueño te dice: «$texto»"
-        return runCatching { Gemini.generar(key, Store.ajustes.modelo, prompt) }
-            .getOrElse { "Se me trabó la lengua 😵 ${it.message.orEmpty().take(90)}".trim() }
-            .replace(Regex("[*_#`]"), "")
-            .trim()
-            .ifBlank { "Croac… me quedé sin palabras 🐸" }
+            ?: return "Para platicar necesito tu key de Gemini; ponla en Ajustes."
+        val cuando = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, H:mm", Locale.forLanguageTag("es-MX")))
+        val dicho = try {
+            Conversa.decir(key, Platica.sistema(cuando), platica.con(texto, System.currentTimeMillis()), trozo)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return if (e.message.orEmpty().startsWith("Gemini 4")) "Tu key de Gemini no me dejó contestar; revísala en Ajustes." else "No me llegó la respuesta. Revisa tu internet y dime otra vez."
+        }
+        val limpio = dicho.replace(Regex("[*_#`]"), "").trim()
+        platica.guardar(texto, limpio, System.currentTimeMillis())
+        return limpio
+    }
+
+    suspend fun redactar(quien: String, tema: String): String? = borrador(Borrador.pedir(quien, tema))
+
+    suspend fun cambiar(quien: String, texto: String, cambio: String): String? = borrador(Borrador.cambiar(quien, texto, cambio))
+
+    private suspend fun borrador(prompt: String): String? {
+        val key = withContext(Dispatchers.IO) { Llave.leer(ctx) } ?: return null
+        return try {
+            Borrador.limpio(Conversa.decir(key, Borrador.SISTEMA, listOf(Turno(true, prompt))) {})
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun tecla(codigo: Int) {
+        val am = ctx.getSystemService(AudioManager::class.java)
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, codigo))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, codigo))
+    }
+
+    private suspend fun musica(que: String): String {
+        val am = ctx.getSystemService(AudioManager::class.java)
+        if (que.isEmpty()) {
+            tecla(KeyEvent.KEYCODE_MEDIA_PLAY)
+            repeat(8) {
+                kotlinx.coroutines.delay(250)
+                if (am.isMusicActive) return "Va, música 🎵"
+            }
+        }
+        val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, if (que.isEmpty()) "vnd.android.cursor.item/*" else "vnd.android.cursor.item/artist")
+            .putExtra(SearchManager.QUERY, que)
+        if (que.isNotEmpty()) i.putExtra(MediaStore.EXTRA_MEDIA_ARTIST, que)
+        return abrir(i, if (que.isEmpty()) "Te abrí la música 🎵" else "Busco $que 🎵", "No encontré con qué poner música 😕")
+    }
+
+    private fun medio(accion: String): String {
+        val (codigo, dicho) = when (accion) {
+            Command.Media.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE to "Pausada ⏸️"
+            Command.Media.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT to "Va la siguiente ⏭️"
+            Command.Media.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS to "Va la anterior ⏮️"
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY to "Le sigo ▶️"
+        }
+        tecla(codigo)
+        return dicho
+    }
+
+    private fun leerChats(c: Command.ReadChats): String {
+        val quien = c.who
+        if (quien == null) {
+            Store.noLeer()
+            return "Va, ya no te leo mensajes."
+        }
+        val chat = Contacts.best(quien, Store.conversaciones.keys.toList())
+            ?: return "Todavía no veo un chat con $quien. Cuando te escriba, lo prendes en Contactos."
+        Store.leerDe(chat, c.on)
+        return when {
+            !c.on -> "Va, ya no te leo lo de $chat."
+            !Store.ajustes.voz -> "Listo, pero prende mi voz en Ajustes para que te lea lo de $chat."
+            else -> "Listo, te leo lo que te escriba $chat."
+        }
+    }
+
+    companion object {
+        private val platica = Platica()
     }
 }
