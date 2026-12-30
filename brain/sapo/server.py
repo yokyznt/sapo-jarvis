@@ -27,6 +27,8 @@ from .mano import Hand, Motor
 from .memory import Memory
 from .pc import WindowsPC
 from .personality import Persona
+from .contesta import Contesta
+from .estilo import Estilo
 from .phone import PhoneLink, StyleStore
 from .protocol import RELAYED, ProtocolError, decode, encode, hush, relayed, say
 from .spotify import Spotify
@@ -231,6 +233,11 @@ async def run(settings: Settings, autonomous: bool = True) -> None:
     feed.speak = brain.give_notice
     feed.whatsapp = lambda: whatsapp.ready
     whatsapp.on_mail = feed.mail
+    estilo = Estilo(lambda: whatsapp.store, phone=style)
+    brain.estilo = estilo
+    brain.style = estilo.voice
+    brain.contesta = Contesta(whatsapp, brain.reply_as_him, brain.give_notice, brain.propose, busy=brain.occupied, phone_auto=link.auto, free=brain.free, estilo=estilo)
+    whatsapp.on_live = brain.contesta.on_live
     whatsapp.on_lost = lambda: brain.give_notice({"kind": "prefs", "app": "WhatsApp", "title": "WhatsApp cerró la sesión", "text": "tócame para volver a vincularlo", "secs": 12}, "notch")
     if tools:
         feed.apuntes = Apuntes(lambda: tools.notes_dir or tools.pc.folder("documents") / "Sapo", tools.pc.trash, tools.pc.set_clipboard)

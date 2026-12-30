@@ -28,7 +28,7 @@ from .recall import crutches, forget, learn, memo, relevant, stamp
 from pathlib import Path
 
 from .ambient import Ambient, asks_hermes_detail, failed, for_hermes, gist, join_names, laughing, project_of, short_name, toggle
-from . import borrador, imagenes, lectura, linea, portapapeles, rapidas, recado, roblox, silencio, vista
+from . import borrador, contesta, imagenes, lectura, linea, portapapeles, rapidas, recado, roblox, silencio, vista
 from .avisos import lowered, sample
 from .agentes import AgentError, Agents, Order, understand
 from .ordenes import al_mando, es_platica, llama_cursor, sigue_cursor, suelta_cursor, te_toca
@@ -183,6 +183,8 @@ class Brain:
         self.awaiting = False
         self.quiet_reason: str | None = None
         self.style = style
+        self.estilo: Any = None
+        self.contesta: Any = None
         self.on_change: list[Callable[[], None]] = []
         self.streaming: asyncio.Task | None = None
         self.silenced: asyncio.Task | None = None
@@ -1036,8 +1038,45 @@ class Brain:
             line += " Pero mi voz está apagada: enciéndela en Preferencias."
         return Reply(clip(line, MAX_SAY), "happy", private=order.op == "tell")
 
+    async def on_answering(self, order: contesta.Order) -> Reply:
+        try:
+            line, private = await self.contesta.order(order)
+        except OSError as e:
+            log.warning("no pude guardar cómo contesto: %s", type(e).__name__)
+            return Reply("No pude guardar ese cambio.", "annoyed")
+        return Reply(clip(line, MAX_SAY), "happy", private=private)
+
+    async def reply_as_him(self, messages: list[dict[str, Any]]) -> str:
+        raw = await self.llm.complete(messages, lite=True)
+        if self.config.brain.provider == "gemini" and getattr(self.llm, "last", "") == "ollama":
+            return ""
+        return parse_reply(raw).say
+
+    async def propose(self, question: Any, spoken: str = "") -> bool:
+        try:
+            return await self.ask(question, spoken)
+        finally:
+            await self.send(thinking(False))
+
+    def occupied(self) -> bool:
+        att = self.attention
+        return bool(self.game or att is not None and self.config.brain.attention and att.away)
+
+    def free(self) -> bool:
+        talking = self.streaming is not None and not self.streaming.done()
+        return not (self.pending or self.game or talking or self.lock.locked() or self.shut())
+
+    def penned(self) -> str:
+        estilo = self.estilo
+        if estilo is None or estilo.samples() < 30:
+            return ""
+        return estilo.describe()
+
     async def pen(self, brief: str, group: bool, now: str = "") -> str:
         ask = f"Pedido: {brief}\nPara: {'un grupo de amigos' if group else 'una persona'}" + (f"\nTexto actual: {now}" if now else "")
+        style = self.penned()
+        if style:
+            ask += f"\nEscríbelo como lo escribiría él. {style}"
         try:
             raw = await asyncio.wait_for(self.llm.complete([{"role": "system", "content": self.persona.strings["compose"]}, {"role": "user", "content": ask}], lite=True), WRITING)
             text = " ".join(parse_reply(raw).say.split()).strip(' "“”«»')
@@ -1431,6 +1470,11 @@ class Brain:
         reading = lectura.understand(text) if self.macro_for(text) is None else None
         if reading is not None:
             await self.deliver(await self.on_reading(reading))
+            return
+        answering = contesta.understand(text) if self.contesta is not None and self.macro_for(text) is None else None
+        if answering is not None:
+            self.last_heard_chat = self.clock()
+            await self.deliver(await self.on_answering(answering))
             return
         letter = self.mailing(text) if self.macro_for(text) is None else None
         if letter is not None:

@@ -214,6 +214,7 @@ class WhatsApp:
         self.on_change: Callable[[], None] | None = None
         self.on_mail: Callable[[list[dict[str, Any]]], None] | None = None
         self.on_lost: Callable[[], Awaitable[Any]] | None = None
+        self.on_live: Callable[[list[dict[str, Any]]], None] | None = None
         self.last_order = load_json(self.order_path).get("id")
         self.since = 0.0
         self.retry = 5.0
@@ -354,9 +355,12 @@ class WhatsApp:
                 store.chat(c["jid"], c["name"], c["ts"], c["unread"])
             store.db.commit()
         elif store is not None and ev == "msgs":
-            fresh = [m for m in store.add(items, live=bool(msg.get("live"))) if time.time() - m["ts"] < FRESH]
+            added = store.add(items, live=bool(msg.get("live")))
+            fresh = [m for m in added if time.time() - m["ts"] < FRESH]
             if fresh and self.on_mail is not None:
                 self.on_mail([store.notice(m) for m in fresh])
+            if msg.get("live") and self.on_live is not None:
+                self.on_live([*fresh, *(m for m in items if m.get("mine"))])
 
     async def lose(self) -> None:
         await self.unlink(FATAL["out"], tell=False)
