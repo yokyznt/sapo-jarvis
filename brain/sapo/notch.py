@@ -9,7 +9,9 @@ from typing import Any, Awaitable, Callable
 import httpx
 
 from .energia import commit, leaker, shortage
+from .apuntes import NoteError
 from .ausencia import Ausencia, span
+from .brillo import BrilloError
 from .avisos import ia_line, is_chat, message_line, other_line
 from .baterias import low, read_batteries
 from .config import DEFAULT_BLACKLIST, AvisosConfig, home_dir
@@ -30,12 +32,26 @@ WEATHER_EVERY = 1200
 WEATHER_RETRY = 120
 
 
+CONFIGS: dict[Path, tuple[tuple[int, int], dict]] = {}
+
+
 def pc_config(home: Path | None = None) -> dict:
-    pc = load_json((home or home_dir()) / "config.json").get("pc")
-    return pc if isinstance(pc, dict) else {}
+    path = (home or home_dir()) / "config.json"
+    try:
+        seen = path.stat()
+    except OSError:
+        return {}
+    mark = (seen.st_mtime_ns, seen.st_size)
+    kept = CONFIGS.get(path)
+    if kept is None or kept[0] != mark:
+        pc = load_json(path).get("pc")
+        kept = (mark, pc if isinstance(pc, dict) else {})
+        if kept[1]:
+            CONFIGS[path] = kept
+    return kept[1]
 
 
-BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",), "letra": ("letra",), "dia": ("dia",)}
+BLOCKS = {"musica": ("reproductor",), "portapapeles": ("lista_copiados",), "volumen": ("apps_audio",), "clima": ("clima_horas",), "letra": ("letra",), "dia": ("dia",), "notas": ("lista_notas",), "brillo": ("b_brillo",), "micro": ("t_micro",)}
 
 
 def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
@@ -231,6 +247,7 @@ class Notices:
     def __init__(self) -> None:
         self.listener = None
         self.blocked = False
+        self.known: dict[int, tuple[Any, dict]] = {}
 
     async def open(self) -> bool:
         if self.blocked:
@@ -252,15 +269,23 @@ class Notices:
             return []
         from winrt.windows.ui.notifications import NotificationKinds
 
-        out = []
+        out, known = [], {}
         for n in await self.listener.get_notifications_async(NotificationKinds.TOAST):
             try:
+                stamp = n.creation_time
+                kept = self.known.get(n.id)
+                if kept is not None and kept[0] == stamp:
+                    known[n.id] = kept
+                    out.append(kept[1])
+                    continue
                 binding = n.notification.visual.get_binding("ToastGeneric")
                 texts = [t.text.strip() for t in binding.get_text_elements() if t.text and t.text.strip()] if binding else []
                 app = n.app_info.display_info.display_name if n.app_info else ""
-                out.append({"id": int(n.id), "app": (app or "Windows")[:40], "title": (texts[0] if texts else "")[:120], "text": " ".join(texts[1:])[:200], "at": n.creation_time.astimezone().replace(tzinfo=None, microsecond=0).isoformat()})
+                out.append({"id": int(n.id), "app": (app or "Windows")[:40], "title": (texts[0] if texts else "")[:120], "text": " ".join(texts[1:])[:200], "at": stamp.astimezone().replace(tzinfo=None, microsecond=0).isoformat()})
+                known[n.id] = (stamp, out[-1])
             except Exception as e:
                 log.debug("aviso ilegible: %r", e)
+        self.known = known
         out.sort(key=lambda i: i["at"], reverse=True)
         return out[:MAX_NOTICES]
 
@@ -297,11 +322,14 @@ class NotchFeed:
         self.lyrics = lyrics or Letras()
         self.away = away or Ausencia()
         self.day = day
+        self.apuntes: Any = None
+        self.mic: Any = None
+        self.brightness: Any = None
         self.commit = commit
         self.leaker = leaker
         self.short = False
         self.tired: set[str] = set()
-        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None, "day": None}
+        self.state: dict[str, Any] = {"music": None, "notices": [], "weather": None, "reminders": [], "clips": [], "audio": None, "batteries": [], "lyrics": None, "day": None, "notes": [], "mic": None, "bright": None}
         self.music_at = 0.0
         self.seen: set[int] | None = None
         self.poke = asyncio.Event()
@@ -458,6 +486,18 @@ class NotchFeed:
         shown = self.clips is not None and uses(pc_config(self.home), "portapapeles", ("portapapeles",))
         await self.put("clips", self.clips.recent() if shown else [])
 
+    async def step_notes(self) -> None:
+        shown = self.apuntes is not None and uses(pc_config(self.home), "notas", ("notas",))
+        await self.put("notes", await asyncio.to_thread(self.apuntes.read) if shown else [])
+
+    async def step_mic(self) -> None:
+        shown = self.mic is not None and uses(pc_config(self.home), "micro", ("herramientas",))
+        await self.put("mic", await asyncio.to_thread(self.mic.read) if shown else None)
+
+    async def step_bright(self) -> None:
+        shown = self.brightness is not None and uses(pc_config(self.home), "brillo", ("sistema",))
+        await self.put("bright", await asyncio.to_thread(self.brightness.glance) if shown else None)
+
     async def step_audio(self) -> None:
         shown = self.mixer is not None and uses(pc_config(self.home), "volumen", ("volumen",))
         await self.put("audio", await asyncio.to_thread(self.mixer.read) if shown else None)
@@ -529,9 +569,15 @@ class NotchFeed:
         jobs.append(self.loop(self.step_day, 15, "tu día"))
         if self.clips is not None:
             jobs.append(self.loop(self.step_clips, 0.5, "portapapeles"))
+        if self.apuntes is not None:
+            jobs.append(self.loop(self.step_notes, 3, "notas"))
         if sys.platform == "win32":
             if self.mixer is not None:
                 jobs.append(self.loop(self.step_audio, 2, "volumen"))
+            if self.mic is not None:
+                jobs.append(self.loop(self.step_mic, 3, "micrófono"))
+            if self.brightness is not None:
+                jobs.append(self.loop(self.step_bright, 3, "brillo"))
             jobs.append(self.loop(self.step_batteries, 60, "baterías"))
             jobs.append(self.loop(self.step_memory, 60, "memoria"))
             jobs += [self.loop(self.step_music, 1, "multimedia"), self.loop(self.step_lyrics, 1, "letra"), self.loop(self.step_notices, 2, "avisos"), self.loop(self.step_away, 3, "ausencia")]
@@ -550,6 +596,21 @@ class NotchFeed:
         except ClipError as e:
             await self.send({"type": "notch_alert", "kind": "clip", "id": 0, "app": "Portapapeles", "title": str(e)[:1].upper() + str(e)[1:], "text": ""})
         await self.step_clips()
+
+    async def note(self, do: str, name: str, text: str) -> None:
+        act = {"note_add": lambda: self.apuntes.add(text), "note_save": lambda: self.apuntes.save(name, text), "note_del": lambda: self.apuntes.drop(name), "note_copy": lambda: self.apuntes.copy(name), "note_open": lambda: self.apuntes.open(name)}[do]
+        try:
+            await asyncio.to_thread(act)
+        except NoteError as e:
+            await self.send({"type": "notch_alert", "kind": "note", "id": 0, "app": "Notas", "title": str(e), "text": ""})
+        await self.step_notes()
+
+    async def switch_mic(self, off: bool) -> None:
+        if not await asyncio.to_thread(self.mic.mute, off):
+            await self.send({"type": "notch_alert", "kind": "mic", "id": 0, "app": "Micrófono", "title": "No encontré ningún micrófono", "text": ""})
+        elif off:
+            await self.send({"type": "notch_alert", "kind": "mic", "id": 0, "app": "Micrófono", "title": "Micrófono apagado", "text": "yo tampoco te oigo"})
+        await self.step_mic()
 
     async def handle(self, msg: dict) -> None:
         do = msg["do"]
@@ -578,6 +639,17 @@ class NotchFeed:
                 self.poke.set()
             elif do.startswith("clip_") and self.clips is not None:
                 await self.clip(do, str(msg.get("id")))
+            elif do.startswith("note_") and self.apuntes is not None:
+                await self.note(do, str(msg.get("id")), str(msg.get("text") or ""))
+            elif do == "mic" and self.mic is not None:
+                await self.switch_mic(msg.get("value", 0) > 0)
+            elif do == "bright" and self.brightness is not None:
+                try:
+                    await asyncio.to_thread(self.brightness.set, int(msg.get("value", 0)))
+                except BrilloError:
+                    self.state["bright"] = None
+                    await self.send({"type": "notch_alert", "kind": "bright", "id": 0, "app": "Brillo", "title": "El monitor no contestó", "text": "vuelve a intentarlo"})
+                await self.step_bright()
             elif do in ("app_volume", "app_mute", "app_output") and self.mixer is not None:
                 act = {"app_volume": self.mixer.set_volume, "app_mute": self.mixer.set_mute, "app_output": self.mixer.route}[do]
                 extra = {"app_volume": (int(msg.get("value", 0)),), "app_mute": (msg.get("value", 0) > 0,), "app_output": (msg.get("text", ""),)}[do]

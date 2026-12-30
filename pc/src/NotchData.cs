@@ -24,6 +24,8 @@ public sealed record NotchOut(string Id, string Name, bool Default, string Label
 
 public readonly record struct NotchLine(float At, string Text);
 
+public sealed record NotchNote(string Id, string Text, bool Long, DateTime At);
+
 public sealed record NotchBattery(string Name, int Level, string Kind);
 
 public static class NotchData
@@ -40,6 +42,9 @@ public static class NotchData
     public static List<NotchOut> Outs = new();
     public static List<NotchBattery> Batteries = new();
     public static List<NotchLine> Lyrics = new();
+    public static List<NotchNote> Notes = new();
+    public static bool MicOff;
+    public static int Bright = -1;
     public static int DayTotal;
     public static List<(string Name, int Min)> DayApps = new(), Week = new();
     static string _lyricsOf = "";
@@ -146,6 +151,14 @@ public static class NotchData
                 foreach (var o in ous.EnumerateArray()) outs.Add(new NotchOut(S(o, "id"), S(o, "name"), B(o, "default"), S(o, "label")));
             (Apps, Outs) = (apps, outs);
         }
+        if (root.TryGetProperty("notes", out var nt) && nt.ValueKind == JsonValueKind.Array)
+        {
+            var list = new List<NotchNote>();
+            foreach (var n in nt.EnumerateArray()) list.Add(new NotchNote(S(n, "id"), S(n, "text"), B(n, "long"), n.TryGetProperty("at", out var at) && at.TryGetInt64(out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime : DateTime.Now));
+            Notes = list;
+        }
+        if (root.TryGetProperty("mic", out var mc)) MicOff = mc.ValueKind == JsonValueKind.True;
+        if (root.TryGetProperty("bright", out var br)) Bright = br.ValueKind == JsonValueKind.Number ? Mathf.RoundToInt(br.GetSingle()) : -1;
         if (root.TryGetProperty("batteries", out var bs) && bs.ValueKind == JsonValueKind.Array)
         {
             var list = new List<NotchBattery>();
@@ -187,6 +200,13 @@ public static class NotchData
             new("2", "Nos vemos a las 6 en la entrada, yo llevo los cables y la extensión.", 68, now.AddMinutes(-4)),
             new("3", "npm run build", 13, now.AddMinutes(-21)),
         };
+        Notes = new()
+        {
+            new("1", "Lista del súper: leche, huevos, tortillas y café", false, now.AddMinutes(-6)),
+            new("2", "Ideas para el video\n- abrir con el sapo\n- cerrar con la pregunta", false, now.AddHours(-2)),
+            new("3", "Apuntes de la clase de redes", true, now.AddDays(-1)),
+        };
+        Bright = 70;
         HasAudio = true;
         Outs = new() { new("a", "Bocinas (Realtek)", true, "Bocinas"), new("b", "Audífonos (USB)", false, "Audífonos"), new("c", "Tele de la sala (HDMI)", false, "Tele de la sala"), new("d", "Cable virtual (VB-Audio)", false, "Cable virtual"), new("e", "Monitor (DisplayPort)", false, "Monitor") };
         Apps = new() { new("spotify", "Spotify", true, 70, false, "a"), new("discord", "Discord", true, 45, false, "b"), new("chrome", "Chrome", false, 100, true, "a"), new("juego", "Juego", true, 55, false, "c", true), new("obs", "OBS", false, 100, false, "d", true), new("steam", "Steam", false, 80, false, "a"), new("vlc", "VLC", false, 65, false, "e", true) };

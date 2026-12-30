@@ -213,6 +213,7 @@ class WhatsApp:
         self.notify: Callable[[str, str], Awaitable[Any]] | None = None
         self.on_change: Callable[[], None] | None = None
         self.on_mail: Callable[[list[dict[str, Any]]], None] | None = None
+        self.on_lost: Callable[[], Awaitable[Any]] | None = None
         self.last_order = load_json(self.order_path).get("id")
         self.since = 0.0
         self.retry = 5.0
@@ -315,7 +316,10 @@ class WhatsApp:
     async def on(self, msg: dict[str, Any]) -> None:
         ev, items = msg.get("ev"), msg.get("items") or []
         store = self.store
-        if ev == "qr":
+        if ev == "qr" and self.linked:
+            log.warning("WhatsApp pide vincularse otra vez")
+            await self.lose()
+        elif ev == "qr":
             self.qr = str(msg.get("svg") or "")
             self.set("qr")
         elif ev == "on":
@@ -329,7 +333,7 @@ class WhatsApp:
             self.set("reconnecting")
         elif ev in FATAL:
             if ev == "out":
-                await self.unlink(FATAL[ev], tell=False)
+                await self.lose()
             else:
                 await self.stop()
                 self.set("error", FATAL[ev])
@@ -353,6 +357,11 @@ class WhatsApp:
             fresh = [m for m in store.add(items, live=bool(msg.get("live"))) if time.time() - m["ts"] < FRESH]
             if fresh and self.on_mail is not None:
                 self.on_mail([store.notice(m) for m in fresh])
+
+    async def lose(self) -> None:
+        await self.unlink(FATAL["out"], tell=False)
+        if self.on_lost is not None:
+            await self.on_lost()
 
     async def write(self, op: dict[str, Any]) -> None:
         if self.proc is None:

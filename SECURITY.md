@@ -63,7 +63,7 @@ Todo está en `%APPDATA%\Sapo`.
 | `cache/imagenes/` | Miniaturas de la última búsqueda de imágenes | Se reemplazan en cada búsqueda | `imagenes.py` |
 | `logs/` | Errores y tiempos | Sin conversaciones | `Core.cs` |
 
-Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py`) el perfil de OBS para grabarlos (`obs.py`) y los archivos que le pides convertir, junto al original o en Descargas (`bandeja.py`, `escribe.py`). `brain.py` guarda si el oído ambiental está apagado.
+Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py` copia los de Medal o Game Bar a la carpeta que elijas), notas (`tools.py` y, desde el notch, `apuntes.py`; borrar una la manda a la papelera), el perfil de OBS para grabarlos (`obs.py`) y los archivos que le pides convertir, junto al original o en Descargas (`bandeja.py`, `escribe.py`). `brain.py` guarda si el oído ambiental está apagado.
 
 ## Archivos que sueltas
 
@@ -93,6 +93,7 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 ## Avisos
 
 - El sapo lee las notificaciones que Windows ya te muestra. Los avisos no se mandan a ningún modelo de lenguaje.
+- El gotero del notch lee el color bajo el mouse solo mientras está abierto (20 segundos como máximo) y se queda con el clic para que no toque nada; no guarda ni manda la pantalla. «Apagar micro» silencia el micrófono de Windows para todos los programas, también para el sapo.
 - Para decirte qué te perdiste anota quién escribió, de qué app y a qué hora, sin el texto del mensaje, y mira cuánto llevas sin tocar el teclado o el mouse. Son hasta 80 avisos, solo en memoria (`ausencia.py`).
 - De fábrica los mensajes solo salen en el notch. Si eliges «Leer» o «Decir quién» y usas la voz de Gemini, lo que diga pasa por Google para convertirlo en audio. Con la voz local no sale de tu PC.
 - Con WhatsApp vinculado, los mensajes nuevos salen de esa conexión, solo de memoria. Tú eliges de quién leer; de fábrica no lee grupos.

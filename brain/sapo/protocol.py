@@ -12,7 +12,7 @@ HUMORS = ("angry", "sad", "scared", "love")
 WIN_EVENTS = frozenset(
     {"maximized", "minimized", "moved", "notification", "battery_low", "offline", "online", "muted", "screenshot", "clipboard", "hour"}
 )
-NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "hermes_open")
+NOTCH_ACTIONS = ("play", "next", "prev", "seek", "notice_drop", "notice_clear", "reminder_add", "reminder_del", "weather", "clip_copy", "clip_paste", "clip_drop", "clip_clear", "app_volume", "app_mute", "app_output", "hermes_open", "note_add", "note_save", "note_del", "note_copy", "note_open", "mic", "bright")
 NOTICE_SOURCES = ("hermes", "permiso", "mensajes", "ia", "recordatorios", "bateria", "otras")
 CLIP_STATES = ("saved", "error", "recording")
 MAX_PATH = 1024
@@ -102,7 +102,7 @@ def decode(raw: str | bytes) -> dict[str, Any]:
         value = data.get("value", 0)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
             value = 0
-        return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:96], "value": float(value), "text": str(data.get("text") or "")[:120]}
+        return {"type": "notch", "do": do, "id": str(data.get("id") or "")[:160], "value": float(value), "text": str(data.get("text") or "")[: MAX_CHAT if do.startswith("note_") else 120]}
     if kind == "try_voice":
         text = data.get("text")
         if not isinstance(text, str) or not text.strip():

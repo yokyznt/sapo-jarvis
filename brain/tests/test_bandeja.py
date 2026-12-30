@@ -157,7 +157,9 @@ def test_big_text_is_read_and_searched(tmp_path):
     text = "a " * 60_000 + "el salon azul abre a las nueve " + "b " * 60_000
     short = relevant(text, "¿a qué hora abre el salon azul?")
     assert len(short) < 14_000 and "abre a las nueve" in short
-    assert read_text(big).startswith("relleno")
+    found = bandeja.excerpt(read_text(big), "¿cuál es la clave del salon?")
+    assert "jirafa" in found and found.startswith("[Son fragmentos")
+    assert bandeja.excerpt("corto", "¿qué dice?") == "corto"
 
 
 def test_formats_only_offers_what_this_pc_can_do(tmp_path):

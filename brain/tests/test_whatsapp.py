@@ -74,3 +74,15 @@ def test_send_and_read_orders():
     assert understand("qué me escribió Luis") == ("whatsapp_read", {"who": "luis"})
     assert understand("busca cine en whatsapp") == ("whatsapp_search", {"query": "cine"})
     assert understand("pon música") is None and understand("abre whatsapp") is None
+
+
+async def test_a_lost_session_unlinks_and_tells(wa):
+    told = []
+
+    async def lost():
+        told.append(1)
+
+    wa.on_lost = lost
+    await wa.lose()
+    assert told == [1]
+    assert json.loads((wa.path / "estado.json").read_text("utf-8"))["linked"] is False

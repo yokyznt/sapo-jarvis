@@ -215,6 +215,13 @@
     "icon": "hard-drive"
   },
   {
+    "id": "b_brillo",
+    "name": "Brillo",
+    "desc": "Arrastra para subir o bajar el brillo del monitor.",
+    "page": "sistema",
+    "icon": "sun"
+  },
+  {
     "id": "b_bateria",
     "name": "Barra de batería",
     "desc": "Solo en laptop.",
@@ -327,11 +334,39 @@
     "icon": "apple"
   },
   {
+    "id": "t_micro",
+    "name": "Apagar micro",
+    "desc": "Apaga el micrófono para todos los programas, también para el sapo.",
+    "page": "herramientas",
+    "icon": "mic-off"
+  },
+  {
+    "id": "t_color",
+    "name": "Copiar color",
+    "desc": "Copia el código del color que toques en la pantalla.",
+    "page": "herramientas",
+    "icon": "pipette"
+  },
+  {
+    "id": "t_despierta",
+    "name": "No dormir",
+    "desc": "La PC y la pantalla no se duermen mientras esté encendido.",
+    "page": "herramientas",
+    "icon": "coffee"
+  },
+  {
     "id": "lista_copiados",
     "name": "Lo que copiaste",
     "desc": "Toca uno para usarlo.",
     "page": "portapapeles",
     "icon": "clipboard"
+  },
+  {
+    "id": "lista_notas",
+    "name": "Tus notas",
+    "desc": "Escribe, copia y borra notas rápidas.",
+    "page": "notas",
+    "icon": "sticky-note"
   },
   {
     "id": "apps_audio",

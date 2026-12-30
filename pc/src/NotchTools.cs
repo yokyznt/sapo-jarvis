@@ -11,6 +11,16 @@ public static class NotchTools
     [DllImport("user32.dll")] static extern bool LockWorkStation();
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
 
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+
+    public static bool Awake { get; private set; }
+
+    public static void KeepAwake(bool on)
+    {
+        if (SetThreadExecutionState(on ? 0x80000003u : 0x80000000u) != 0) Awake = on;
+        NotchData.Rev++;
+    }
+
     static void Keys(params byte[] vks)
     {
         foreach (var k in vks) keybd_event(k, 0, 0, UIntPtr.Zero);

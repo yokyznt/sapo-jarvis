@@ -47,7 +47,7 @@ class FakeWs:
             return
         if self.broken:
             raise ConnectionError("roto")
-        text = msg["realtimeInput"]["text"]
+        text = msg["realtimeInput"]["text"].removeprefix("Guion: «").removesuffix("»")
         if self.playing:
             if self.leftover:
                 self.out.put({"serverContent": {"outputTranscription": {"text": self.leftover}}})
@@ -113,7 +113,7 @@ def test_live_session_streams_blocks_in_order_on_one_socket():
     setup = dialer.made[0].sent[0]["setup"]
     assert setup["model"] == "models/gemini-3.8-live"
     assert setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
-    assert [m["realtimeInput"]["text"] for m in dialer.made[0].sent[1:]] == ["hola sapito", "Otra frase."]
+    assert [m["realtimeInput"]["text"] for m in dialer.made[0].sent[1:]] == ["Guion: «hola sapito»", "Guion: «Otra frase.»"]
 
 
 def test_live_session_ends_turn_at_generation_complete():

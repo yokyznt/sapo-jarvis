@@ -178,3 +178,10 @@ def test_a_complete_phrase_with_a_short_transcript_is_not_asked_again(heard, cal
     live, out = Short(seconds=1.8), FakeOut()
     Speaker(FakeVoice(), live=live, output=out, hear=lambda samples: heard).say("yo te aviso cuando acabe.")
     assert len(live.calls) == calls and out.audio().size
+
+
+@pytest.mark.parametrize("heard,calls", [("dime que traes en mente", 1), ("", 1), ("hoy estuve descansando bajo las hojas", TAKES)])
+def test_an_answer_instead_of_the_text_is_asked_again(heard, calls):
+    live = FakeLive(seconds=1.8)
+    Speaker(FakeVoice(), live=live, output=FakeOut(), hear=lambda samples: heard).say("Dime qué traes en mente.")
+    assert len(live.calls) == calls

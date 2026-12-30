@@ -28,8 +28,8 @@ from .fin import bare, commands, completes, continues, doubtful, hold, mend, ord
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, hails, normalize
-from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, Stuck, TtsCache, TtsError, Voice, at_rate, begins, cut_short, mouth_levels, reader, review, whole, words
-from .warp import Warp
+from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, Stuck, TtsCache, TtsError, Voice, at_rate, begins, cut_short, mouth_levels, reader, review, sounds_like, whole, words
+from .warp import Warp, brisk
 from .worker import Worker
 
 log = logging.getLogger("sapo.voice")
@@ -97,6 +97,18 @@ def wanted(hit: Wake) -> str:
     if len(hit.rest) < MIN_COMMAND or (order(hit.before) and not order(hit.rest)):
         return hit.before
     return hit.rest
+
+
+def heads(segment: np.ndarray) -> Iterator[np.ndarray]:
+    step = RATE // 50
+    frames = segment[: segment.size // step * step].reshape(-1, step)
+    if not frames.size:
+        return
+    level = np.sqrt((frames**2).mean(1))
+    start = int(np.argmax(level > 0.1 * level.max())) * step
+    pad = np.zeros(RATE // 3, np.float32)
+    for seconds in (0.45, 0.6):
+        yield np.concatenate([pad, segment[max(0, start - RATE // 20) : start + int(seconds * RATE)], pad])
 
 
 class Listener:
@@ -614,6 +626,22 @@ class Listener:
             return text, Wake(True, hit.rest, hit.score)
         return text, hit if hit.found else self.recall(text) or hit
 
+    def opens(self, segment: np.ndarray, text: str) -> bool:
+        before = getattr(self.vad, "before", None)
+        lost = before() if before is not None and normalize(text) else None
+        if lost is None and not order(mend(text)):
+            return False
+        for head in heads(segment if lost is None else lost):
+            try:
+                hit = self.wake.match(self.decode(head))
+            except Exception as e:
+                log.info("no pude oír el principio: %r", e)
+                return False
+            if hit.found and not hit.before and not hit.rest:
+                log.info("mi nombre se oyó solo al principio")
+                return True
+        return False
+
     def recall(self, text: str) -> Wake | None:
         raw = text.split()
         if self.hint is None or not raw or self.wake.match(text).kind == "mencion" or self.wake.denied(text):
@@ -704,6 +732,8 @@ class Listener:
             log.info("la orden seguía")
             return self.finish(self.better(segment, more, False), [])
         text, hit = self.arbitrate(segment, text, woke)
+        if not hit.found and hit.kind != "mencion" and self.opens(segment, text):
+            hit = Wake(True, mend(text), 1.0)
         if not hit.found and woke:
             command = self.fix(segment, "")
             if command:
@@ -1097,7 +1127,7 @@ class Speaker:
         return callable(engine) and engine() == "local"
 
     def tuned(self, blocks: Iterable[np.ndarray]) -> Iterable[np.ndarray]:
-        return blocks if self.local() else Warp(self.speed()).run(blocks)
+        return blocks if self.local() else Warp(self.speed()).run(brisk(blocks))
 
     def say_parts(self, parts: Iterable[str], gen: int | None = None) -> None:
         gen = self.gen if gen is None else gen
@@ -1121,6 +1151,8 @@ class Speaker:
                     self.play_blocks(self.tuned(coming), GEMINI_RATE, gen)
                     continue
                 blocks = [] if first is None else [first, *coming]
+                if not self.local():
+                    blocks = list(brisk(blocks))
                 if self.gen != gen:
                     self.cut()
                     break
@@ -1242,6 +1274,10 @@ class Speaker:
         samples, grade = review(text, np.concatenate(got), said, score)
         if grade == 0.5 and self.hear is not None and size <= limit and cut_short(text, said) and whole(text, self.hear(at_rate(samples, GEMINI_RATE, RATE))):
             grade = 1.0
+        if grade >= 1.0 and not said and self.hear is not None and not (early is not None and early.on):
+            if not sounds_like(text, self.hear(at_rate(samples, GEMINI_RATE, RATE))):
+                log.warning("la voz dijo otra cosa")
+                grade = 0.1
         return samples, grade
 
     def read(self, text: str, gen: int, patience: float, turn: int = 0, early: Early | None = None) -> tuple[np.ndarray, float]:
