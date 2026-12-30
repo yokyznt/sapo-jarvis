@@ -78,3 +78,28 @@ class Warp:
         out = self.flush()
         if out.size:
             yield out
+
+
+HUSH_STEP = 240
+HUSH_MOST = 16
+HUSH_LEVEL = 0.012
+
+
+def brisk(blocks: Iterable[np.ndarray]) -> Iterator[np.ndarray]:
+    rest = np.zeros(0, dtype=np.float32)
+    quiet = 0
+    for block in blocks:
+        data = np.concatenate([rest, np.asarray(block, dtype=np.float32).reshape(-1)])
+        count = data.size // HUSH_STEP
+        rest = data[count * HUSH_STEP :]
+        if not count:
+            continue
+        frames = data[: count * HUSH_STEP].reshape(count, HUSH_STEP)
+        keep = np.ones(count, dtype=bool)
+        for i, soft in enumerate(np.sqrt((frames**2).mean(1)) < HUSH_LEVEL):
+            quiet = quiet + 1 if soft else 0
+            keep[i] = quiet <= HUSH_MOST
+        if keep.any():
+            yield frames[keep].reshape(-1)
+    if rest.size:
+        yield rest

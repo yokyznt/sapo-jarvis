@@ -29,7 +29,7 @@ from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, hails, normalize
 from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, Stuck, TtsCache, TtsError, Voice, at_rate, begins, cut_short, mouth_levels, reader, review, sounds_like, whole, words
-from .warp import Warp
+from .warp import Warp, brisk
 from .worker import Worker
 
 log = logging.getLogger("sapo.voice")
@@ -1097,7 +1097,7 @@ class Speaker:
         return callable(engine) and engine() == "local"
 
     def tuned(self, blocks: Iterable[np.ndarray]) -> Iterable[np.ndarray]:
-        return blocks if self.local() else Warp(self.speed()).run(blocks)
+        return blocks if self.local() else Warp(self.speed()).run(brisk(blocks))
 
     def say_parts(self, parts: Iterable[str], gen: int | None = None) -> None:
         gen = self.gen if gen is None else gen
@@ -1121,6 +1121,8 @@ class Speaker:
                     self.play_blocks(self.tuned(coming), GEMINI_RATE, gen)
                     continue
                 blocks = [] if first is None else [first, *coming]
+                if not self.local():
+                    blocks = list(brisk(blocks))
                 if self.gen != gen:
                     self.cut()
                     break

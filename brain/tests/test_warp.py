@@ -128,3 +128,12 @@ def test_settled_waits_after_a_change():
     assert not s()
     now[0] = 91
     assert s()
+
+
+def test_long_silences_get_short_and_the_voice_stays_whole():
+    from sapo.voice.warp import brisk
+
+    tone = np.full(4800, 0.2, dtype=np.float32)
+    audio = np.concatenate([tone, np.zeros(12000, dtype=np.float32), tone, np.zeros(1200, dtype=np.float32), tone])
+    out = np.concatenate(list(brisk(audio[i : i + 700] for i in range(0, audio.size, 700))))
+    assert (out > 0.1).sum() == 3 * tone.size and out.size == 3 * tone.size + 16 * 240 + 1200
