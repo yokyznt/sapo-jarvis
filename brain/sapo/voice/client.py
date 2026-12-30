@@ -99,6 +99,18 @@ def wanted(hit: Wake) -> str:
     return hit.rest
 
 
+def heads(segment: np.ndarray) -> Iterator[np.ndarray]:
+    step = RATE // 50
+    frames = segment[: segment.size // step * step].reshape(-1, step)
+    if not frames.size:
+        return
+    level = np.sqrt((frames**2).mean(1))
+    start = int(np.argmax(level > 0.1 * level.max())) * step
+    pad = np.zeros(RATE // 3, np.float32)
+    for seconds in (0.45, 0.6):
+        yield np.concatenate([pad, segment[max(0, start - RATE // 20) : start + int(seconds * RATE)], pad])
+
+
 class Listener:
     def __init__(
         self,
@@ -614,6 +626,22 @@ class Listener:
             return text, Wake(True, hit.rest, hit.score)
         return text, hit if hit.found else self.recall(text) or hit
 
+    def opens(self, segment: np.ndarray, text: str) -> bool:
+        before = getattr(self.vad, "before", None)
+        lost = before() if before is not None and normalize(text) else None
+        if lost is None and not order(mend(text)):
+            return False
+        for head in heads(segment if lost is None else lost):
+            try:
+                hit = self.wake.match(self.decode(head))
+            except Exception as e:
+                log.info("no pude oír el principio: %r", e)
+                return False
+            if hit.found and not hit.before and not hit.rest:
+                log.info("mi nombre se oyó solo al principio")
+                return True
+        return False
+
     def recall(self, text: str) -> Wake | None:
         raw = text.split()
         if self.hint is None or not raw or self.wake.match(text).kind == "mencion" or self.wake.denied(text):
@@ -704,6 +732,8 @@ class Listener:
             log.info("la orden seguía")
             return self.finish(self.better(segment, more, False), [])
         text, hit = self.arbitrate(segment, text, woke)
+        if not hit.found and hit.kind != "mencion" and self.opens(segment, text):
+            hit = Wake(True, mend(text), 1.0)
         if not hit.found and woke:
             command = self.fix(segment, "")
             if command:

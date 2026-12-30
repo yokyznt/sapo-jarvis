@@ -205,6 +205,7 @@ ONSET = WINDOW * 2 + RATE // 5
 QUIET = 0.15
 CALM = 0.32
 LEVELS = 47
+LOST = 1.2
 
 
 def falling(speech: np.ndarray, tail: float = 0.25, ratio: float = 0.5) -> bool:
@@ -268,6 +269,7 @@ class Vad:
         self.pos = 0
         self.turn: Turn | None = None
         self.ended = 0
+        self.floor = 0
         self.begin: int | None = None
         self.closed: tuple[int, int] | None = None
         self.hint: tuple[int, float] | None = None
@@ -280,6 +282,17 @@ class Vad:
 
     def audio(self, start: int, end: int) -> np.ndarray:
         return self.history[max(0, start - self.offset) : max(0, end - self.offset)].copy()
+
+    def before(self) -> np.ndarray | None:
+        if self.closed is None:
+            return None
+        start, end = self.closed
+        first = max(self.floor, self.offset, start - int(LOST * RATE))
+        lead, voice = (a[: a.size // FRAME * FRAME].reshape(-1, FRAME) for a in (self.audio(first, start), self.audio(start, end)))
+        if not lead.size or not voice.size:
+            return None
+        loud = np.sqrt((lead**2).mean(1)) > 0.25 * np.sqrt((voice**2).mean(1)).max()
+        return self.audio(first, end) if loud.sum() >= 5 else None
 
     def take(self) -> None:
         seg = self.vad.front
@@ -351,7 +364,7 @@ class Vad:
         self.hint = None
         self.closed = (turn.start, turn.end)
         end = min(turn.end + TAIL, self.pos)
-        self.ended = end
+        self.floor, self.ended = self.ended, end
         return self.audio(turn.start, end)
 
     def due(self) -> Turn | None:

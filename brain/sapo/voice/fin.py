@@ -69,6 +69,8 @@ def mend(text: str) -> str:
     if not raw or commands(text):
         return text
     first, rest = normalize(raw[0]), " ".join(raw[1:])
+    if first in ("ponmusica", "ponmemusica"):
+        return f"pon música {rest}".strip()
     if raw[0][-1] in ",.;:" and re.match(r"[sz][ae][pb]\w{0,2}$", first) and commands(rest):
         return rest
     if order(text):
