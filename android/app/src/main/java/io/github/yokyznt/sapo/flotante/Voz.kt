@@ -2,56 +2,278 @@ package io.github.yokyznt.sapo.flotante
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import io.github.yokyznt.sapo.Llave
+import io.github.yokyznt.sapo.core.Pausas
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.Locale
 
 class Voz(ctx: Context) {
+    private val app = ctx.applicationContext
+    private val mano = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val audio = app.getSystemService(AudioManager::class.java)
+    private val rasgos = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(rasgos).build()
+    private var tibia: Vivo? = null
+    private var hilo: Hilo? = null
     private var tts: TextToSpeech? = null
-    private var lista = false
-    private var pendiente: String? = null
+    private var ttsLista = false
+    private var alAbrir: (() -> Unit)? = null
 
-    init {
-        tts = TextToSpeech(ctx.applicationContext) { estado ->
-            val t = tts
-            if (estado == TextToSpeech.SUCCESS && t != null) {
-                val r = t.setLanguage(Locale.forLanguageTag("es-MX"))
-                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) t.setLanguage(Locale.forLanguageTag("es"))
-                lista = true
-                pendiente?.let { decir(it) }
-            }
-            pendiente = null
-        }
+    val hablando get() = hilo != null
+
+    fun decir(texto: String, fin: (() -> Unit)? = null) {
+        val h = abrir(fin)
+        h.mas(texto)
+        h.cerrar()
     }
 
-    fun decir(texto: String) {
-        val limpio = limpiar(texto)
-        if (limpio.isBlank()) return
-        if (!lista) {
-            pendiente = limpio
-            return
-        }
-        tts?.speak(limpio, TextToSpeech.QUEUE_FLUSH, null, "sapo")
+    fun abrir(fin: (() -> Unit)? = null): Hilo {
+        callar()
+        return Hilo(fin).also { hilo = it }
+    }
+
+    fun calentar() {
+        scope.launch { Llave.leer(app)?.let { calentar(it) } }
+    }
+
+    @Synchronized
+    private fun calentar(key: String) {
+        if (tibia?.sirve == true) return
+        tibia?.cerrar()
+        tibia = Vivo(key)
+    }
+
+    @Synchronized
+    private fun tomar(key: String): Vivo {
+        val v = tibia?.takeIf { it.sirve }
+        tibia = null
+        return v ?: Vivo(key)
     }
 
     fun callar() {
-        pendiente = null
+        val h = hilo
+        hilo = null
+        h?.parar()
+        alAbrir = null
         tts?.stop()
     }
 
     fun cerrar() {
-        tts?.stop()
+        callar()
+        synchronized(this) {
+            tibia?.cerrar()
+            tibia = null
+        }
+        scope.cancel()
         tts?.shutdown()
         tts = null
-        lista = false
+        ttsLista = false
+    }
+
+    inner class Hilo(private val fin: (() -> Unit)?) {
+        private val frases = Channel<String>(Channel.UNLIMITED)
+        private val audios = Channel<Channel<ShortArray>>(3)
+        private val trabajo = scope.launch {
+            val key = Llave.leer(app)
+            if (key == null) {
+                val todo = StringBuilder()
+                for (f in frases) todo.append(f).append(' ')
+                mano.post { if (hilo === this@Hilo) local(todo.toString().trim()) { acabar() } }
+                return@launch
+            }
+            launch {
+                for (f in frases) {
+                    val sale = Channel<ShortArray>(Channel.UNLIMITED)
+                    audios.send(sale)
+                    launch { pedir(key, f, sale) }
+                }
+                audios.close()
+            }
+            tocar()
+            mano.post { acabar() }
+        }
+
+        fun mas(texto: String) {
+            limpiar(texto).ifBlank { null }?.let { frases.trySend(it) }
+        }
+
+        fun cerrar() {
+            frases.close()
+        }
+
+        fun parar() = trabajo.cancel()
+
+        private fun acabar() {
+            if (hilo !== this) return
+            hilo = null
+            fin?.invoke()
+        }
+
+        private suspend fun pedir(key: String, frase: String, sale: Channel<ShortArray>) {
+            var hubo = false
+            try {
+                for (vuelta in 0..1) {
+                    val v = tomar(key)
+                    val paso = Channel<ShortArray>(Channel.UNLIMITED)
+                    try {
+                        kotlinx.coroutines.coroutineScope {
+                            launch {
+                                for (a in paso) {
+                                    hubo = true
+                                    sale.send(a)
+                                }
+                            }
+                            try {
+                                v.leer(frase, paso)
+                            } finally {
+                                paso.close()
+                            }
+                        }
+                        return
+                    } catch (e: TimeoutCancellationException) {
+                        Log.i("Sapo", "la voz tardó")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: IOException) {
+                        Log.i("Sapo", "voz: ${e.message}")
+                    } finally {
+                        v.cerrar()
+                    }
+                    if (hubo) return
+                }
+            } finally {
+                sale.close()
+            }
+        }
+
+        private suspend fun tocar() {
+            val forma = AudioFormat.Builder()
+                .setSampleRate(Vivo.HERTZ)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val minimo = AudioTrack.getMinBufferSize(Vivo.HERTZ, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            var pista: AudioTrack? = null
+            var puestos = 0
+            try {
+                for (sale in audios) {
+                    val pausas = Pausas()
+                    suspend fun poner(a: ShortArray) {
+                        val t = pista ?: AudioTrack.Builder()
+                            .setAudioAttributes(rasgos)
+                            .setAudioFormat(forma)
+                            .setTransferMode(AudioTrack.MODE_STREAM)
+                            .setBufferSizeInBytes(maxOf(minimo * 4, 19_200))
+                            .build()
+                            .also {
+                                pista = it
+                                audio.requestAudioFocus(foco)
+                                runCatching { it.playbackParams = PlaybackParams().setSpeed(RITMO).setPitch(1f) }
+                                it.play()
+                            }
+                        var i = 0
+                        while (i < a.size) {
+                            currentCoroutineContext().ensureActive()
+                            val n = t.write(a, i, minOf(2_400, a.size - i))
+                            if (n <= 0) return
+                            i += n
+                            puestos += n
+                        }
+                    }
+                    for (a in sale) poner(pausas.mas(a))
+                    poner(pausas.resto())
+                }
+                pista?.let { t ->
+                    t.stop()
+                    var espera = 0
+                    while (t.playbackHeadPosition < puestos && espera++ < 60) delay(25)
+                }
+            } finally {
+                pista?.let { t ->
+                    runCatching { t.pause() }
+                    runCatching { t.flush() }
+                    t.release()
+                    audio.abandonAudioFocusRequest(foco)
+                }
+            }
+        }
+    }
+
+    private fun local(texto: String, listo: () -> Unit) {
+        if (texto.isBlank()) {
+            listo()
+            return
+        }
+        val habla = {
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) {
+                    mano.post(listo)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(id: String?) {
+                    mano.post(listo)
+                }
+            })
+            tts?.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "sapo")
+            Unit
+        }
+        if (ttsLista) {
+            habla()
+            return
+        }
+        alAbrir = habla
+        if (tts != null) return
+        tts = TextToSpeech(app) { estado ->
+            val t = tts
+            if (estado == TextToSpeech.SUCCESS && t != null) {
+                val r = t.setLanguage(Locale.forLanguageTag("es-MX"))
+                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) t.setLanguage(Locale.forLanguageTag("es"))
+                ttsLista = true
+                alAbrir?.invoke()
+            } else listo()
+            alAbrir = null
+        }
     }
 
     private val simbolos = Regex("[\\p{So}\\p{Sk}\\p{Cs}\\x{FE0F}\\x{200D}\\x{1F000}-\\x{1FFFF}«»*_#]")
 
     private fun limpiar(t: String) = t.replace(simbolos, "").replace(Regex("\\s+"), " ").trim()
+
+    companion object {
+        private const val RITMO = 1.2f
+    }
 }
 
 class Oreja(

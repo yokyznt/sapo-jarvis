@@ -107,7 +107,8 @@ data class Ajustes(
     val enlace: Boolean = true,
     val flotante: Boolean = false,
     val voz: Boolean = true,
-    val tamano: Int = 1
+    val tamano: Int = 1,
+    val leer: Set<String> = emptySet()
 )
 
 object Store {
@@ -200,6 +201,20 @@ object Store {
     @Synchronized
     fun activar(contacto: String, on: Boolean) {
         ajustes = ajustes.copy(lista = if (on) ajustes.lista + contacto else ajustes.lista - contacto)
+        guardar(AJUSTES, ajustes)
+        avisar()
+    }
+
+    @Synchronized
+    fun leerDe(contacto: String, on: Boolean) {
+        ajustes = ajustes.copy(leer = if (on) ajustes.leer + contacto else ajustes.leer - contacto)
+        guardar(AJUSTES, ajustes)
+        avisar()
+    }
+
+    @Synchronized
+    fun noLeer() {
+        ajustes = ajustes.copy(leer = emptySet())
         guardar(AJUSTES, ajustes)
         avisar()
     }

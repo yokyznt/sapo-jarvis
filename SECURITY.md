@@ -162,3 +162,12 @@ cd brain && uv run --with pytest python -m pytest tests/test_seguridad.py tests/
 ## Reportar un problema
 
 Abre un issue que diga que encontraste un problema de seguridad, sin los detalles para explotarlo. No publiques llaves, tokens ni capturas con datos personales.
+
+## El Sapo de Android
+
+- Con tu llave de Gemini, lo que le platicas y el texto que dice en voz alta van a `generativelanguage.googleapis.com`. Sin llave no platica y usa la voz del celular.
+- La plática vive solo en la memoria de la app y se olvida a los 15 minutos.
+- El micrófono se abre cuando tocas al sapo y cuando él te pregunta algo: si manda un mensaje, si hace una llamada o qué le cambia al texto. El reconocimiento de voz es el del celular.
+- Ningún mensaje que redacta sale sin que digas que sí o toques «Sí».
+- De fábrica no lee mensajes. Si prendes «Léeme» en un contacto, lo que lee pasa por Google para volverse audio cuando hay llave. No lee si el celular está en silencio, en No molestar o en llamada, ni si el mensaje parece traer un código o una contraseña.
+- La lista de contactos que te lee se guarda en los ajustes privados de la app.

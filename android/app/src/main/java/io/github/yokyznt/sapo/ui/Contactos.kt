@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -34,6 +35,7 @@ fun Contactos() {
     val v by Store.cambios.collectAsState()
     val lista = remember(v) { Store.conversaciones.values.sortedByDescending { it.ultima } }
     val activos = remember(v) { Store.ajustes.lista }
+    val leidos = remember(v) { Store.ajustes.leer }
     val formato = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
 
     LazyColumn(
@@ -41,7 +43,7 @@ fun Contactos() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            Encabezado("Contactos", "Prende a quien quieras que te ayude a contestar. En los grupos que prendas te sugiero respuesta, y solo contesto solo cuando te mencionan.")
+            Encabezado("Contactos", "Prende a quien quieras que te ayude a contestar. En los grupos que prendas te sugiero respuesta, y solo contesto solo cuando te mencionan. Con «Léeme» te digo en voz alta lo que te escriban, si tu cel no está en silencio.")
         }
         if (lista.isEmpty()) {
             item {
@@ -87,6 +89,12 @@ fun Contactos() {
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        val lee = c.contacto in leidos
+                        FilterChip(
+                            selected = lee,
+                            onClick = { Store.leerDe(c.contacto, !lee) },
+                            label = { Text(if (lee) "Te lo leo" else "Léeme") }
+                        )
                     }
                     Switch(checked = on, onCheckedChange = { Store.activar(c.contacto, it) })
                 }
