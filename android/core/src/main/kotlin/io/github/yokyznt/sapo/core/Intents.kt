@@ -201,6 +201,8 @@ object Intents {
         pcHead.find(f)?.let { m -> cut(s, m.groups[1]!!.range).takeIf { it.isNotEmpty() }?.let { return Command.Pc(it) } }
         typeRe.find(f)?.let { m -> cut(s, m.groups[1]!!.range).trim { it.isWhitespace() || it in QUOTES }.takeIf { it.isNotEmpty() }?.let { return Command.Type(it) } }
         if (hushRe.matches(f)) return Command.Hush
+        remind(s, f, now)?.let { return it }
+        Pedidos.parse(f) { cut(s, it) }?.let { return it }
         reading(s, f)?.let { return it }
         draft(s, f)?.let { return it }
         message(s, f)?.let { return it }
@@ -221,6 +223,78 @@ object Intents {
         if (agentVerb.matches(f)) return Command.Agent(s)
         openRe.find(f)?.let { m -> cut(s, m.groups[1]!!.range).takeIf { it.isNotEmpty() }?.let { return Command.OpenApp(it) } }
         return Command.Chat(raw)
+    }
+
+    private const val WORD = "(?:\\d{1,3}|una?|uno|medio|media|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta)(?: y (?:cinco|media|medio))?"
+    private val remindHead = Regex("^(recuerdame|recuerdamelo|recordarme|acuerdame|hazme acordar|avisame|ponme un recordatorio|pon un recordatorio|crea un recordatorio)\\b[ ,:]*")
+    private val remindSpan = Regex("\\b(?:en|dentro de) $WORD (?:cuartos? de hora|horas?|hrs?|minutos?|mins?|segundos?|segs?)(?: y (?:media|medio|cuarto|$WORD minutos?))?\\b")
+    private val remindClock = Regex("\\b(?:a|para) las? (?:\\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\\b(?::\\d{2}| y (?:media|cuarto|\\d{1,2})| menos (?:cuarto|\\d{1,2}))?(?: en punto)?(?: ?(?:am|pm|a\\.m\\.|p\\.m\\.)| (?:de|en|por) la (?:manana|tarde|noche|madrugada))?")
+    private val remindDay = Regex("(?<!de la )(?<!por la )(?<!en la )\\b(?:pasado manana|manana|hoy)\\b(?: (?:en|por) la (manana|tarde|noche))?")
+    private val remindEdge = Regex("^(?:(?:que|de|para|y|lo de)\\b[ ,:]*)+|(?:[ ,:]+(?:que|de|para|y))+$")
+
+    private fun remind(s: String, f: String, now: LocalDateTime): Command? {
+        val head = remindHead.find(f) ?: return null
+        val from = head.range.last + 1
+        val marks = ArrayList<IntRange>()
+        var at: LocalDateTime? = null
+        val span = remindSpan.find(f, from)
+        if (span != null) {
+            val secs = duration(numeric(span.value))
+            if (secs > 0) at = now.plusSeconds(secs.toLong())
+            marks += span.range
+        } else {
+            val hour = remindClock.find(f, from)
+            val day = remindDay.find(f, from)?.takeIf { hour == null || it.range.first !in hour.range }
+            val part = day?.groupValues?.get(1).orEmpty()
+            val hm = hour?.let { timeAt.find(numeric(it.value + if (part.isNotEmpty()) " de la $part" else "")) }?.let { clock(it) }
+                ?: when (part) {
+                    "manana" -> 9 to 0
+                    "tarde" -> 16 to 0
+                    "noche" -> 20 to 0
+                    else -> if (day != null && day.value != "hoy") 9 to 0 else null
+                }
+            if (hm != null) {
+                val plus = when {
+                    day == null || day.value.startsWith("hoy") -> 0L
+                    day.value.startsWith("pasado") -> 2L
+                    else -> 1L
+                }
+                var t = now.toLocalDate().plusDays(plus).atTime(hm.first, hm.second)
+                val loose = hour != null && part.isEmpty() && !Regex("(?:am|pm|a\\.m\\.|p\\.m\\.|manana|tarde|noche|madrugada)$").containsMatchIn(hour.value)
+                if (plus == 0L && loose && !t.isAfter(now) && hm.first < 12) t = t.plusHours(12)
+                if (!t.isAfter(now)) t = t.plusDays(1)
+                at = t
+            }
+            hour?.let { marks += it.range }
+            day?.let { marks += it.range }
+        }
+        if (at == null && head.groupValues[1] == "avisame") return null
+        val rest = StringBuilder()
+        val low = StringBuilder()
+        for (i in from until f.length) if (marks.none { i in it }) {
+            rest.append(s[i])
+            low.append(f[i])
+        }
+        var text = spaces.replace(rest, " ")
+        var flat = spaces.replace(low, " ")
+        repeat(3) {
+            val a = flat.length - flat.trimStart(' ', ',', ':').length
+            val b = flat.trimEnd(' ', ',', ':', '.').length
+            if (a < b) {
+                text = text.substring(a, b)
+                flat = flat.substring(a, b)
+            } else {
+                text = ""
+                flat = ""
+            }
+            remindEdge.find(flat)?.let { m ->
+                text = text.removeRange(m.range)
+                flat = flat.removeRange(m.range)
+            }
+        }
+        text = trimEdges(text)
+        if (text.isEmpty()) return if (span != null) null else Command.Remind("", at)
+        return Command.Remind(text, at)
     }
 
     private fun media(s: String, f: String): Command? {
@@ -322,7 +396,11 @@ object Intents {
         }
         is Command.ReadChats -> if (c.on) "¿Te leo los mensajes de ${c.who}?" else "¿Dejo de leerte mensajes?"
         Command.Hush -> "¿Me callo?"
+        is Command.AutoReply -> if (c.on) "¿Contesto solo?" else "¿Dejo de contestar solo?"
+        is Command.Reply -> "¿Le contesto a ${c.chat}: “${c.text}”?"
+        is Command.Lookup -> "¿Busco “${c.what}” en internet?"
         is Command.Agent -> "¿Hago esto en tu cel: “${c.goal}”?"
+        else -> "¿Lo hago?"
     }
 
     private fun message(s: String, f: String): Command? {

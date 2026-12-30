@@ -47,4 +47,21 @@ sealed interface Command {
     }
     data class ReadChats(val who: String?, val on: Boolean) : Command
     data object Hush : Command
+    data class AutoReply(val who: String, val on: Boolean, val always: Boolean = false) : Command
+    data class Suggest(val who: String) : Command
+    data class Reply(val chat: String, val text: String) : Command
+    data object Answered : Command
+    data object Date : Command
+    data class Chance(val low: Int, val high: Int) : Command
+    data object Storage : Command
+    data object Song : Command
+    data class Note(val text: String) : Command
+    data class Notes(val dropLast: Boolean) : Command
+    data class Remind(val text: String, val at: java.time.LocalDateTime?) : Command
+    data class Reminders(val clear: Boolean) : Command
+    data object Missed : Command
+    data class Said(val who: String) : Command
+    data class Weather(val city: String, val tomorrow: Boolean) : Command
+    data class Lookup(val what: String) : Command
+    data class Used(val app: String) : Command
 }

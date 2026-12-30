@@ -198,13 +198,18 @@ fun LlavePagina(a: Ajustes, refrescar: () -> Unit, atras: () -> Unit) {
 fun PrivacidadPagina(atras: () -> Unit) {
     Pagina("Privacidad", "", atras) {
         Tarjeta("Se queda en tu cel") {
-            Nota("Tus chats, tu forma de escribir, tu historial y tu llave.")
+            Nota("Tus chats, tu forma de escribir, tu historial, tus notas, tus recordatorios y tu llave.")
             Nota("La plática solo vive en la memoria y se me olvida a los 15 minutos.")
         }
         Tarjeta("Va a Google, con tu llave") {
             Nota("Lo que me platicas y lo que digo en voz alta, también los mensajes que me pidas leer.")
-            Nota("Lo necesario para sugerir una respuesta en los chats que prendas.")
+            Nota("En los chats que prendas: los últimos mensajes, cómo escribes y algunos ejemplos tuyos, para pensar la respuesta. Los códigos y contraseñas no.")
+            Nota("Lo que me pidas buscar en internet y los resultados, para resumirlos.")
             Nota("Los textos de la pantalla, cuando me pides mover el cel por ti.")
+        }
+        Tarjeta("Va a otros sitios") {
+            Nota("Clima: la ciudad va a Open-Meteo.")
+            Nota("Búsquedas: tu pregunta va a Bing, Google Noticias y Wikipedia. El dólar y el euro salen de Frankfurter.")
         }
         Tarjeta("Va a tu PC, si la vinculas") { Nota("Lo que le pidas a la PC, tu forma de escribir y si estás ocupado. Tus chats no.") }
         Tarjeta("Lo que no hago") {

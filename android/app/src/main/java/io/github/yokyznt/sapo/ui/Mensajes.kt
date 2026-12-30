@@ -34,9 +34,12 @@ fun Mensajes(
     chats: List<Conversacion>,
     ayuda: Set<String>,
     leidos: Set<String>,
+    solos: Set<String>,
+    solo: Boolean,
     voz: Boolean,
     ayudar: (String, Boolean) -> Unit,
     leer: (String, Boolean) -> Unit,
+    contestar: (String, Boolean) -> Unit,
     verHistorial: () -> Unit
 ) {
     var busca by rememberSaveable { mutableStateOf("") }
@@ -63,10 +66,11 @@ fun Mensajes(
             if (chats.isNotEmpty() && lista.isEmpty()) item { Nota("No hay ningún chat con ese nombre.", Modifier.padding(16.dp)) }
             items(lista, key = { it.contacto }) { c ->
                 Chat(
-                    c, c.contacto in ayuda, c.contacto in leidos, voz, abierto == c.contacto,
+                    c, c.contacto in ayuda, c.contacto in leidos, c.contacto in solos, solo, voz, abierto == c.contacto,
                     abrir = { abierto = if (abierto == c.contacto) "" else c.contacto },
                     ayudar = { ayudar(c.contacto, it) },
-                    leer = { leer(c.contacto, it) }
+                    leer = { leer(c.contacto, it) },
+                    contestar = { contestar(c.contacto, it) }
                 )
             }
         }
@@ -75,12 +79,12 @@ fun Mensajes(
 
 @Composable
 private fun Chat(
-    c: Conversacion, ayuda: Boolean, lee: Boolean, voz: Boolean, abierto: Boolean,
-    abrir: () -> Unit, ayudar: (Boolean) -> Unit, leer: (Boolean) -> Unit
+    c: Conversacion, ayuda: Boolean, lee: Boolean, responde: Boolean, solo: Boolean, voz: Boolean, abierto: Boolean,
+    abrir: () -> Unit, ayudar: (Boolean) -> Unit, leer: (Boolean) -> Unit, contestar: (Boolean) -> Unit
 ) {
     val ctx = LocalContext.current
     val ultimo = c.mensajes.lastOrNull()
-    val estado = listOfNotNull("Te ayudo".takeIf { ayuda }, "Te leo".takeIf { lee }).joinToString(" · ")
+    val estado = listOfNotNull("Contesto solo".takeIf { responde && solo }, "Te ayudo".takeIf { ayuda && !(responde && solo) }, "Te leo".takeIf { lee }).joinToString(" · ")
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             Surface(
@@ -117,6 +121,11 @@ private fun Chat(
                     Interruptor(
                         "Ayúdame a contestar", ayuda,
                         if (c.grupo) "Te sugiero respuestas en este grupo." else "Te sugiero respuestas con tu forma de escribir.", cambio = ayudar
+                    )
+                    Interruptor(
+                        "Contéstale solo", responde,
+                        if (solo) "Sale marcado con un robot. Lo delicado te lo dejo a ti." else "Prende Contestar solo en Ajustes para que funcione.",
+                        cambio = contestar
                     )
                     Interruptor(
                         "Léeme lo que escriba", lee,

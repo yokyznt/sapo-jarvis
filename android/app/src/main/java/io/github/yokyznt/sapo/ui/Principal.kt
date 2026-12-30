@@ -74,7 +74,7 @@ fun Principal() {
                 )
                 Lugar.Mensajes -> Mensajes(
                     remember(v) { Store.conversaciones.values.sortedByDescending { it.ultima } },
-                    a.lista, a.leer, a.voz, Store::activar, Store::leerDe
+                    a.lista, a.leer, a.solos.orEmpty(), a.auto.corriendo, a.voz, Store::activar, Store::leerDe, Store::ponerSolo
                 ) { lugar = Lugar.Historial }
                 Lugar.Ajustes -> AjustesPantalla(a, listos, pc, remember(v) { Store.importado.chats > 0 || Store.aprendidos() > 0 }, version) { lugar = it }
                 Lugar.Historial -> Historial(remember(v) { Store.historial.asReversed() }, a.auto, atras)

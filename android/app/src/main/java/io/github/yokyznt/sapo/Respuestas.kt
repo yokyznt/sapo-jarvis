@@ -16,10 +16,20 @@ object Respuestas {
         mapa[contacto] = r
     }
 
+    private val dichas = ArrayDeque<String>()
+
+    fun fueMia(texto: String): Boolean = synchronized(dichas) { texto.trim() in dichas }
+
+    private fun recordar(texto: String) = synchronized(dichas) {
+        dichas.addLast(texto.trim())
+        if (dichas.size > 40) dichas.removeFirst()
+    }
+
     fun de(contacto: String): Respuesta? = mapa[contacto]
 
     fun enviar(ctx: Context, contacto: String, texto: String): Boolean {
         val r = mapa[contacto] ?: return false
+        recordar(texto)
         val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         val datos = Bundle()
         r.entradas.forEach { datos.putCharSequence(it.resultKey, texto) }

@@ -36,7 +36,8 @@ enum class Paso(val titulo: String, val texto: String, val boton: String, val es
     Lector("Leer notificaciones", "Así veo los WhatsApp que te llegan.", "Activar", true),
     Avisos("Mandarte avisos", "Ahí te dejo las respuestas sugeridas.", "Permitir", true),
     Bateria("Sin ahorro de batería", "Para que Android no me cierre.", "Quitar", true),
-    Accesibilidad("Mover tu cel", "Para tocar botones por ti y aprender cómo escribes en WhatsApp.", "Activar", false)
+    Accesibilidad("Mover tu cel", "Para tocar botones por ti y aprender cómo escribes en WhatsApp.", "Activar", false),
+    Uso("Uso de tus apps", "Para decirte cuánto tiempo llevas en cada una.", "Permitir", false)
 }
 
 fun listo(ctx: Context, p: Paso) = when (p) {
@@ -47,6 +48,7 @@ fun listo(ctx: Context, p: Paso) = when (p) {
     Paso.Avisos -> Permisos.avisos(ctx)
     Paso.Bateria -> Permisos.bateria(ctx)
     Paso.Accesibilidad -> Permisos.accesibilidad(ctx)
+    Paso.Uso -> Permisos.uso(ctx)
 }
 
 @Composable
@@ -71,6 +73,7 @@ fun Preparar(ctx: Context, listos: Set<Paso>, refrescar: () -> Unit, ponerLlave:
                 } else Permisos.abrirAvisos(ctx)
                 Paso.Bateria -> Permisos.pedirBateria(ctx)
                 Paso.Accesibilidad -> Permisos.abrirAccesibilidad(ctx)
+                Paso.Uso -> Permisos.abrirUso(ctx)
             }
         }
     }

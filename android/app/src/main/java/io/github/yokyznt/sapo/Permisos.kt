@@ -1,6 +1,7 @@
 package io.github.yokyznt.sapo
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -30,6 +32,12 @@ object Permisos {
 
     fun tiene(ctx: Context, permiso: String) =
         ContextCompat.checkSelfPermission(ctx, permiso) == PackageManager.PERMISSION_GRANTED
+
+    @Suppress("DEPRECATION")
+    fun uso(ctx: Context) = ctx.getSystemService(AppOpsManager::class.java)
+        .checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName) == AppOpsManager.MODE_ALLOWED
+
+    fun abrirUso(ctx: Context) = abrir(ctx, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
 
     fun encima(ctx: Context) = Settings.canDrawOverlays(ctx)
 

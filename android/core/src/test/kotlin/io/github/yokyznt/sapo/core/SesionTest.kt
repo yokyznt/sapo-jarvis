@@ -87,6 +87,11 @@ class SesionTest {
         override fun llamar(k: Contacto) = "Llamando".also { hizo += "llamar ${k.nombre}" }
         override fun sms(k: Contacto, texto: String) = "Mandado".also { hizo += "sms $texto" }
         override fun whatsapp(k: Contacto, texto: String) = "Te lo dejé listo".also { hizo += "wa $texto" }
+        var aviso: String? = "¿Contesto solo?"
+        var sugerencia = Sugerencia("Ana", "¿ya comiste?", "apenas jaja")
+        override fun avisoSolo(c: Command.AutoReply) = aviso
+        override suspend fun sugerir(quien: String) = sugerencia
+        override suspend fun contestar(chat: String, texto: String) = "Mandado".also { hizo += "re $chat $texto" }
         override fun olvidar() {
             olvidos++
         }
@@ -264,5 +269,37 @@ class SesionTest {
         assertTrue(m.oido.escuchando)
         m.oye("sí")
         assertEquals(listOf("llamar Ana López"), m.manos.hizo)
+    }
+
+    @Test
+    fun answeringAloneAsksTheFirstTime() = prueba { m ->
+        m.oye("contesta solo a Ana")
+        assertEquals("¿Contesto solo?", m.e.pregunta?.texto)
+        assertTrue(m.manos.hizo.isEmpty())
+        m.oye("no")
+        assertTrue(m.manos.hizo.isEmpty())
+        m.oye("contéstale tú a Ana")
+        m.oye("sí")
+        assertEquals(1, m.manos.hizo.size)
+        m.manos.aviso = null
+        m.oye("contesta solo a Luis")
+        assertEquals(2, m.manos.hizo.size)
+        m.oye("ya no contestes")
+        assertEquals(3, m.manos.hizo.size)
+    }
+
+    @Test
+    fun suggestedReplyWaitsForYes() = prueba { m ->
+        m.oye("q le contesto a ana")
+        assertEquals("apenas jaja", m.e.pregunta?.borrador)
+        assertTrue(m.manos.hizo.isEmpty())
+        m.oye("ponle que ya merito")
+        assertTrue(m.manos.hizo.isEmpty())
+        m.s.elegir(Opcion.Si)
+        assertEquals(listOf("re Ana Hola Ana, llego a las ocho."), m.manos.hizo)
+        m.manos.sugerencia = Sugerencia("", "", null, "No veo ese chat.")
+        m.oye("qué le contesto a Beto")
+        assertNull(m.e.pregunta)
+        assertEquals("No veo ese chat.", m.e.dice)
     }
 }

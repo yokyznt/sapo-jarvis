@@ -125,6 +125,8 @@ object Modo {
         runCatching { TileService.requestListeningState(app, ComponentName(app, SapoTile::class.java)) }
     }
 
+    private fun a() = Store.ajustes.auto
+
     private fun aviso(ctx: Context, pausado: Boolean) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -140,7 +142,7 @@ object Modo {
             .setSmallIcon(R.drawable.ic_stat_sapo)
             .setColor(0xFF7ED957.toInt())
             .setContentTitle(if (pausado) "Sapo en pausa" else "El sapo contesta por ti")
-            .setContentText(if (pausado) "No contesto solo hasta que me reactives" else "Solo a tu lista blanca y cuando estés ocupado")
+            .setContentText(if (pausado) "No contesto solo hasta que me reactives" else if (a().siempre) "A toda hora, solo en los chats que elegiste" else "Cuando estés ocupado, solo en los chats que elegiste")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

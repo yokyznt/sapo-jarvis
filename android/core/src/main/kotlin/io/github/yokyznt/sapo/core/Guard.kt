@@ -6,6 +6,7 @@ object Guard {
         "^\\s*(yo|me|tu|tú|respuesta|reply|answer|sapo|bot|asistente|assistant|mensaje)\\s*:\\s*",
         RegexOption.IGNORE_CASE
     )
+    private val pass = Regex("^[\\W_]*paso[\\W_]*$")
     private val quotes = "\"'“”‘’«»`"
     private val aiPatterns = listOf(
         "como ia", "como una ia", "como un ia", "soy una ia", "soy un ia", "soy un modelo", "soy una inteligencia",
@@ -60,6 +61,7 @@ object Guard {
         if (s.isEmpty()) return null
         if (s.length == 1 && s[0] in quotes) return null
         val folded = Text.fold(s)
+        if (pass.matches(folded)) return null
         if (aiPatterns.any { folded.contains(Text.fold(it)) }) return null
         if (maxChars > 0 && s.length > maxChars) s = cut(s, maxChars)
         return s.ifBlank { null }
