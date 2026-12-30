@@ -187,7 +187,7 @@ class VoiceConfig:
     voice: str = "ef_dora"
     pitch: float = 2.5
     speed: float = 1.08
-    gemini_speed: float = 1.0
+    gemini_speed: float = 1.2
     live_timeout: float = 20.0
     live_model: str = "gemini-3.8-live"
     mic: str = ""

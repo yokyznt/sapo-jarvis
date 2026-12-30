@@ -28,7 +28,7 @@ from .fin import bare, commands, completes, continues, doubtful, hold, mend, ord
 from .gate import Gate
 from .ptt import Ptt
 from .engine import END_SILENCE, RATE, TAIL, VOICES, WAKE, WINDOW, Stt, Tts, Vad, Wake, WakeMatcher, WhisperStt, hails, normalize
-from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, Stuck, TtsCache, TtsError, Voice, at_rate, begins, cut_short, mouth_levels, reader, review, whole, words
+from .speech import FPS, GEMINI_RATE, LAUGHER, Lips, LiveSession, NoVoice, Onset, Stuck, TtsCache, TtsError, Voice, at_rate, begins, cut_short, mouth_levels, reader, review, sounds_like, whole, words
 from .warp import Warp
 from .worker import Worker
 
@@ -1242,6 +1242,10 @@ class Speaker:
         samples, grade = review(text, np.concatenate(got), said, score)
         if grade == 0.5 and self.hear is not None and size <= limit and cut_short(text, said) and whole(text, self.hear(at_rate(samples, GEMINI_RATE, RATE))):
             grade = 1.0
+        if grade >= 1.0 and not said and self.hear is not None and not (early is not None and early.on):
+            if not sounds_like(text, self.hear(at_rate(samples, GEMINI_RATE, RATE))):
+                log.warning("la voz dijo otra cosa")
+                grade = 0.1
         return samples, grade
 
     def read(self, text: str, gen: int, patience: float, turn: int = 0, early: Early | None = None) -> tuple[np.ndarray, float]:

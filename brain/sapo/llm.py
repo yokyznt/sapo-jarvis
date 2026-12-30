@@ -35,10 +35,12 @@ QUICK_GAP = 2.5
 SLOW_FOR = 180.0
 BUSY_TRIES = 2
 DAY_REST = 3600.0
-STREAM_LEAD = 2.0
+STREAM_LEAD = 3.0
 TOOLS_LEAD = 3.5
 BUSY_REST = 0.6
-CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemma-4-26b-a4b-it", "gemini-flash-lite-latest")
+CLOUD_STREAM = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemma-4-26b-a4b-it")
+CLOUD_LEAD = 0.6
+BUSY_REST = 8.0
 THINKING = ({"thinkingLevel": "minimal"}, {"thinkingBudget": 0}, None)
 OLLAMA_ENV = {"OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_FLASH_ATTENTION": "1"}
 STREAM_ERRORS = (TimeoutError, httpx.HTTPError, GeminiError, ValueError, KeyError)
@@ -395,6 +397,7 @@ class Router:
         self.model_retry: dict[str, float] = {}
         self.spent: dict[str, float] = {}
         self.stream_lead = STREAM_LEAD
+        self.cloud_lead = CLOUD_LEAD
         self.tools_lead = TOOLS_LEAD
         self.slow: dict[str, float] = {}
         self.model_cooldown = 120.0
@@ -451,7 +454,7 @@ class Router:
             self.spent[model] = now + DAY_REST
             self.model_retry[model] = now + DAY_REST
         elif e.backoff:
-            self.model_retry[model] = now + (e.wait or self.model_cooldown)
+            self.model_retry[model] = now + (e.wait or (BUSY_REST if "caído" in e.reason else self.model_cooldown))
 
     def unspent(self, models: list[str]) -> list[str]:
         now = self.clock()
@@ -658,26 +661,38 @@ class Router:
         return [m for m in CLOUD_STREAM if self.model_retry.get(m, 0.0) <= now]
 
     async def stream_cloud(self, messages: Messages) -> AsyncGenerator[str, None]:
+        gens = {m: self.stream_gemini(m, messages) for m in self.cloud_models()}
         last: GeminiError | None = None
-        for model in self.cloud_models():
-            started = False
+
+        async def opening(model: str) -> str | None:
+            nonlocal last
             try:
-                async for chunk in self.stream_gemini(model, messages):
-                    started = True
-                    yield chunk
+                return await anext(gens[model])
+            except StopAsyncIteration:
+                return None
             except GeminiError as e:
-                if started:
-                    self.cool(model, e)
-                    raise
                 last = e
                 log.warning("%s (%s)", e.reason, model)
                 self.cool(model, e)
-                continue
-            if started:
-                self.model_retry.pop(model, None)
+                return None
+
+        try:
+            model, first = await self.first_of([(m, lambda m=m: opening(m)) for m in gens], self.cloud_lead)
+            if first is None:
+                if last is not None:
+                    raise last
                 return
-        if last is not None:
-            raise last
+            yield first
+            try:
+                async for chunk in gens[model]:
+                    yield chunk
+            except GeminiError as e:
+                self.cool(model, e)
+                raise
+            self.model_retry.pop(model, None)
+        finally:
+            for gen in gens.values():
+                await gen.aclose()
 
     async def stream_gemini(self, model: str, messages: Messages) -> AsyncGenerator[str, None]:
         assert self.gemini is not None

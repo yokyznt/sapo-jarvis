@@ -119,3 +119,25 @@ async def test_tools_do_not_wait_for_a_cloud_that_fails(delay):
     r = router(local, cloud)
     msg, secs = await took(r.chat_tools(ASK, [{"type": "function", "function": {"name": "local", "parameters": {}}}]))
     assert msg["tool_calls"][0]["function"]["name"] == "local" and secs < 1 and r.last == "ollama"
+
+
+async def test_a_slow_model_is_raced_by_the_next_one():
+    async def cloud(request):
+        slow = CLOUD_STREAM[0] in request.url.path
+        await asyncio.sleep(3 if slow else 0)
+        return httpx.Response(200, content=sse("lento" if slow else "rapido"))
+
+    r = router(after(0, lambda: httpx.Response(200, content=lines("local")))[0], cloud)
+    r.game, r.cloud_lead = True, 0.05
+    text, secs = await took(say(r))
+    assert text == "rapido" and secs < 1
+
+
+async def test_a_busy_model_is_asked_again_soon():
+    local, _ = after(0, lambda: httpx.Response(200, content=lines("local")))
+    cloud, _ = after(0, *[lambda: httpx.Response(503, json={"error": {"code": 503}})] * len(CLOUD_STREAM), lambda: httpx.Response(200, content=sse("nube")))
+    r = router(local, cloud)
+    r.stream_lead = 1
+    assert await say(r) == "local"
+    r.now += 10
+    assert await say(r) == "nube"

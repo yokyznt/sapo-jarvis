@@ -108,7 +108,7 @@ def test_speed_reaches_the_speaker():
 
 def test_config_reads_speed_and_chosen_voice():
     v = VoiceConfig.parse({"voice": "Kore", "gemini_voice": "Puck", "gemini_pitch": 3, "gemini_speed": 9})
-    assert (v.gemini_voice, v.gemini_speed) == ("Kore", 1.0) and not hasattr(v, "gemini_pitch")
+    assert (v.gemini_voice, v.gemini_speed) == ("Kore", 1.2) and not hasattr(v, "gemini_pitch")
     assert VoiceConfig.parse({"voice": "ef_dora", "gemini_voice": "Puck"}).gemini_voice == "Puck"
     assert VoiceConfig.parse({"voice": "ef_dora"}).gemini_voice == VoiceConfig().gemini_voice == "Zephyr"
 
