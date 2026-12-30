@@ -25,7 +25,9 @@ import io.github.yokyznt.sapo.Llave
 import io.github.yokyznt.sapo.Store
 import io.github.yokyznt.sapo.core.Borrador
 import io.github.yokyznt.sapo.core.Command
+import io.github.yokyznt.sapo.core.Contacto
 import io.github.yokyznt.sapo.core.Contacts
+import io.github.yokyznt.sapo.core.Manos
 import io.github.yokyznt.sapo.core.Platica
 import io.github.yokyznt.sapo.core.Turno
 import kotlinx.coroutines.CancellationException
@@ -39,11 +41,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class Contacto(val nombre: String, val numero: String)
+class Ejecutor(private val ctx: Context) : Manos {
 
-class Ejecutor(private val ctx: Context) {
+    override suspend fun contacto(quien: String): Contacto? = withContext(Dispatchers.IO) { runCatching { buscar(quien) }.getOrNull() }
 
-    fun contacto(quien: String): Contacto? {
+    override fun olvidar() = platica.olvidar()
+
+    private fun buscar(quien: String): Contacto? {
         val filas = LinkedHashMap<String, MutableList<Triple<String, Int, Boolean>>>()
         ctx.contentResolver.query(
             Phone.CONTENT_URI,
@@ -64,35 +68,35 @@ class Ejecutor(private val ctx: Context) {
         return Contacto(nombre, mejor.first)
     }
 
-    fun llamar(k: Contacto): String = abrir(
+    override fun llamar(k: Contacto): String = abrir(
         Intent(Intent.ACTION_CALL, Uri.fromParts("tel", k.numero, null)),
-        "Llamando a ${k.nombre} 📞",
-        "No pude marcarle a ${k.nombre} 😕"
+        "Llamando a ${k.nombre}",
+        "No pude marcarle a ${k.nombre}"
     )
 
-    fun sms(k: Contacto, texto: String): String = if (texto.isBlank()) abrir(
+    override fun sms(k: Contacto, texto: String): String = if (texto.isBlank()) abrir(
         Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", k.numero, null)),
-        "Te abrí los mensajes con ${k.nombre} ✉️",
-        "No encontré la app de mensajes 😕"
+        "Te abrí los mensajes con ${k.nombre}",
+        "No encontré la app de mensajes"
     ) else runCatching {
         val sm = (if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else null)
             ?: @Suppress("DEPRECATION") SmsManager.getDefault()
         val partes = sm.divideMessage(texto)
         if (partes.size > 1) sm.sendMultipartTextMessage(k.numero, null, partes, null, null)
         else sm.sendTextMessage(k.numero, null, texto, null, null)
-        "Listo, le mandé el mensaje a ${k.nombre} ✉️"
-    }.getOrElse { "No pude mandar el mensaje 😕 ${it.message.orEmpty()}".trim() }
+        "Listo, le mandé el mensaje a ${k.nombre}"
+    }.getOrElse { "No pude mandar el mensaje. ${it.message.orEmpty()}".trim() }
 
-    fun whatsapp(k: Contacto, texto: String): String {
-        val numero = numeroWa(k.numero) ?: return "El número de ${k.nombre} no me cuadra para WhatsApp 🤔"
+    override fun whatsapp(k: Contacto, texto: String): String {
+        val numero = numeroWa(k.numero) ?: return "El número de ${k.nombre} no me cuadra para WhatsApp"
         val url = "https://wa.me/$numero" + if (texto.isBlank()) "" else "?text=" + URLEncoder.encode(texto, "UTF-8").replace("+", "%20")
         val base = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         for (paquete in listOf("com.whatsapp", "com.whatsapp.w4b", null)) {
             val i = Intent(base).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (paquete != null) i.setPackage(paquete)
-            if (runCatching { ctx.startActivity(i) }.isSuccess) return "Te dejé el mensaje listo para ${k.nombre}; tú le das enviar 💬"
+            if (runCatching { ctx.startActivity(i) }.isSuccess) return "Te dejé el mensaje listo para ${k.nombre}; tú le das enviar"
         }
-        return "No encontré WhatsApp 😕"
+        return "No encontré WhatsApp"
     }
 
     fun numeroWa(crudo: String): String? {
@@ -105,7 +109,7 @@ class Ejecutor(private val ctx: Context) {
         return d.takeIf { it.length in 11..15 }
     }
 
-    suspend fun hacer(c: Command): String = when (c) {
+    override suspend fun hacer(c: Command): String = when (c) {
         is Command.OpenApp -> abrirApp(c.name)
         is Command.Alarm -> alarma(c)
         is Command.Timer -> temporizador(c.seconds)
@@ -115,12 +119,12 @@ class Ejecutor(private val ctx: Context) {
         is Command.Time -> hora()
         is Command.Battery -> pila()
         is Command.Pc -> pc(c.text)
-        is Command.Chat -> platicar(c.text)
-        is Command.Call, is Command.Sms, is Command.WhatsApp, is Command.Draft -> "Eso necesita que me confirmes 🙏"
+        is Command.Chat -> platicar(c.text) {}
+        is Command.Call, is Command.Sms, is Command.WhatsApp, is Command.Draft -> "Eso necesita que me confirmes"
         is Command.Screen -> pantalla(c.action)
         is Command.Tap -> tocar(c.target)
-        is Command.Scroll -> sinAcceso() ?: if (Control.deslizar(c.down)) "Va 👌" else "No hay nada que deslizar aquí 🤔"
-        is Command.Type -> sinAcceso() ?: if (Control.escribir(c.text)) "Escrito ✍️" else "No encontré dónde escribir 🤔"
+        is Command.Scroll -> sinAcceso() ?: if (Control.deslizar(c.down)) "Va" else "No hay nada que deslizar aquí"
+        is Command.Type -> sinAcceso() ?: if (Control.escribir(c.text)) "Escrito" else "No encontré dónde escribir"
         Command.ReadScreen -> leer()
         is Command.Music -> musica(c.what)
         is Command.Media -> medio(c.action)
@@ -132,18 +136,18 @@ class Ejecutor(private val ctx: Context) {
     private fun sinAcceso(): String? {
         if (Control.listo()) return null
         Permisos.abrirAccesibilidad(ctx)
-        return "Actívame en Accesibilidad → Sapo para poder mover tu cel 🙏"
+        return "Actívame en Accesibilidad → Sapo para poder mover tu cel"
     }
 
     private fun pantalla(accion: String): String {
         sinAcceso()?.let { return it }
         val ok = Control.global(accion)
         return when {
-            !ok && (accion == Command.Screen.SCREENSHOT || accion == Command.Screen.LOCK) && Build.VERSION.SDK_INT < 28 -> "Tu Android es muy viejito para eso 😕"
-            !ok -> "No pude 😕"
-            accion == Command.Screen.SCREENSHOT -> "Captura tomada 📸"
-            accion == Command.Screen.LOCK -> "Bloqueado 🔒"
-            else -> "Va 👌"
+            !ok && (accion == Command.Screen.SCREENSHOT || accion == Command.Screen.LOCK) && Build.VERSION.SDK_INT < 28 -> "Tu Android es muy viejito para eso"
+            !ok -> "No pude"
+            accion == Command.Screen.SCREENSHOT -> "Captura tomada"
+            accion == Command.Screen.LOCK -> "Bloqueado"
+            else -> "Va"
         }
     }
 
@@ -156,13 +160,13 @@ class Ejecutor(private val ctx: Context) {
             kotlinx.coroutines.delay(700)
             n = Control.buscar(objetivo)
         }
-        if (n == null) return "No veo «$objetivo» en la pantalla 🤔"
-        return if (Control.tocar(n)) "Toqué «${n.texto.substringBefore(" / ").take(40)}» 👆" else "No pude tocarlo 😕"
+        if (n == null) return "No veo «$objetivo» en la pantalla"
+        return if (Control.tocar(n)) "Toqué «${n.texto.substringBefore(" / ").take(40)}»" else "No pude tocarlo"
     }
 
     private suspend fun leer(): String {
         sinAcceso()?.let { return it }
-        val texto = Control.textoPantalla().ifEmpty { return "No veo texto en la pantalla 🤔" }
+        val texto = Control.textoPantalla().ifEmpty { return "No veo texto en la pantalla" }
         val key = withContext(Dispatchers.IO) { Llave.leer(ctx) } ?: return texto.take(220)
         val prompt = "Eres el Sapo. Dile a tu dueño en dos frases cortas, en español de México, qué hay en su pantalla. " +
             "No leas números de cuenta, contraseñas ni códigos.\n\nTexto visible: $texto"
@@ -187,13 +191,13 @@ class Ejecutor(private val ctx: Context) {
         val elegido = porNombre.keys.firstOrNull { plano(it) == buscado }
             ?: Contacts.best(nombre, porNombre.keys.toList())
             ?: porNombre.keys.filter { buscado.length >= 3 && plano(it).contains(buscado) }.singleOrNull()
-            ?: return "No encontré la app «$nombre» 🤔"
+            ?: return "No encontré la app «$nombre»"
         val ri = porNombre.getValue(elegido).first()
         val i = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setClassName(ri.activityInfo.packageName, ri.activityInfo.name)
             .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        return abrir(i, "Abriendo $elegido 🚀", "No pude abrir $elegido 😕")
+        return abrir(i, "Abriendo $elegido", "No pude abrir $elegido")
     }
 
     private fun alarma(c: Command.Alarm): String {
@@ -202,7 +206,7 @@ class Ejecutor(private val ctx: Context) {
             .putExtra(AlarmClock.EXTRA_MINUTES, c.minute)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
         c.label?.takeIf { it.isNotBlank() }?.let { i.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
-        return abrir(i, "Alarma lista para las ${hhmm(c.hour, c.minute)} ⏰", "No encontré la app de alarmas 😕")
+        return abrir(i, "Alarma lista para las ${hhmm(c.hour, c.minute)}", "No encontré la app de alarmas")
     }
 
     private fun temporizador(s: Int): String {
@@ -210,7 +214,7 @@ class Ejecutor(private val ctx: Context) {
             .putExtra(AlarmClock.EXTRA_LENGTH, s.coerceIn(1, 86_400))
             .putExtra(AlarmClock.EXTRA_MESSAGE, "Sapito")
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        return abrir(i, "Temporizador de ${duracion(s)} corriendo ⏳", "No encontré la app de temporizador 😕")
+        return abrir(i, "Temporizador de ${duracion(s)} corriendo", "No encontré la app de temporizador")
     }
 
     private fun duracion(s: Int): String {
@@ -227,10 +231,10 @@ class Ejecutor(private val ctx: Context) {
     private fun linterna(on: Boolean): String = runCatching {
         val cm = ctx.getSystemService(CameraManager::class.java)
         val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
-            ?: return "Tu cel no tiene linterna 😕"
+            ?: return "Tu cel no tiene linterna"
         cm.setTorchMode(id, on)
-        if (on) "Linterna prendida 🔦" else "Linterna apagada 🌑"
-    }.getOrElse { "No pude con la linterna; ¿la cámara está ocupada? 😕" }
+        if (on) "Linterna prendida" else "Linterna apagada"
+    }.getOrElse { "No pude con la linterna; ¿la cámara está ocupada?" }
 
     private fun volumen(nivel: Int?): String {
         val am = ctx.getSystemService(AudioManager::class.java)
@@ -246,10 +250,10 @@ class Ejecutor(private val ctx: Context) {
         }
         val pct = if (max > 0) am.getStreamVolume(s) * 100 / max else 0
         return when (nivel) {
-            null -> "El volumen está en $pct% 🔉"
-            Command.Volume.UP -> "Le subí: $pct% 🔊"
-            Command.Volume.DOWN -> "Le bajé: $pct% 🔉"
-            else -> "Volumen al $pct% 🔊"
+            null -> "El volumen está en $pct%"
+            Command.Volume.UP -> "Le subí: $pct%"
+            Command.Volume.DOWN -> "Le bajé: $pct%"
+            else -> "Volumen al $pct%"
         }
     }
 
@@ -271,7 +275,7 @@ class Ejecutor(private val ctx: Context) {
             p.contains("ubicacion") || p.contains("gps") || p == "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS) to "la ubicación"
             else -> Intent(Settings.ACTION_SETTINGS) to "los ajustes"
         }
-        return abrir(i, "Te abrí $que ⚙️", "No pude abrir $que 😕")
+        return abrir(i, "Te abrí $que", "No pude abrir $que")
     }
 
     private fun hhmm(h: Int, m: Int) = "%d:%02d".format(if (h % 12 == 0) 12 else h % 12, m) + " " + parteDelDia(h)
@@ -287,27 +291,27 @@ class Ejecutor(private val ctx: Context) {
         val t = LocalTime.now()
         val h12 = if (t.hour % 12 == 0) 12 else t.hour % 12
         val m = "%02d".format(t.minute)
-        return (if (h12 == 1) "Es la $h12:$m " else "Son las $h12:$m ") + parteDelDia(t.hour) + " 🕒"
+        return (if (h12 == 1) "Es la $h12:$m " else "Son las $h12:$m ") + parteDelDia(t.hour) + ""
     }
 
     private fun pila(): String {
         val bm = ctx.getSystemService(BatteryManager::class.java)
         val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        if (pct !in 0..100) return "No pude ver la pila 😕"
+        if (pct !in 0..100) return "No pude ver la pila"
         val cargando = bm.isCharging
         return buildString {
-            append("Traes $pct% de pila 🔋")
-            if (cargando) append(" y estás cargando ⚡")
+            append("Traes $pct% de pila")
+            if (cargando) append(" y estás cargando")
             else if (pct <= 20) append(". ¡Cárgame tantito!")
         }
     }
 
     private suspend fun pc(texto: String): String {
-        if (Store.ajustes.pc == null) return "Aún no me vinculas con tu PC; hazlo en Ajustes › Tu PC 💻"
-        return Enlace.preguntar(texto) ?: "No estoy conectado a tu PC 💻"
+        if (Store.ajustes.pc == null) return "Aún no me vinculas con tu PC; hazlo en Ajustes › Tu PC"
+        return Enlace.preguntar(texto) ?: "No estoy conectado a tu PC"
     }
 
-    suspend fun platicar(texto: String, trozo: suspend (String) -> Unit = {}): String {
+    override suspend fun platicar(texto: String, trozo: suspend (String) -> Unit): String {
         val key = withContext(Dispatchers.IO) { Llave.leer(ctx) }
             ?: return "Para platicar necesito tu key de Gemini; ponla en Ajustes."
         val cuando = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, H:mm", Locale.forLanguageTag("es-MX")))
@@ -323,9 +327,9 @@ class Ejecutor(private val ctx: Context) {
         return limpio
     }
 
-    suspend fun redactar(quien: String, tema: String): String? = borrador(Borrador.pedir(quien, tema))
+    override suspend fun redactar(quien: String, tema: String): String? = borrador(Borrador.pedir(quien, tema))
 
-    suspend fun cambiar(quien: String, texto: String, cambio: String): String? = borrador(Borrador.cambiar(quien, texto, cambio))
+    override suspend fun cambiar(quien: String, texto: String, cambio: String): String? = borrador(Borrador.cambiar(quien, texto, cambio))
 
     private suspend fun borrador(prompt: String): String? {
         val key = withContext(Dispatchers.IO) { Llave.leer(ctx) } ?: return null
@@ -350,21 +354,21 @@ class Ejecutor(private val ctx: Context) {
             tecla(KeyEvent.KEYCODE_MEDIA_PLAY)
             repeat(8) {
                 kotlinx.coroutines.delay(250)
-                if (am.isMusicActive) return "Va, música 🎵"
+                if (am.isMusicActive) return "Va, música"
             }
         }
         val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, if (que.isEmpty()) "vnd.android.cursor.item/*" else "vnd.android.cursor.item/artist")
             .putExtra(SearchManager.QUERY, que)
         if (que.isNotEmpty()) i.putExtra(MediaStore.EXTRA_MEDIA_ARTIST, que)
-        return abrir(i, if (que.isEmpty()) "Te abrí la música 🎵" else "Busco $que 🎵", "No encontré con qué poner música 😕")
+        return abrir(i, if (que.isEmpty()) "Te abrí la música" else "Busco $que", "No encontré con qué poner música")
     }
 
     private fun medio(accion: String): String {
         val (codigo, dicho) = when (accion) {
-            Command.Media.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE to "Pausada ⏸️"
-            Command.Media.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT to "Va la siguiente ⏭️"
-            Command.Media.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS to "Va la anterior ⏮️"
+            Command.Media.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE to "Pausada"
+            Command.Media.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT to "Va la siguiente"
+            Command.Media.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS to "Va la anterior"
             else -> KeyEvent.KEYCODE_MEDIA_PLAY to "Le sigo ▶️"
         }
         tecla(codigo)

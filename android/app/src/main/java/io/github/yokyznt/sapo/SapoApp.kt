@@ -9,6 +9,7 @@ class SapoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        Cerebro.iniciar(this)
         Avisos.crearCanal(this)
         Modo.crearCanal(this)
         Modo.refrescar(this)

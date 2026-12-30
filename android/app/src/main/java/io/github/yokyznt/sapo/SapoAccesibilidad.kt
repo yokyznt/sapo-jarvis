@@ -19,7 +19,7 @@ class SapoAccesibilidad : AccessibilityService() {
     override fun onServiceConnected() {
         Store.init(this)
         activo = this
-        Store.anotar("Listo para mover tu cel y aprender cómo escribes ✍️")
+        Store.anotar("Listo para mover tu cel y aprender cómo escribes")
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {

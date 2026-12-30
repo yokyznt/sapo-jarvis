@@ -140,7 +140,7 @@ object Store {
         private set
     @Volatile var historial: List<Respondido> = emptyList()
         private set
-    @Volatile var evento: String = "Recién despierto 🐸"
+    @Volatile var evento: String = "Recién despierto"
         private set
     private var ejemplos: Examples? = null
     private var learner = Learner()

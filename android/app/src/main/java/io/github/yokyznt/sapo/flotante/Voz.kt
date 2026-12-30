@@ -18,6 +18,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import io.github.yokyznt.sapo.Llave
+import io.github.yokyznt.sapo.core.Boca
+import io.github.yokyznt.sapo.core.Hilo
+import io.github.yokyznt.sapo.core.Oido
 import io.github.yokyznt.sapo.core.Pausas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,10 +33,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import java.io.IOException
 import java.util.Locale
 
-class Voz(ctx: Context) {
+class Voz(ctx: Context) : Boca {
     private val app = ctx.applicationContext
     private val mano = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -44,25 +46,25 @@ class Voz(ctx: Context) {
         .build()
     private val foco = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(rasgos).build()
     private var tibia: Vivo? = null
-    private var hilo: Hilo? = null
+    private var hilo: Toca? = null
     private var tts: TextToSpeech? = null
     private var ttsLista = false
     private var alAbrir: (() -> Unit)? = null
 
-    val hablando get() = hilo != null
+    override val hablando get() = hilo != null
 
-    fun decir(texto: String, fin: (() -> Unit)? = null) {
+    override fun decir(texto: String, fin: () -> Unit) {
         val h = abrir(fin)
         h.mas(texto)
         h.cerrar()
     }
 
-    fun abrir(fin: (() -> Unit)? = null): Hilo {
+    override fun abrir(fin: () -> Unit): Hilo {
         callar()
-        return Hilo(fin).also { hilo = it }
+        return Toca(fin).also { hilo = it }
     }
 
-    fun calentar() {
+    override fun calentar() {
         scope.launch { Llave.leer(app)?.let { calentar(it) } }
     }
 
@@ -80,7 +82,7 @@ class Voz(ctx: Context) {
         return v ?: Vivo(key)
     }
 
-    fun callar() {
+    override fun callar() {
         val h = hilo
         hilo = null
         h?.parar()
@@ -100,7 +102,7 @@ class Voz(ctx: Context) {
         ttsLista = false
     }
 
-    inner class Hilo(private val fin: (() -> Unit)?) {
+    private inner class Toca(private val fin: () -> Unit) : Hilo {
         private val frases = Channel<String>(Channel.UNLIMITED)
         private val audios = Channel<Channel<ShortArray>>(3)
         private val trabajo = scope.launch {
@@ -108,7 +110,7 @@ class Voz(ctx: Context) {
             if (key == null) {
                 val todo = StringBuilder()
                 for (f in frases) todo.append(f).append(' ')
-                mano.post { if (hilo === this@Hilo) local(todo.toString().trim()) { acabar() } }
+                mano.post { if (hilo === this@Toca) local(todo.toString().trim()) { acabar() } }
                 return@launch
             }
             launch {
@@ -119,15 +121,22 @@ class Voz(ctx: Context) {
                 }
                 audios.close()
             }
-            tocar()
+            try {
+                tocar()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i("Sapo", "sonido: ${e.javaClass.simpleName}")
+                audios.cancel()
+            }
             mano.post { acabar() }
         }
 
-        fun mas(texto: String) {
+        override fun mas(texto: String) {
             limpiar(texto).ifBlank { null }?.let { frases.trySend(it) }
         }
 
-        fun cerrar() {
+        override fun cerrar() {
             frases.close()
         }
 
@@ -136,7 +145,7 @@ class Voz(ctx: Context) {
         private fun acabar() {
             if (hilo !== this) return
             hilo = null
-            fin?.invoke()
+            fin()
         }
 
         private suspend fun pedir(key: String, frase: String, sale: Channel<ShortArray>) {
@@ -164,8 +173,8 @@ class Voz(ctx: Context) {
                         Log.i("Sapo", "la voz tardó")
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: IOException) {
-                        Log.i("Sapo", "voz: ${e.message}")
+                    } catch (e: Exception) {
+                        Log.i("Sapo", "voz: ${e.javaClass.simpleName}")
                     } finally {
                         v.cerrar()
                     }
@@ -278,25 +287,26 @@ class Voz(ctx: Context) {
 
 class Oreja(
     private val ctx: Context,
-    private val listo: () -> Unit,
     private val parcial: (String) -> Unit,
     private val final: (String) -> Unit,
     private val fallo: (String) -> Unit
-) {
+) : Oido {
     private var sr: SpeechRecognizer? = null
     private var sinRed = true
-    var escuchando = false
+    override var escuchando = false
         private set
 
-    fun escuchar(offline: Boolean = true) {
+    override fun escuchar() = abrir(true)
+
+    private fun abrir(offline: Boolean) {
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            fallo("Tu cel no tiene reconocimiento de voz 😕 Instala o activa la app de Google")
+            fallo("Tu cel no tiene reconocimiento de voz. Instala o activa la app de Google")
             return
         }
         sr?.destroy()
         val r = runCatching { SpeechRecognizer.createSpeechRecognizer(ctx) }.getOrNull()
         if (r == null) {
-            fallo("No pude abrir el oído 😕")
+            fallo("No pude abrir el oído")
             return
         }
         sr = r
@@ -313,23 +323,17 @@ class Oreja(
         escuchando = true
         runCatching { r.startListening(i) }.onFailure {
             escuchando = false
-            fallo("No pude escucharte 😕")
+            fallo("No pude escucharte")
         }
     }
 
-    fun parar() {
+    override fun parar() {
         escuchando = false
         runCatching { sr?.cancel() }
     }
 
-    fun cerrar() {
-        escuchando = false
-        runCatching { sr?.destroy() }
-        sr = null
-    }
-
     private val oyente = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = listo()
+        override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
@@ -337,20 +341,21 @@ class Oreja(
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(partialResults: Bundle?) {
-            primero(partialResults)?.let(parcial)
+            if (escuchando) primero(partialResults)?.let(parcial)
         }
 
         override fun onResults(results: Bundle?) {
+            if (!escuchando) return
             escuchando = false
             val t = primero(results)
-            if (t.isNullOrBlank()) fallo("No te oí bien, tócame y repite 🐸") else final(t)
+            if (t.isNullOrBlank()) fallo("No te oí bien, tócame y repite") else final(t)
         }
 
         override fun onError(error: Int) {
             if (!escuchando) return
             escuchando = false
             if (sinRed && error in setOf(4, 11, 12, 13)) {
-                escuchar(false)
+                abrir(false)
                 return
             }
             fallo(mensaje(error))
@@ -361,13 +366,13 @@ class Oreja(
         b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()?.ifBlank { null }
 
     private fun mensaje(e: Int) = when (e) {
-        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Sin internet no te entiendo 📶"
-        SpeechRecognizer.ERROR_AUDIO -> "No pude usar el micrófono 🎙️"
-        SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH -> "No te oí bien, tócame y repite 🐸"
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Sin internet no te entiendo"
+        SpeechRecognizer.ERROR_AUDIO -> "No pude usar el micrófono"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH -> "No te oí bien, tócame y repite"
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Estoy ocupado oyendo, espérame tantito"
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Me falta el permiso del micrófono 🎙️"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Me falta el permiso del micrófono"
         SpeechRecognizer.ERROR_CLIENT -> "Se me trabó el oído, tócame otra vez"
-        12, 13 -> "Tu cel no entiende español de México todavía 😕"
+        12, 13 -> "Tu cel no entiende español de México todavía"
         else -> "No te entendí (error $e)"
     }
 }

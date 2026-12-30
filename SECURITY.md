@@ -171,3 +171,6 @@ Abre un issue que diga que encontraste un problema de seguridad, sin los detalle
 - Ningún mensaje que redacta sale sin que digas que sí o toques «Sí».
 - De fábrica no lee mensajes. Si prendes «Léeme» en un contacto, lo que lee pasa por Google para volverse audio cuando hay llave. No lee si el celular está en silencio, en No molestar o en llamada, ni si el mensaje parece traer un código o una contraseña.
 - La lista de contactos que te lee se guarda en los ajustes privados de la app.
+- La app y el sapo flotante comparten la misma plática. Si cierras la app y el sapo no está flotando, deja de oír y de hablar.
+- Una pregunta sin contestar se cancela sola a los 90 segundos y no manda nada.
+- Cuando mueve el celular por ti no toca botones de enviar, publicar ni llamar: te los deja a ti.

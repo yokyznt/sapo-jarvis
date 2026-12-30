@@ -202,7 +202,7 @@ object Enlace {
             is LinkMsg.Paired -> {
                 withContext(Dispatchers.IO) { Llave.guardarEn(app, TOKEN, m.token) }
                 Store.ponerPc(PcVinculada(pc.nombre, pc.host, pc.puerto))
-                Store.anotar("Vinculado con tu PC ${pc.nombre} 💻")
+                Store.anotar("Vinculado con tu PC ${pc.nombre}")
                 arrancar(app)
                 null
             }
@@ -253,7 +253,7 @@ object Enlace {
                     listo = true
                     socket = webSocket
                     _estado.update { it.copy(fase = Fase.Conectado, detalle = "Conectado con ${pc.nombre}") }
-                    Store.anotar("Conectado con tu PC ${pc.nombre} 💻")
+                    Store.anotar("Conectado con tu PC ${pc.nombre}")
                     synchronized(this@Enlace) {
                         ultimoEstilo = null
                         ultimoTel = null
@@ -267,7 +267,7 @@ object Enlace {
                         fin.complete(Fin.Rechazado)
                         webSocket.close(1000, null)
                     } else if (m.why == "busy_ask" || m.why == "bad_ask") {
-                        val texto = if (m.why == "busy_ask") "Tu PC sigue con lo anterior, espérame tantito 🐸" else "No le entendí bien a eso, dímelo otra vez"
+                        val texto = if (m.why == "busy_ask") "Tu PC sigue con lo anterior, espérame tantito" else "No le entendí bien a eso, dímelo otra vez"
                         preguntas.values.forEach { it.complete(texto) }
                         preguntas.clear()
                     }
@@ -288,7 +288,7 @@ object Enlace {
         } finally {
             if (socket === ws) socket = null
             ws.cancel()
-            preguntas.values.forEach { it.complete("Se cortó la conexión con tu PC 🔌") }
+            preguntas.values.forEach { it.complete("Se cortó la conexión con tu PC") }
             preguntas.clear()
         }
     }
@@ -302,7 +302,7 @@ object Enlace {
         preguntas[id] = espera
         try {
             if (!ws.send(Link.ask(id, texto))) return null
-            withTimeoutOrNull(60_000) { espera.await() } ?: "Tu PC no me contestó a tiempo 🐢"
+            withTimeoutOrNull(60_000) { espera.await() } ?: "Tu PC no me contestó a tiempo"
         } finally {
             preguntas.remove(id)
         }
@@ -313,7 +313,7 @@ object Enlace {
         jugando = m.gaming
         _estado.update { it.copy(jugando = m.gaming, app = m.app, ausente = m.away) }
         if (antes != m.gaming) {
-            Store.anotar(if (m.gaming) "Tu PC: jugando ${juego(m.app) ?: "algo"} 🎮" else "Tu PC: ya no estás jugando")
+            Store.anotar(if (m.gaming) "Tu PC: jugando ${juego(m.app) ?: "algo"}" else "Tu PC: ya no estás jugando")
         }
     }
 
@@ -353,9 +353,9 @@ object Enlace {
         Fase.Esperando -> "Desconectada"
         Fase.Rechazado -> "Hay que volver a vincular"
         Fase.Conectado -> when {
-            e.jugando -> "jugando ${juego(e.app) ?: "algo"} 🎮"
+            e.jugando -> "jugando ${juego(e.app) ?: "algo"}"
             e.ausente -> "conectada, estás lejos de ella"
-            else -> "conectada ✅"
+            else -> "conectada"
         }
     }
 

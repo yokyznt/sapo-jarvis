@@ -41,7 +41,7 @@ class SapoTile : TileService() {
             t.subtitle = when {
                 !a.activo -> "Apagado"
                 a.pausado -> "En pausa"
-                else -> "Contestando 🤖"
+                else -> "Contestando"
             }
         }
         t.updateTile()

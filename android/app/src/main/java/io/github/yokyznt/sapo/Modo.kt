@@ -115,7 +115,7 @@ object Modo {
 
     fun pausar(ctx: Context, pausa: Boolean) {
         cambiar(ctx) { it.copy(pausado = pausa) }
-        Store.anotar(if (pausa) "Sapo en pausa ⏸ no contesto solo" else "Sapo de vuelta: contesto por ti cuando estés ocupado 🤖")
+        Store.anotar(if (pausa) "Sapo en pausa; no contesto solo" else "Sapo de vuelta: contesto por ti cuando estés ocupado")
     }
 
     fun refrescar(ctx: Context) {
@@ -139,7 +139,7 @@ object Modo {
         val b = NotificationCompat.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_stat_sapo)
             .setColor(0xFF7ED957.toInt())
-            .setContentTitle(if (pausado) "Sapo en pausa ⏸" else "El sapo contesta por ti 🤖")
+            .setContentTitle(if (pausado) "Sapo en pausa" else "El sapo contesta por ti")
             .setContentText(if (pausado) "No contesto solo hasta que me reactives" else "Solo a tu lista blanca y cuando estés ocupado")
             .setOngoing(true)
             .setOnlyAlertOnce(true)

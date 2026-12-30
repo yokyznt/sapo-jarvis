@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.yokyznt.sapo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.3.0"
+        versionCode = 10
+        versionName = "2.0.0"
     }
 
     signingConfigs {
@@ -56,6 +56,8 @@ kotlin {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
+android.testOptions.unitTests.isIncludeAndroidResources = true
+
 dependencies {
     implementation(project(":core"))
     val bom = platform("androidx.compose:compose-bom:2025.09.01")
@@ -72,4 +74,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation(bom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

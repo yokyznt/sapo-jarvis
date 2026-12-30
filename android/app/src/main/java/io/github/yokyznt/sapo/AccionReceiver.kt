@@ -26,7 +26,7 @@ class AccionReceiver : BroadcastReceiver() {
                 val app = Respuestas.de(contacto)?.app ?: "com.whatsapp"
                 if (Respuestas.enviar(ctx, contacto, texto)) {
                     Store.agregar(contacto, app, Mensaje("Yo", texto, System.currentTimeMillis(), true))
-                    Store.anotar("Le mandé tu respuesta a $contacto ✅")
+                    Store.anotar("Le mandé tu respuesta a $contacto")
                     Avisos.quitar(ctx, contacto)
                 } else {
                     Store.anotar("No pude responderle a $contacto desde aquí")

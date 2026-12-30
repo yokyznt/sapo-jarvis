@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import io.github.yokyznt.sapo.Cerebro
 import io.github.yokyznt.sapo.Permisos
 import io.github.yokyznt.sapo.ui.SapoTema
 
@@ -38,9 +39,9 @@ class PermisoActivity : ComponentActivity() {
                 if (paso == 0) {
                     AlertDialog(
                         onDismissRequest = { terminar(false) },
-                        title = { Text("Permiso para el sapito 🐸") },
+                        title = { Text("Necesito un permiso") },
                         text = { Text(razon) },
-                        confirmButton = { TextButton(onClick = { pedir.launch(permiso) }) { Text("Dale") } },
+                        confirmButton = { TextButton(onClick = { pedir.launch(permiso) }) { Text("Continuar") } },
                         dismissButton = { TextButton(onClick = { terminar(false) }) { Text("Ahora no") } }
                     )
                 } else {
@@ -64,7 +65,7 @@ class PermisoActivity : ComponentActivity() {
     private fun terminar(ok: Boolean) {
         if (!avisado) {
             avisado = true
-            SapoFlotante.permisoListo(permiso, ok)
+            Cerebro.permisoListo(permiso, ok)
         }
         finish()
     }
@@ -72,7 +73,7 @@ class PermisoActivity : ComponentActivity() {
     override fun onDestroy() {
         if (!avisado && isFinishing && ::permiso.isInitialized) {
             avisado = true
-            SapoFlotante.permisoListo(permiso, Permisos.tiene(this, permiso))
+            Cerebro.permisoListo(permiso, Permisos.tiene(this, permiso))
         }
         super.onDestroy()
     }

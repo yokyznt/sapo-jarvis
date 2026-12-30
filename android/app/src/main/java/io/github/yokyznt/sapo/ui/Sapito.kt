@@ -15,15 +15,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
+import io.github.yokyznt.sapo.core.Animo
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
-fun Sapito(modifier: Modifier = Modifier.size(120.dp), brinca: Boolean = true) {
+fun Sapito(modifier: Modifier = Modifier.size(120.dp), animo: Animo = Animo.Normal) {
     val pintor = remember { PintorSapo() }
     val t = rememberInfiniteTransition(label = "sapito")
     val salto by t.animateFloat(
         initialValue = 0f,
-        targetValue = if (brinca) 1f else 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
         label = "salto"
     )
@@ -42,7 +45,9 @@ fun Sapito(modifier: Modifier = Modifier.size(120.dp), brinca: Boolean = true) {
             n.save()
             n.translate(size.width / 2f - 128f * u, size.height / 2f - 140f * u - salto * 8f * u)
             n.scale(u, u)
-            pintor.pintar(n, parpado)
+            if (animo == Animo.Hablando) n.scale(1f, 1f + 0.035f * sin(reloj * 24 * PI).toFloat(), 128f, 226f)
+            if (animo == Animo.Escuchando) n.rotate(-5f, 128f, 226f)
+            pintor.pintar(n, parpado, animo == Animo.Dormido)
             n.restore()
         }
     }
