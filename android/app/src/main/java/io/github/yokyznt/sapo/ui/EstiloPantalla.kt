@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun EstiloPantalla() {
+fun EstiloPantalla(atras: () -> Unit) {
     val ctx = LocalContext.current
     val v by Store.cambios.collectAsState()
     val imp = remember(v) { Store.importado }
@@ -62,7 +62,7 @@ fun EstiloPantalla() {
         ocupado = true
         scope.launch {
             resultado = runCatching { withContext(Dispatchers.IO) { accion() } }
-                .getOrElse { "Uy, algo tronó: ${it.message}" }
+                .getOrElse { "No se pudo. Inténtalo otra vez." }
             ocupado = false
         }
     }
@@ -70,19 +70,14 @@ fun EstiloPantalla() {
     val abrir = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) trabajar {
             val n = Importador.importar(ctx, uris)
-            if (n == 0) "No encontré ningún chat en esos archivos 🤔" else "¡Listo! Me aprendí $n chat(s) 🐸"
+            if (n == 0) "No encontré ningún chat en esos archivos" else "Listo, aprendí de $n ${if (n == 1) "chat" else "chats"}."
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Encabezado("Tu estilo", "Aprendo cómo escribes: tus emojis, cómo te ríes y qué tan largo contestas. Todo se queda en tu cel.")
-
+    Pagina("Tu forma de escribir", "Aprendo tus palabras, cómo te ríes y qué tan largo contestas. Todo se queda en tu cel.", atras) {
         Tarjeta("Enséñame con tus chats") {
             Text(
-                "En WhatsApp abre un chat → ⋮ → Más → Exportar chat → Sin archivos, y elígelo aquí. Con 10 a 30 chats basta.",
+                "En WhatsApp abre un chat, toca los tres puntos, Más, Exportar chat y Sin archivos. Luego elígelo aquí. Con 10 a 30 chats basta.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -161,18 +156,6 @@ fun EstiloPantalla() {
                 onClick = { trabajar { Importador.borrar(ctx); "Borré los chats importados" } },
                 enabled = !ocupado
             ) { Text("Borrar chats importados") }
-        } else if (aprendidos == 0) {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Sapito(Modifier.size(96.dp))
-                Text(
-                    "Todavía no me enseñas nada.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }

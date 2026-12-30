@@ -51,7 +51,7 @@ object Avisos {
         val b = NotificationCompat.Builder(ctx, CANAL)
             .setSmallIcon(R.drawable.ic_stat_sapo)
             .setColor(0xFF7ED957.toInt())
-            .setContentTitle("🐸 Para $contacto")
+            .setContentTitle("Para $contacto")
             .setContentText(texto)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$contacto: $entrante\n\nYo diría: $texto"))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)

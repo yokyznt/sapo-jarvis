@@ -32,7 +32,7 @@ object Autorespuesta {
         val key = Llave.leer(app) ?: return false
         pendientes.remove(contacto)?.cancel()
         val motivo = Modo.nombre(razon)
-        Store.anotar("Estás ocupado ($motivo); preparo respuesta para $contacto 🤖")
+        Store.anotar("Estás ocupado ($motivo); preparo respuesta para $contacto")
         val job = SapoApp.scope.launch(start = CoroutineStart.LAZY) {
             var limpio: String? = null
             try {
@@ -78,7 +78,7 @@ object Autorespuesta {
         val app = Respuestas.de(contacto)?.app ?: "com.whatsapp"
         Store.agregar(contacto, app, Mensaje("Yo", marcado, ahora, true))
         Store.registrar(Respondido(contacto, entrante, marcado, ahora, Modo.nombre(razon)))
-        Store.anotar("Le contesté solo a $contacto 🤖")
+        Store.anotar("Le contesté solo a $contacto")
     }
 
     fun cancelar(contacto: String, porque: String) {

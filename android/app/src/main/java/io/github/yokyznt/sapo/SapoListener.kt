@@ -12,7 +12,7 @@ class SapoListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         Store.init(this)
-        Store.anotar("Escuchando WhatsApp 👂")
+        Store.anotar("Escuchando WhatsApp")
         Modo.escucharPantalla(this)
         Modo.refrescar(this)
         Enlace.arrancar(this)

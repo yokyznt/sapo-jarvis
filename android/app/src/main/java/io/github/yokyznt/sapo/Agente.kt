@@ -2,6 +2,7 @@ package io.github.yokyznt.sapo
 
 import android.content.Context
 import io.github.yokyznt.sapo.core.Command
+import io.github.yokyznt.sapo.core.Freno
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -67,40 +68,42 @@ object Agente {
                 append("PANTALLA:\n").append(pantalla.ifEmpty { "(vacía o cargando)" }).append("\n\nJSON:")
             }
             val crudo = runCatching { Gemini.generar(key, Store.ajustes.modelo, prompt, json = true) }.getOrElse {
-                return "Se me trabó el cerebro a medio camino 😵 ${it.message.orEmpty().take(80)}".trim()
+                return "Se me trabó el cerebro a medio camino. ${it.message.orEmpty().take(80)}".trim()
             }
             val j = runCatching {
                 Json.parseToJsonElement(crudo.substring(crudo.indexOf('{'), crudo.lastIndexOf('}') + 1)).jsonObject
             }.getOrNull()
             if (j == null) {
-                if (++fallos >= 3) return "No le entendí a la pantalla, mejor hazlo tú 😕"
+                if (++fallos >= 3) return "No le entendí a la pantalla, mejor hazlo tú"
                 return@repeat
             }
             val accion = j["accion"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val firma = j.toString()
             iguales = if (firma == ultimo) iguales + 1 else 0
             ultimo = firma
-            if (iguales >= 4) return "Me atoré en la misma pantalla 😕 mejor hazlo tú"
+            if (iguales >= 4) return "Me atoré en la misma pantalla. Mejor hazlo tú"
             val id = j["id"]?.jsonPrimitive?.intOrNull
             val texto = j["texto"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val nodo = id?.let { nodos.getOrNull(it) }
             val ok = when (accion) {
-                "listo" -> return j["resumen"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: "Listo ✅"
-                "no_puedo" -> return j["resumen"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: "Eso no lo pude hacer 😕"
+                "listo" -> return j["resumen"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: "Listo"
+                "no_puedo" -> return j["resumen"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: "Eso no lo pude hacer"
                 "tocar" -> {
                     if (nodo == null) false
-                    else if (peligro.containsMatchIn(nodo.texto)) return "Eso («${nodo.texto.take(40)}») lo tienes que tocar tú 🙏"
+                    else if (peligro.containsMatchIn(nodo.texto)) return "Eso («${nodo.texto.take(40)}») lo tienes que tocar tú"
+                    else if (Freno.toque(nodo.texto)) return "Lo dejé listo. «${nodo.texto.trim().take(30)}» tócalo tú."
                     else Control.tocar(nodo).also { hecho += "toqué «${nodo.texto.take(30)}»" }
                 }
                 "escribir" -> Control.escribir(texto, nodo).also { hecho += "escribí «${texto.take(30)}»" }
-                "enter" -> Control.enter().also { hecho += "di enter" }
+                "enter" -> if (Freno.enter(nodos.map { it.texto })) return "Lo dejé escrito. Para mandarlo, tócalo tú."
+                else Control.enter().also { hecho += "di enter" }
                 "deslizar" -> Control.deslizar(j["dir"]?.jsonPrimitive?.contentOrNull != "arriba").also { hecho += "deslicé" }
                 "abrir_app" -> abrir(ctx, texto, abrirApp).also { hecho += if (it) "abrí $texto" else "NO pude abrir «$texto», busca otra forma" }
                 "atras" -> Control.global(Command.Screen.BACK).also { hecho += "regresé" }
                 "inicio" -> Control.global(Command.Screen.HOME).also { hecho += "fui al inicio" }
                 else -> false
             }
-            if (!ok && ++fallos >= 4) return "Me atoré intentando eso 😕 Ya llevaba: ${hecho.takeLast(3).joinToString(", ")}"
+            if (!ok && ++fallos >= 4) return "Me atoré intentando eso. Ya llevaba: ${hecho.takeLast(3).joinToString(", ")}"
             delay(if (accion == "abrir_app") 2500 else 1400)
             var espera = 0
             while (espera < 8 && Control.app() == "com.android.systemui" && accion != "deslizar") {
@@ -108,6 +111,6 @@ object Agente {
                 espera++
             }
         }
-        return "Le di $PASOS pasos y no terminé; te lo dejo a medias 😅"
+        return "Le di $PASOS pasos y no terminé; te lo dejo a medias"
     }
 }

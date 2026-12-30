@@ -46,10 +46,10 @@ fun TuPc() {
     var vinculando by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf<String?>(null) }
 
-    Tarjeta("Tu PC") {
+    Tarjeta(null) {
         Text(
             "Conecto el Sapo con el sapo de tu PC en la misma red Wi-Fi. Solo le paso tu perfil de estilo y si estás ocupado; " +
-                "ella me avisa cuando estás jugando. Tus mensajes no salen del cel.",
+                "ella me avisa cuando estás jugando. Tus chats no salen del cel.",
             style = MaterialTheme.typography.bodySmall
         )
         if (pc != null) {
@@ -112,8 +112,8 @@ fun TuPc() {
                             vinculando = true
                             mensaje = null
                             scope.launch {
-                                val error = runCatching { Enlace.vincular(ctx, p, codigo) }.getOrElse { it.message ?: "Algo tronó" }
-                                mensaje = error ?: "¡Listo! Ya estoy vinculado con ${p.nombre} 🐸"
+                                val error = runCatching { Enlace.vincular(ctx, p, codigo) }.getOrElse { "No se pudo vincular. Inténtalo otra vez." }
+                                mensaje = error ?: "Listo, ya estoy vinculado con ${p.nombre}."
                                 if (error == null) {
                                     halladas = null
                                     elegida = null

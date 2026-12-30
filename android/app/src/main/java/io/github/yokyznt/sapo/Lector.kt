@@ -6,7 +6,6 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import io.github.yokyznt.sapo.core.Lectura
-import io.github.yokyznt.sapo.flotante.SapoFlotante
 import io.github.yokyznt.sapo.flotante.Voz
 
 object Lector {
@@ -34,7 +33,7 @@ object Lector {
 
     private fun sigue(app: Context) {
         val frase = cola.firstOrNull() ?: return
-        if (SapoFlotante.ocupado) {
+        if (Cerebro.sesion.ocupada) {
             mano.postDelayed({ sigue(app) }, 1_500)
             return
         }

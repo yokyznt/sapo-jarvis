@@ -42,7 +42,7 @@ object Sugeridor {
                     Store.anotar("No se me ocurrió nada decente para $contacto")
                 } else {
                     Avisos.sugerencia(app, contacto, entrante, limpio)
-                    Store.anotar("Sugerencia lista para $contacto 🐸")
+                    Store.anotar("Sugerencia lista para $contacto")
                 }
             }.onFailure { Store.anotar("No pude sugerir: ${it.message}") }
         }

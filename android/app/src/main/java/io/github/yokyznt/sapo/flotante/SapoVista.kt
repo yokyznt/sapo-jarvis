@@ -6,11 +6,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
 import android.view.animation.LinearInterpolator
+import io.github.yokyznt.sapo.core.Animo
 import io.github.yokyznt.sapo.ui.PintorSapo
+import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.random.Random
-
-enum class Animo { Normal, Escuchando, Pensando, Dormido }
 
 class SapoVista(ctx: Context) : View(ctx) {
     var animo = Animo.Normal
@@ -21,14 +22,14 @@ class SapoVista(ctx: Context) : View(ctx) {
         }
 
     private val pintor = PintorSapo()
-    private val punto = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A1412.toInt() }
+    private val punto = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDEF.toInt() }
     private val aro = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF5FC03F.toInt()
+        color = 0xFF58B368.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 6f
     }
     private val zeta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF2F8A1C.toInt()
+        color = 0xFFEDEDEF.toInt()
         isFakeBoldText = true
         textAlign = Paint.Align.CENTER
     }
@@ -98,7 +99,7 @@ class SapoVista(ctx: Context) : View(ctx) {
     private fun cambiarAnimo() {
         removeCallbacks(ronquido)
         when (animo) {
-            Animo.Escuchando, Animo.Pensando -> if (!latido.isStarted) latido.start()
+            Animo.Escuchando, Animo.Pensando, Animo.Hablando -> if (!latido.isStarted) latido.start()
             else -> latido.cancel()
         }
         if (animo == Animo.Dormido) {
@@ -124,7 +125,10 @@ class SapoVista(ctx: Context) : View(ctx) {
             c.drawCircle(128f, 134f, 118f + 18f * pulso, aro)
         }
 
+        c.save()
+        if (animo == Animo.Hablando) c.scale(1f, 1f + 0.035f * sin(pulso * 4 * PI).toFloat(), 128f, 226f)
         pintor.pintar(c, parpado, animo == Animo.Dormido)
+        c.restore()
 
         if (animo == Animo.Pensando) {
             for (i in 0..2) {
