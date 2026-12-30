@@ -1117,8 +1117,8 @@ const KINDS = {
   g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", b_brillo: "bar", baterias: "batteries", lista_copiados: "clips", lista_notas: "notes", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
 };
 const KIND_MAX = { card: 3, panel: 3, chip: 3, tile: 4, graph: 2, bar: 2, tool: 6 }, SIDE_MAX = { card: 2, panel: 2, tile: 2, tool: 4 };
-const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, lyrics: 112, day: 142, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, notes: 142, apps: 126, game: 220, accounts: 110 };
-const KIND_MIN = { notices: 128, clips: 104, notes: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "day", "apps", "game"], LOW_ROOM = 344;
+const KIND_H = { card: 58, song: 52, ia: 42, chip: 26, tile: 42, player: 124, lyrics: 150, day: 142, notices: 178, calendar: 210, hours: 96, pending: 108, panel: 142, graph: 72, bar: 40, batteries: 40, tool: 66, clips: 142, notes: 142, apps: 126, game: 220, accounts: 110 };
+const KIND_MIN = { lyrics: 112, notices: 128, clips: 104, notes: 104, apps: 82, accounts: 90 }, NO_SIDE = ["calendar", "day", "apps", "game"], LOW_ROOM = 344;
 const kindOf = id => KINDS[id] || (id.startsWith("t_") ? "tool" : "tile");
 const groupOf = zone => zone === "izq" || zone === "der" ? "top" : zone;
 const zonesOf = group => group === "top" ? ["izq", "der"] : [group];

@@ -173,7 +173,7 @@ public sealed partial class Notch
         "sun" or "cloud-sun" => Sun, "cloud-rain" or "cloud-snow" => Water, "cloud-lightning" => Amber, "moon" => new Color("b9c4e8"), _ => Soft,
     };
 
-    public static readonly string[] DemoSteps = { "Idle", "barra", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "notas", "escribir", "Pick", "volumen", "elegir", "juego", "ia", "Alert", "Alert-fuera", "Drop", "File", "File-traga", "File-formatos", "File-chats", "File-ocupado", "File-listo", "Listening", "Listening-parar", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
+    public static readonly string[] DemoSteps = { "Idle", "barra", "Lyric", "inicio", "musica", "avisos", "agenda", "tiempo", "sistema", "herramientas", "portapapeles", "notas", "escribir", "Pick", "volumen", "elegir", "juego", "ia", "Alert", "Alert-fuera", "Drop", "File", "File-traga", "File-formatos", "File-chats", "File-ocupado", "File-listo", "Listening", "Listening-parar", "Thinking", "Speaking", "Say", "Dock", "Images", "Ask", "Ask-larga", "Ask-editar", "Ask-simple" };
 
     bool EarHot;
 
@@ -454,56 +454,6 @@ public sealed partial class Notch
         Mid(x0 + 64f, r.GetCenter().Y + 10f, Fit(sub, w - 80f, 12), new Color(Soft, a), 12, true);
     }
 
-    string _coverKey = "?";
-    Texture2D _cover;
-
-    void Cover(Rect2 r, float a)
-    {
-        if (_coverKey != NotchData.CoverPath)
-        {
-            _coverKey = NotchData.CoverPath;
-            _cover = LoadCover(_coverKey);
-        }
-        if (_cover != null)
-        {
-            _c.DrawTextureRect(_cover, r, false, new Color(1f, 1f, 1f, a));
-            return;
-        }
-        Round(r, Mathf.RoundToInt(r.Size.X * 0.2f), new Color(1f, 1f, 1f, 0.12f * a));
-        Ico("music", r.GetCenter(), r.Size.X * 0.55f, new Color(Soft, a));
-    }
-
-    static Texture2D LoadCover(string path)
-    {
-        try
-        {
-            if (path.Length == 0 || !File.Exists(path)) return null;
-            var raw = File.ReadAllBytes(path);
-            if (raw.Length < 12) return null;
-            var img = new Image();
-            var err = raw[0] == 0x89 ? img.LoadPngFromBuffer(raw) : raw[0] == 0xFF ? img.LoadJpgFromBuffer(raw) : raw[0] == 'B' ? img.LoadBmpFromBuffer(raw) : img.LoadWebpFromBuffer(raw);
-            if (err != Error.Ok || img.GetWidth() < 2 || img.GetHeight() < 2) return null;
-            int side = Math.Min(img.GetWidth(), img.GetHeight());
-            img = img.GetRegion(new Rect2I((img.GetWidth() - side) / 2, (img.GetHeight() - side) / 2, side, side));
-            img.Convert(Image.Format.Rgba8);
-            const int n = 192;
-            const float rad = 28f;
-            img.Resize(n, n, Image.Interpolation.Lanczos);
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float dx = Mathf.Max(0f, Mathf.Max(rad - x - 0.5f, x + 0.5f - (n - rad))), dy = Mathf.Max(0f, Mathf.Max(rad - y - 0.5f, y + 0.5f - (n - rad)));
-                    if (dx <= 0f || dy <= 0f) continue;
-                    var c = img.GetPixel(x, y);
-                    c.A *= Mathf.Clamp(rad - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f, 0f, 1f);
-                    img.SetPixel(x, y, c);
-                }
-            img.GenerateMipmaps();
-            return ImageTexture.CreateFromImage(img);
-        }
-        catch (Exception) { return null; }
-    }
-
     void Transport(float cx, float cy, float a, float k)
     {
         IconButton(new Rect2(cx - 52f * k, cy - 15f * k, 30f * k, 30f * k), "skip-back", 16f * k, Colors.White, a, () => Tell("prev"));
@@ -543,24 +493,6 @@ public sealed partial class Notch
         Transport(x + mw * 0.5f, y + 98f, a, 1f);
     }
 
-    const float LyricH = 112f, LyricStep = 31f, LyricLead = 0.25f;
-    float _lyricY;
-    int _lyricAt = -1;
-    bool _lyricsUp;
-
-    void StepLyrics(float dt)
-    {
-        int now = NotchData.HasLyrics ? NotchData.LyricAt(NotchData.Position + LyricLead) : -1;
-        bool up = _lyricsUp && _kind == NotchKind.Detail;
-        _lyricsUp = false;
-        if (!up || Mathf.Abs(now - _lyricY) > 3f) _lyricY = now;
-        else _lyricY = Mathf.Lerp(_lyricY, now, 1f - Mathf.Exp(-dt * 9f));
-        if (Mathf.Abs(now - _lyricY) < 0.01f) _lyricY = now;
-        _lyricAt = now;
-    }
-
-    int LyricKey => HashCode.Combine(_lyricAt, Mathf.RoundToInt(_lyricY * 60f));
-
     static string Spent(int min) => min < 60 ? min + " min" : min % 60 == 0 ? min / 60 + " h" : $"{min / 60} h {min % 60:00}";
 
     void PaintDay(Rect2 r, float a)
@@ -589,31 +521,6 @@ public sealed partial class Notch
             Mid(rx, ry, Fit(name, rw - Width(time, 11, true) - 10f, 12), new Color(Colors.White, a), 12);
             Right(rx + rw, ry, time, new Color(Soft, a), 11, true);
             Rail(new Rect2(rx, ry + 11f, rw, 3f), min / (float)Math.Max(1, NotchData.DayApps[0].Min), i == 0 ? Red : Soft, a);
-        }
-    }
-
-    void PaintLyrics(Rect2 r, float a)
-    {
-        _lyricsUp = true;
-        Card(r, a);
-        float cx = r.GetCenter().X, cy = r.GetCenter().Y, w = r.Size.X - 32f;
-        for (int i = Mathf.Max(0, Mathf.FloorToInt(_lyricY) - 1); i <= Mathf.Min(NotchData.Lyrics.Count - 1, Mathf.CeilToInt(_lyricY) + 1); i++)
-        {
-            float d = i - _lyricY, far = Mathf.Abs(d);
-            if (far >= 1.6f) continue;
-            float k = Mathf.Clamp(1f - far, 0f, 1f), show = Mathf.Lerp(0.5f, 1f, k) * Mathf.Clamp((1.6f - far) / 0.5f, 0f, 1f);
-            var (at, text) = NotchData.Lyrics[i];
-            float y = cy + d * LyricStep;
-            if (text.Length == 0)
-            {
-                for (int j = -1; j <= 1; j++) _c.DrawCircle(new Vector2(cx + j * 11f, y), 2.4f, new Color(1f, 1f, 1f, a * show), true, -1f, true);
-                continue;
-            }
-            int size = far < 0.5f ? 17 : 13;
-            while (size > 12 && Width(text, size) > w) size--;
-            var said = Fit(text, w, size);
-            Mid(cx - Width(said, size) * 0.5f, y, said, new Color(Soft.Lerp(Colors.White, k), a * show), size);
-            if (far > 0.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - LyricStep * 0.5f, r.Size.X, LyricStep), () => { NotchData.Seek(at); Tell("seek", null, at); }));
         }
     }
 
@@ -939,7 +846,7 @@ public sealed partial class Notch
         _ => 1,
     };
 
-    static float Least(string kind) => kind switch { "avisos" => 128f, "copiados" or "notas" => 104f, "apps" => 82f, "cuentas" => 90f, _ => 999f };
+    static float Least(string kind) => kind switch { "avisos" => 128f, "letra" => 112f, "copiados" or "notas" => 104f, "apps" => 82f, "cuentas" => 90f, _ => 999f };
 
     float Tall(string kind) => kind switch
     {
