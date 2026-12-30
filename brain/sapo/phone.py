@@ -56,18 +56,25 @@ class StyleStore:
         self.path = path or style_path()
         self.stamp: tuple[int, int] | None = None
         self.cached = ""
+        self.raw: dict[str, Any] = {}
 
     def describe(self) -> str:
         try:
             st = self.path.stat()
         except OSError:
-            self.stamp, self.cached = None, ""
+            self.stamp, self.cached, self.raw = None, "", {}
             return ""
         stamp = (st.st_mtime_ns, st.st_size)
         if stamp != self.stamp:
             self.stamp = stamp
-            self.cached = clean_text(load_sealed(self.path).get("describe"), MAX_DESCRIBE)
+            self.raw = load_sealed(self.path)
+            self.cached = clean_text(self.raw.get("describe"), MAX_DESCRIBE)
         return self.cached
+
+    def profile(self) -> dict[str, Any]:
+        self.describe()
+        got = self.raw.get("profile")
+        return got if isinstance(got, dict) else {}
 
     def save(self, profile: dict[str, Any], describe: Any, device: str) -> None:
         save_sealed(self.path, {"profile": profile, "describe": clean_text(describe, MAX_DESCRIBE), "device": device, "at": now_iso()})
@@ -240,6 +247,9 @@ class PhoneLink:
 
     def label(self) -> str:
         return self.config.phone.name or socket.gethostname()
+
+    def auto(self) -> bool:
+        return any(self.phones.get(tid, {}).get("auto") is True for tid in self.clients.values())
 
     def pc_state(self) -> dict[str, Any]:
         att = self.brain.attention

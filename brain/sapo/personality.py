@@ -244,7 +244,7 @@ def parse_reply(raw: str) -> Reply:
     )
 
 
-WRITTEN = re.compile(r"palabras en promedio|\bse r[ií]e\b|punto final|emoji|empieza en min[uú]scula|mensajes? (?:muy )?(?:cort|larg)", re.I)
+WRITTEN = re.compile(r"palabras en promedio|\bse r[ií]e\b|punto final|emoji|empieza en min[uú]scula|mensajes? (?:muy )?(?:cort|larg)|abrevia|acentos|abre con|varios mensajes seguidos", re.I)
 
 
 def unlist(clause: str) -> str:

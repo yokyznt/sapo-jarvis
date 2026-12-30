@@ -3,7 +3,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import __version__, autostart, cable, carpetas, gemini, ia, lectura, mic, modelos, phone, redes, secrets, store, system, voicetest, whatsapp
+from . import __version__, autostart, cable, carpetas, contesta, gemini, ia, lectura, mic, modelos, phone, redes, secrets, store, system, voicetest, whatsapp
 
 ALLOWED_URLS = ("https://aistudio.google.com/", "https://github.com/yokyznt/sapo-jarvis", "https://ai.google.dev/")
 LISTEN = {"siempre": True, "palabra": False, "apagado": False, "ptt": False}
@@ -43,6 +43,7 @@ class Api:
             "notice_apps": store.notice_apps(),
             "whatsapp": whatsapp.state(),
             "reading": lectura.state(),
+            "answers": contesta.state(),
             "voice_off": (store.home() / "oido_apagado").is_file(),
             "maximized": bool(self._frame and self._frame.maximized()),
             "about": {"version": __version__, "home": str(store.home()), "config": str(store.config_path())},
@@ -214,6 +215,16 @@ class Api:
                 return {"ok": True, "reading": lectura.update(key, value)}
         except (OSError, ValueError, TypeError):
             return {"ok": False, "error": "No pude guardar ese cambio.", "reading": lectura.state()}
+
+    def answers_state(self) -> dict:
+        return contesta.state()
+
+    def answers_set(self, key: str, value) -> dict:
+        try:
+            with self._lock:
+                return {"ok": True, "answers": contesta.update(key, value)}
+        except (OSError, ValueError, TypeError):
+            return {"ok": False, "error": "No pude guardar ese cambio.", "answers": contesta.state()}
 
     def whatsapp_state(self) -> dict:
         return whatsapp.state()

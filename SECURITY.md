@@ -51,6 +51,8 @@ Todo está en `%APPDATA%\Sapo`.
 | `whatsapp/sesion.sello` | Sesión de WhatsApp con el Sapo cerrado | DPAPI | `whatsapp.py` |
 | `whatsapp/estado.json` | Estado de la conexión y QR temporal | QR con DPAPI | `whatsapp.py` |
 | `lectura.json` | De quién te lee los mensajes: los contactos y grupos que elegiste | DPAPI | `lectura.py` |
+| `estilo.json` | Tu forma de escribir en WhatsApp, solo en números y listas cortas de un vocabulario fijo (largo promedio, minúsculas, risa, muletillas, abreviaturas, emojis más usados). Nunca mensajes, nombres ni números. Si apagas «Aprender» deja de actualizarse; «Borrar» lo vacía y olvida lo que ya estaba en memoria | DPAPI | `estilo.py` |
+| `contesta.json` | Contestar por mí: modo, cuándo y los chats que elegiste | DPAPI | `contesta.py` |
 | `dia.json` | Minutos por app de los últimos 7 días y los avisos de tiempo que pediste para hoy. Solo el nombre del programa: ni títulos, ni páginas, ni lo de tu lista privada. No se guarda si apagas que el sapo vea en qué andas | DPAPI | `dia.py` |
 | `acomodos.json` | Los acomodos de ventanas que guardaste: programa, dónde está instalado, posición y tamaño. Ni títulos, ni páginas, ni lo de tu lista privada | DPAPI | `acomodo.py` |
 | `config.json` | Preferencias | Sin secretos | `store.py`, `Config.cs` |
@@ -77,10 +79,19 @@ Fuera de esa carpeta solo escribe lo que pides: clips (`clips.py`; `carpetas.py`
 
 - Está apagado hasta que escaneas el QR. Usa `neonize`, una biblioteca no oficial: WhatsApp puede limitar o bloquear el número.
 - Los chats están en una base SQLite en memoria (`Chats` en `whatsapp.py`).
-- El resultado de leer o buscar chats no se manda a ningún modelo de IA. Con la voz de Gemini se muestra escrito y no se lee.
+- El resultado de leer o buscar chats no se manda a ningún modelo de IA (la única excepción es «Contestar por mí», abajo). Con la voz de Gemini se muestra escrito y no se lee.
 - Si las reglas locales no entienden tu orden, esa frase sí llega al modelo para interpretarla.
 - Antes de enviar te enseña el destinatario y el texto, y espera tu confirmación. Sale en el notch (o en el globo si lo apagaste) y puedes decir sí, no o qué cambiar; si cambias algo hablando, te lo enseña otra vez antes de enviar. Lo que corriges ahí no pasa por ningún modelo ni se guarda. Solo si le pides redactar («mándale un saludo», «hazlo más bonito») el pedido y el borrador van al modelo que uses, sin decirle para quién es, y te dice en voz alta cómo quedó: con la voz de Gemini ese texto pasa por Google. Si no contestas, no se envía.
 - Desvincular cierra la sesión y borra la carpeta.
+
+## Contestar por mí y tu forma de escribir
+
+- `estilo.py` aprende de los mensajes que tú mandas, en memoria. No aprende de las respuestas con 🤖, enlaces, códigos o claves, archivos, textos largos ni reenvíos. En disco solo queda el perfil agregado (`estilo.json`); los perfiles por chat y los ejemplos de qué contestaste viven en memoria y se van al cerrar el Sapo. Se mezcla con el estilo que manda el celular si lo tienes vinculado.
+- `contesta.py` viene apagado de fábrica. Es la única excepción a «los chats no van a ningún modelo»: solo en los chats que elegiste y con el modo en Sugerir o Solo, el estilo, hasta 8 ejemplos tuyos parecidos, los últimos 12 mensajes de ese chat y los que te acaban de mandar van a Gemini (o al respaldo de nube que tengas configurado) para redactar la respuesta. Con el modo apagado, o de un chat que no elegiste, no llega ni un carácter. Las herramientas para leer y buscar chats siguen igual de privadas.
+- Antes del modelo hay un filtro local: códigos y claves, dinero, direcciones, urgencias, documentos, temas íntimos, citas y compromisos, y preguntas como «¿eres un bot?». Con eso no contesta solo y te avisa que te toca a ti. Los códigos y claves nunca van al modelo, ni en Sugerir. La respuesta también se revisa: si trae dinero, dirección, teléfono, enlace o código, o acepta un compromiso, no se manda sola.
+- En Sugerir te enseña la respuesta y espera tu sí, igual que al mandar un mensaje. En Solo la manda con 🤖 al inicio, con una demora de 15 a 90 segundos, como mucho una cada 10 minutos y 3 por hora en cada chat, y 12 por hora en total. Se cancela si tú contestas, si lo apagas, si quitas el chat o si dejas de estar ocupado.
+- Si un celular vinculado y conectado ya contesta solo, la PC no contesta sola, para que no contesten los dos.
+- Lo que contestó solo se recuerda en memoria. Los avisos en voz no dicen nombres ni textos; el detalle sale escrito en el notch. Los registros no guardan contenido ni nombres.
 
 ## Redes
 

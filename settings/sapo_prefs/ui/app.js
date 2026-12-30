@@ -575,6 +575,67 @@ function renderWa() {
   b.className = "btn " + { unlink: "danger", cancel: "", link: "primary" }[op];
 }
 
+const ANS = {
+  apagado: "No contesto ni sugiero nada.",
+  sugerir: "Te enseño una respuesta con tu forma de escribir y tú decides.",
+  solo: "Mando la respuesta sin preguntar. Dinero, citas, urgencias y temas delicados te los dejo a ti.",
+};
+let ansAsk = false;
+
+async function setAnswers(key, value) {
+  const r = await pywebview.api.answers_set(key, value);
+  S.answers = r.answers;
+  renderAnswers();
+  if (!r.ok) toast(r.error);
+  return r.ok;
+}
+
+function renderAnswers() {
+  const a = S.answers;
+  const shown = ansAsk ? "solo" : a.modo;
+  $("#ans-hint").textContent = ANS[shown];
+  $("#ans-sure").hidden = !ansAsk;
+  $("#ans-box").hidden = a.modo === "apagado" || ansAsk;
+  $("#ans-when").hidden = a.modo !== "solo";
+  $$("#ans-modo button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.v === shown);
+    b.onclick = () => {
+      ansAsk = b.dataset.v === "solo" && !a.avisado;
+      if (ansAsk) renderAnswers(); else setAnswers("modo", b.dataset.v);
+    };
+  });
+  $("#ans-yes").onclick = () => { ansAsk = false; setAnswers("modo", "solo"); };
+  $$("#ans-cuando button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.v === a.cuando);
+    b.onclick = () => setAnswers("cuando", b.dataset.v);
+  });
+  $("#ans-chats").replaceChildren(...a.chats.map(name => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.append(name);
+    const x = document.createElement("button");
+    x.textContent = "×";
+    x.title = "Quitar " + name;
+    x.setAttribute("aria-label", "Quitar " + name);
+    x.onclick = () => setAnswers("chats", S.answers.chats.filter(n => n !== name));
+    chip.append(x);
+    return chip;
+  }));
+  const inp = $("#ans-in");
+  const add = async () => {
+    const name = inp.value.trim();
+    if (name && await setAnswers("chats", [...S.answers.chats, name])) inp.value = "";
+  };
+  $("#ans-add").onclick = add;
+  inp.onkeydown = e => { if (e.key === "Enter") add(); };
+  $("#sty-on").checked = a.aprender;
+  $("#sty-on").onchange = () => setAnswers("aprender", $("#sty-on").checked);
+  $("#sty-hint").textContent = "Se guarda cómo escribes, nunca tus mensajes.";
+  $("#sty-row").hidden = !a.n;
+  $("#sty-text").textContent = a.estilo;
+  $("#sty-del").onclick = () => setAnswers("olvidar", true);
+}
+
 async function pollWa() {
   if ($("#tab-whatsapp").hidden) return;
   S.whatsapp = await pywebview.api.whatsapp_state();
@@ -940,6 +1001,7 @@ function bind() {
   $("#app-add").onclick = addApp;
   $("#app-proc").onkeydown = e => { if (e.key === "Enter") addApp(); };
 
+  renderAnswers();
   $("#phone-on").onchange = async () => { await put("phone.enabled", $("#phone-on").checked); renderPhone(); };
   $("#wa-act").onclick = async () => {
     const op = $("#wa-act").dataset.op;

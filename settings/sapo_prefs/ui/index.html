@@ -301,13 +301,29 @@
 </div>
 </div>
 <div class="group">
+<h2>Contestar por mí</h2>
+<div class="row"><div class="lbl"><h3>Qué hago</h3><p class="hint" id="ans-hint"></p></div><div class="seg" id="ans-modo"><button data-v="apagado">Nada</button><button data-v="sugerir">Sugerir</button><button data-v="solo">Contestar solo</button></div></div>
+<div class="row" id="ans-sure" hidden><div class="lbl"><h3>Antes de prenderlo</h3><p class="hint">Los mensajes de esos chats pasan por Google. Cada respuesta sale marcada con un robot. WhatsApp puede limitar números que contestan en automático.</p></div><button class="btn primary" id="ans-yes">Prender</button></div>
+<div id="ans-box">
+<div class="row" id="ans-when"><div class="lbl"><h3>Cuándo</h3><p class="hint">Ocupado es cuando juegas o te alejas de la PC.</p></div><div class="seg" id="ans-cuando"><button data-v="ocupado">Ocupado</button><button data-v="siempre">Siempre</button></div></div>
+<div class="row"><div class="lbl"><h3>En qué chats</h3><p class="hint">En los grupos, solo si te mencionan.</p></div></div>
+<div class="chips" id="ans-chats"></div>
+<div class="keyline"><input type="text" id="ans-in" class="field" placeholder="Agregar nombre" maxlength="60" aria-label="Agregar chat para contestar"><button class="btn" id="ans-add">Agregar</button></div>
+</div>
+</div>
+<div class="group">
+<h2>Mi forma de escribir</h2>
+<div class="row"><div class="lbl"><h3>Aprender de mis mensajes</h3><p class="hint" id="sty-hint"></p></div><label class="switch"><input type="checkbox" id="sty-on" aria-label="Aprender de mis mensajes"><span></span></label></div>
+<div class="row" id="sty-row"><div class="lbl"><p class="hint" id="sty-text"></p></div><button class="btn danger" id="sty-del">Borrar</button></div>
+</div>
+<div class="group">
 <h2>Antes de conectarlo</h2>
 <ul class="facts">
 <li>Usa una conexión no oficial. WhatsApp puede limitar o bloquear tu número.</li>
-<li>Tus chats solo viven en la memoria mientras el Sapo está abierto. No se guardan ni se mandan a Gemini.</li>
+<li>Tus chats solo viven en la memoria mientras el Sapo está abierto. No se guardan. A Gemini solo van los de los chats donde pidas que conteste o te sugiera.</li>
 <li>Tus mensajes salen escritos en el globo. Solo los lee en voz alta con la voz local.</li>
 <li>Si no entiende tu orden a la primera, esa frase sí va a Gemini para interpretarla.</li>
-<li>Siempre te enseña el mensaje y espera tu sí antes de mandarlo.</li>
+<li>Siempre te enseña el mensaje y espera tu sí antes de mandarlo, menos en los chats donde prendas «Contestar solo».</li>
 <li>Al desvincular se borra la sesión de esta PC.</li>
 </ul>
 </div>
