@@ -342,7 +342,7 @@ public sealed partial class Notch
             if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging || _sliding) return _hz;
             if (_open <= 0f) return 0;
             if (LyricRolling && (_kind == NotchKind.Lyric || LyricLit)) return _hz;
-            if ((_kind == NotchKind.Lyric || LyricLit) && Lighting) return 60;
+            if ((_kind == NotchKind.Lyric || LyricLit) && Lighting) return _hz;
             if (_kind == NotchKind.Lyric) return _in.Docked ? 12 : 0;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
@@ -612,7 +612,8 @@ public sealed partial class Notch
         bool opening = _openTarget > _open;
         Spring(ref _open, ref _openV, _openTarget, (opening ? 3.4f : 4.2f) * _springK, opening ? _bounce : 1f, dt);
         _open = Mathf.Clamp(_open, 0f, 1.06f);
-        Spring(ref _size.X, ref _sizeV.X, _target.X, 3.8f * _springK, Mathf.Max(_bounce, 0.7f), dt);
+        bool calm = _kind == NotchKind.Lyric && _since > 0.6f;
+        Spring(ref _size.X, ref _sizeV.X, _target.X, calm ? 2.1f : 3.8f * _springK, calm ? 1f : Mathf.Max(_bounce, 0.7f), dt);
         Spring(ref _size.Y, ref _sizeV.Y, _target.Y, 3.2f * _springK, Mathf.Min(1f, Mathf.Max(_bounce, 0.7f) + 0.08f), dt);
         if (!_size.IsFinite() || !_sizeV.IsFinite() || !float.IsFinite(_open) || !float.IsFinite(_openV))
         {

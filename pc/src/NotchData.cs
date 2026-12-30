@@ -68,7 +68,7 @@ public static class NotchData
         return lo - 1;
     }
 
-    public static float Position => Mathf.Min(Length > 0f ? Length : float.MaxValue, _pos + (Playing ? (Time.GetTicksMsec() - _at) / 1000f : 0f));
+    public static float Position => Mathf.Min(Length > 0f ? Length : float.MaxValue, _pos + (Playing ? (float)((Time.GetTicksUsec() - _at) / 1e6) : 0f));
 
     static string S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
     static float N(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : 0f;
@@ -79,14 +79,14 @@ public static class NotchData
     public static void SetMusic(string title, string artist, string app, bool playing, float pos, float len, string cover)
     {
         (Title, Artist, App, Playing, _pos, Length, CoverPath) = (title, artist, app, playing, pos, len, cover);
-        _at = Time.GetTicksMsec();
+        _at = Time.GetTicksUsec();
         Rev++;
     }
 
     public static void Seek(float to)
     {
         _pos = to;
-        _at = Time.GetTicksMsec();
+        _at = Time.GetTicksUsec();
         Rev++;
     }
 
