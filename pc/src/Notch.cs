@@ -342,7 +342,8 @@ public sealed partial class Notch
             if (Moving || _moving || _gliding || PageMoving || _alpha < 1f || _in.Dragging || _sliding) return _hz;
             if (_open <= 0f) return 0;
             if (LyricRolling && (_kind == NotchKind.Lyric || LyricLit)) return _hz;
-            if (_kind == NotchKind.Lyric || LyricLit) return 60;
+            if ((_kind == NotchKind.Lyric || LyricLit) && Lighting) return 60;
+            if (_kind == NotchKind.Lyric) return _in.Docked ? 12 : 0;
             if (GameOn || _kind == NotchKind.Detail && Has(_page, "moscas") && (_lickT < 1f || _popT < 1f)) return _hz;
             if (_kind is NotchKind.Idle or NotchKind.Detail) return _in.Docked ? 12 : 0;
             if (_kind == NotchKind.Ask && !_editing && _in.Under == NotchKind.Idle && _askAge > 1f) return 0;

@@ -85,7 +85,9 @@ public sealed partial class Notch
     bool LyricRolling => _lyricY != _lyricAt;
     bool LyricLit => NotchData.HasLyrics && NotchData.Playing && _kind == NotchKind.Detail && Has(_page, "letra");
 
-    int LyricKey => HashCode.Combine(_lyricAt, Mathf.RoundToInt(_lyricY * 60f), _coverJob != null, _tinted);
+    bool Lighting => NotchData.Playing && _lyricAt >= 0 && _lyricAt < NotchData.Lyrics.Count && (NotchData.Lyrics[_lyricAt].Text.Length == 0 || LitOf(_lyricAt) < 1f + Wave);
+
+    int LyricKey => HashCode.Combine(_lyricAt, Mathf.RoundToInt(_lyricY * 60f), _coverJob != null, _tinted, Lighting);
 
     static bool Joined(string text)
     {
