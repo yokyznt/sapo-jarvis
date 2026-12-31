@@ -20,6 +20,7 @@ const FMT = {
   min: v => v + "m",
   x: v => Number(v).toFixed(2) + "×",
   s: v => v + "s",
+  shift: v => (v > 0 ? "+" : "") + Number(v).toFixed(1) + " s",
   por: v => v + "%",
   sense: v => (v < 25 ? "Baja" : v < 50 ? "Media" : v < 75 ? "Alta" : v < 95 ? "Muy alta" : "Máxima"),
 };
@@ -1086,8 +1087,8 @@ function gallery() {
 }
 
 const ROOM = { izq: 14, der: 14, pag: 20 };
-const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha"], abajo: ["titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"] };
-const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock", ajustes: "settings", flecha: "chevron-up", titulo: "layout-grid" };
+const DEFAULT_LAYOUT = { izq: ["sapo", "fecha", "reloj"], der: ["cpu", "ram", "musica", "boton_letra", "clima", "avisos", "ia", "ajustes", "flecha"], abajo: ["titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador"] };
+const WIDGET_GLYPH = { cpu: "cpu", gpu: "gpu", ram: "memory-stick", disco: "hard-drive", bateria: "battery", red: "wifi", fecha: "calendar", reloj: "clock", temporizador: "hourglass", cronometro: "timer", sonido: "volume-2", boton_letra: "mic-vocal", musica: "music", clima: "cloud-sun", avisos: "bell", recordatorio: "alarm-clock", ajustes: "settings", flecha: "chevron-up", titulo: "layout-grid" };
 const BRAND_COLOR = { claude: "#d97757", codex: "#ededef" };
 const PAGES = { inicio: ["layout-grid", "Inicio"], musica: ["music", "Música"], avisos: ["bell", "Avisos"], agenda: ["calendar-days", "Agenda"], tiempo: ["timer", "Tiempo"], sistema: ["activity", "Sistema"], herramientas: ["sparkles", "Herramientas"], portapapeles: ["clipboard", "Portapapeles"], notas: ["sticky-note", "Notas"], volumen: ["volume-2", "Volumen"], juego: ["bug", "Moscas"], ia: ["gauge", "Uso de IA"] };
 const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", ram: "46%", bateria: "87%", disco: "63%", red: "2.4 MB/s", musica: "Pausa", clima: "21°", avisos: "3", recordatorio: "18:00", cronometro: "00:00", sapo: "Aquí", temporizador: "25:00", sonido: "Sonido" };
@@ -1095,7 +1096,7 @@ const SAMPLE = { ia: "30%", claude: "30%", codex: "12%", cpu: "12%", gpu: "8%", 
 const itemOf = id => (S.notch_widgets || []).find(w => w.id === id) || {};
 const blocksOf = page => (S.notch_widgets || []).filter(w => w.page === page).map(w => w.id);
 const INNER = Object.keys(PAGES).filter(p => p !== "inicio");
-const SMALL = { musica: ["musica"], avisos: ["avisos"], agenda: ["fecha", "reloj", "clima", "recordatorio"], tiempo: ["temporizador", "cronometro"], sistema: ["cpu", "gpu", "ram", "disco", "bateria", "red"], volumen: ["sonido"], ia: ["ia", "claude", "codex"] };
+const SMALL = { musica: ["musica", "boton_letra"], avisos: ["avisos"], agenda: ["fecha", "reloj", "clima", "recordatorio"], tiempo: ["temporizador", "cronometro"], sistema: ["cpu", "gpu", "ram", "disco", "bateria", "red"], volumen: ["sonido"], ia: ["ia", "claude", "codex"] };
 let view = "inicio", adding = null;
 const lowZone = () => view === "inicio" ? "abajo" : view;
 
@@ -1112,7 +1113,7 @@ function widgetName(id) {
 
 const BAR_ONLY = ["sapo", "ajustes", "flecha"], LOW_ONLY = ["titulo"], TAB_ONLY = LOW_ONLY;
 const KINDS = {
-  reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip",
+  reloj: "card", clima: "card", recordatorio: "card", musica: "song", ia: "ia", temporizador: "chip", cronometro: "chip", sonido: "chip", boton_letra: "chip",
   reproductor: "player", letra: "lyrics", lista_avisos: "notices", calendario: "calendar", clima_horas: "hours", lista_recordatorios: "pending", panel_temporizador: "panel", panel_cronometro: "panel", panel_foco: "panel", dia: "day",
   g_cpu: "graph", g_gpu: "graph", g_ram: "graph", g_red: "graph", b_disco: "bar", b_bateria: "bar", b_brillo: "bar", baterias: "batteries", lista_copiados: "clips", lista_notas: "notes", apps_audio: "apps", moscas: "game", cuentas_ia: "accounts",
 };
@@ -1372,7 +1373,7 @@ const BLOCKS = {
   game: () => `<span class="flies">${icon2("bug").repeat(4)}</span>${icon("sapo")}`,
   accounts: iaCards,
 };
-const BARE = ["sapo", "sonido", "temporizador", "cronometro", "ajustes", "flecha"];
+const BARE = ["sapo", "sonido", "boton_letra", "temporizador", "cronometro", "ajustes", "flecha"];
 
 function lookOf(id, zone) {
   const val = `<b data-val>${id === "claude" || id === "codex" ? iaText(id) : SAMPLE[id] || ""}</b>`;
@@ -1390,7 +1391,7 @@ function lookOf(id, zone) {
   if (kind === "ia") return ["w-ia", iaCards()];
   if (id === "temporizador") return ["w-chip", icon(id) + "<em>5 min</em><em>15 min</em><em>25 min</em><em>45 min</em>"];
   if (id === "cronometro") return ["w-chip", "<em>Cronómetro</em>"];
-  if (id === "sonido") return ["w-chip", `<em class="on">${icon(id)}</em>`];
+  if (id === "sonido" || id === "boton_letra") return ["w-chip", `<em class="on">${icon(id)}</em>`];
   return ["w-tile", icon(id) + `<span class="wt"><small>${widgetName(id)}</small>${val}</span>`];
 }
 

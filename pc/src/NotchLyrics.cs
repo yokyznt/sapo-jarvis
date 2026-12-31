@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
 
@@ -25,28 +26,66 @@ public sealed partial class Notch
         public int Size;
     }
 
-    const float LyricH = 150f, LyricLead = 0.25f, StripWide = 470f, StripSide = 48f, Hush = 6f, Wave = 0.24f;
-    const int LyricSize = 22, StripSize = 18;
+    const float LyricH = 150f, LyricLead = 0.3f, SungLead = 0.08f, StripStep = 26f, StripWide = 470f, StripSide = 48f, Hush = 6f, Wave = 0.24f;
+    const int LyricSize = 22;
+    int _stripSize = 18;
+    string _lyricColor = "portada";
+    float _lyricShift, _quietT;
     readonly Dictionary<(string, int, int, int), Verse> _verses = new();
     float _lyricY, _lyricV, _liveT;
     int _lyricAt = -1;
-    bool _lyricsUp, _live = true;
+    float _songT;
+    bool _lyricsUp, _live;
     string _coverKey = "?";
     Texture2D _cover;
     Color _tint;
     bool _tinted;
     Task<(Image Img, Color? Ink)> _coverJob;
 
-    Color Ink => _tinted ? _tint : Red.Lerp(Colors.White, 0.25f);
+    void ReadLyricOptions()
+    {
+        _live = Config.GetBool("notch_letra", false);
+        _lyricColor = Config.GetString("notch_letra_color", "portada");
+        _stripSize = Config.GetString("notch_letra_tam", "normal") switch { "chica" => 15, "grande" => 22, _ => 18 };
+        _lyricShift = Mathf.Clamp(Config.GetFloat("notch_letra_ajuste", 0f), -1.5f, 1.5f);
+    }
 
-    float LyricNow => NotchData.Position + LyricLead;
+    Color LyricInk => _live ? Red.Lerp(Colors.White, 0.15f) : Soft;
+
+    void LyricToggle()
+    {
+        _live = !_live;
+        _quietT = 0f;
+        Config.Set("notch_letra", JsonValue.Create(_live));
+        if (!_live || !NotchData.HasLyrics || !NotchData.Playing) return;
+        _hover = _detail = _clickOpen = false;
+        _hoverT = -1e6f;
+    }
+
+    void LyricHint(float cx, float cy, float a)
+    {
+        if (!_live || !NotchData.Playing || NotchData.HasLyrics) return;
+        var text = _quietT < 8f ? "Buscando la letra…" : "Esta canción no trae letra";
+        Mid(cx - Width(text, 11, true) * 0.5f, cy, text, new Color(Soft, a), 11, true);
+    }
+
+    Color Ink => _lyricColor == "blanco" ? Colors.White : _tinted && _lyricColor != "notch" ? _tint : Red.Lerp(Colors.White, 0.25f);
+
+    float LyricNow => _songT + LyricLead;
+
+    void StepSong(float dt)
+    {
+        float real = NotchData.Position + _lyricShift, off = real - _songT;
+        if (!NotchData.Playing || Mathf.Abs(off) > 0.7f) { _songT = real; return; }
+        _songT += dt * Mathf.Clamp(1f + off * 2f, 0.6f, 1.6f);
+    }
 
     static float Sung(int i)
     {
         var (at, text) = NotchData.Lyrics[i];
         float next = i + 1 < NotchData.Lyrics.Count ? NotchData.Lyrics[i + 1].At : at + Hush;
         float want = text.Length == 0 ? next - at : 0.8f + text.Length * 0.115f;
-        return Mathf.Max(0.35f, Mathf.Min(want, (next - at) * 0.94f));
+        return Mathf.Max(0.35f, Mathf.Min(want, next - at - LyricLead + SungLead));
     }
 
     bool Singing()
@@ -73,11 +112,13 @@ public sealed partial class Notch
 
     void StepLyrics(float dt)
     {
+        StepSong(dt);
+        _quietT = NotchData.HasMusic && !NotchData.HasLyrics ? _quietT + dt : 0f;
         int now = NotchData.HasLyrics ? NotchData.LyricAt(LyricNow) : -1;
         bool up = _lyricsUp && _kind is NotchKind.Detail or NotchKind.Lyric;
         _lyricsUp = false;
         if (!up || Mathf.Abs(now - _lyricY) > 3f) { _lyricY = now; _lyricV = 0f; }
-        else if (_lyricY != now || _lyricV != 0f) Spring(ref _lyricY, ref _lyricV, now, 2.6f, 0.92f, dt);
+        else if (_lyricY != now || _lyricV != 0f) Spring(ref _lyricY, ref _lyricV, now, 2.1f, 1f, dt);
         if (Mathf.Abs(now - _lyricY) < 0.004f && Mathf.Abs(_lyricV) < 0.05f) { _lyricY = now; _lyricV = 0f; }
         _lyricAt = now;
     }
@@ -156,22 +197,30 @@ public sealed partial class Notch
         return best < 0 ? new List<string> { text } : new List<string> { text[..best], text[(best + 1)..] };
     }
 
-    void PaintVerse(Verse v, Vector2 at, float ax, float k, float scale, float lit, float a, float edge)
+    void PaintVerse(Verse v, Vector2 at, float ax, float k, float scale, float lit, float a, float edge, float roll = 0f)
     {
-        float step = v.Size * 1.24f, top = -(v.Wide.Count - 1) * step * 0.5f + v.Size * 0.36f;
+        float step = Mathf.Round(v.Size * 1.24f), top = Mathf.Round(-(v.Wide.Count - 1) * step * 0.5f + v.Size * 0.36f), gone = Mathf.Min(1f, Mathf.Abs(roll));
         var ink = Ink;
         var basis = _rise;
-        _c.DrawSetTransform(basis + at, 0f, Vector2.One * scale);
         foreach (var g in v.Glyphs)
         {
             float x = g.X - v.Wide[g.Row] * ax, y = top + g.Row * step;
             float see = edge == float.MaxValue ? 1f : Mathf.Clamp((edge - at.X - x * scale) / 18f, 0f, 1f);
             if (see <= 0f) continue;
+            float left = 0f;
+            if (gone > 0f)
+            {
+                left = Mathf.Clamp(roll > 0f ? gone * 1.6f - (1f - g.From) * 0.6f : gone * 1.6f - g.From * 0.6f, 0f, 1f);
+                left = left * left * (3f - 2f * left);
+                see *= 1f - left;
+                if (see <= 0.004f) continue;
+            }
             float on = Mathf.Clamp((lit - g.From) / Wave, 0f, 1f), hop = 4f * on * (1f - on) * k;
             on = on * on * (3f - 2f * on);
-            var p = new Vector2(x, y - hop * 2f);
+            var p = new Vector2(x, 0f);
+            _c.DrawSetTransform(basis + at + new Vector2(0f, (y - hop * 2f) * scale + left * Mathf.Sign(roll) * StripStep), 0f, Vector2.One * scale);
             if (hop > 0.03f)
-                for (int glow = 4; glow <= 16; glow += 4) _c.DrawStringOutline(_font, p, g.S, HorizontalAlignment.Left, -1, v.Size, glow, new Color(ink, 0.055f * hop * a * see));
+                for (int glow = 5; glow <= 15; glow += 5) _c.DrawStringOutline(_font, p, g.S, HorizontalAlignment.Left, -1, v.Size, glow, new Color(ink, 0.07f * hop * a * see));
             var col = Colors.White.Lerp(ink, Mathf.Max(hop, (1f - on) * 0.4f));
             col.A = a * see * Mathf.Lerp(0.42f, 1f, on);
             _c.DrawString(_font, p, g.S, HorizontalAlignment.Left, -1, v.Size, col);
@@ -188,7 +237,7 @@ public sealed partial class Notch
         }
     }
 
-    float LitOf(int i) => i < _lyricAt ? 1f + Wave : i > _lyricAt ? 0f : (LyricNow - NotchData.Lyrics[i].At) / Sung(i) * (1f + Wave);
+    float LitOf(int i) => i < _lyricAt ? 1f + Wave : i > _lyricAt ? 0f : (_songT + SungLead - NotchData.Lyrics[i].At) / Sung(i) * (1f + Wave);
 
     void PaintLyrics(Rect2 r, float a)
     {
@@ -196,9 +245,9 @@ public sealed partial class Notch
         ReadCover();
         Card(r, a);
         Round(r, 12, new Color(Ink, 0.1f * a));
-        var mid = r.GetCenter();
+        var mid = r.GetCenter().Round();
         int rows = r.Size.Y >= 140f ? 2 : 1;
-        float step = r.Size.Y / 3f, w = r.Size.X - 40f;
+        float step = Mathf.Round(r.Size.Y / 3f), w = r.Size.X - 40f;
         for (int i = Mathf.Max(0, Mathf.FloorToInt(_lyricY) - 1); i <= Mathf.Min(NotchData.Lyrics.Count - 1, Mathf.CeilToInt(_lyricY) + 1); i++)
         {
             float d = i - _lyricY, far = Mathf.Abs(d);
@@ -210,17 +259,17 @@ public sealed partial class Notch
             float y = mid.Y + d * step, lit = LitOf(i);
             if (text.Length == 0) PaintRest(new Vector2(mid.X - 13f * scale, y), lit, show, scale);
             else PaintVerse(VerseOf(text, LyricSize, w, rows), new Vector2(mid.X, y), 0.5f, k, scale, lit, show, float.MaxValue);
-            if (far > 0.1f && far < 1.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - step * 0.5f, r.Size.X, step), () => { NotchData.Seek(at); Tell("seek", null, at); }));
+            if (far > 0.1f && far < 1.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - step * 0.5f, r.Size.X, step), () => { float to = Mathf.Max(0f, at - _lyricShift); NotchData.Seek(to); Tell("seek", null, to); }));
         }
     }
 
-    Verse StripVerse(int i) => VerseOf(NotchData.Lyrics[i].Text, StripSize, StripWide, 1);
+    Verse StripVerse(int i) => VerseOf(NotchData.Lyrics[i].Text, _stripSize, StripWide, 1);
 
     Vector2 StripLayout()
     {
         if (_lyricAt < 0 || _lyricAt >= NotchData.Lyrics.Count) return new Vector2(120f, Row);
         float w = NotchData.Lyrics[_lyricAt].Text.Length == 0 ? 30f : StripVerse(_lyricAt).Most;
-        return new Vector2(Mathf.Ceil(Mathf.Max(110f, w + StripSide + 20f)), Row);
+        return new Vector2(Mathf.Ceil(Mathf.Max(110f, w + StripSide + 20f) * 0.5f) * 2f, Row);
     }
 
     void PaintStrip(Rect2 r, Vector2 c, float a)
@@ -232,11 +281,10 @@ public sealed partial class Notch
         float x = r.Position.X + StripSide, cy = Row * 0.5f;
         for (int i = Mathf.Max(0, Mathf.FloorToInt(_lyricY)); i <= Mathf.Min(NotchData.Lyrics.Count - 1, Mathf.CeilToInt(_lyricY)); i++)
         {
-            float d = i - _lyricY, k = Mathf.Clamp(1f - Mathf.Abs(d) * 1.7f, 0f, 1f);
+            float d = i - _lyricY, k = Mathf.Clamp(1f - Mathf.Abs(d), 0f, 1f);
             if (k <= 0f) continue;
-            var at = new Vector2(x, cy + d * 24f);
-            if (NotchData.Lyrics[i].Text.Length == 0) PaintRest(at + new Vector2(4f, 0f), LitOf(i), a * k, 1f);
-            else PaintVerse(StripVerse(i), at, 0f, k, 1f, LitOf(i), a * k, r.End.X - 6f);
+            if (NotchData.Lyrics[i].Text.Length == 0) PaintRest(new Vector2(x + 4f, cy + d * StripStep), LitOf(i), a * k * k, 1f);
+            else PaintVerse(StripVerse(i), new Vector2(x, cy), 0f, 1f, 1f, LitOf(i), a, r.End.X - 6f, d);
         }
     }
 

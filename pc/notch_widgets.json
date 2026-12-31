@@ -60,6 +60,11 @@
     "desc": "Lo que suena, con anterior, pausa y siguiente."
   },
   {
+    "id": "boton_letra",
+    "name": "Botón de letra",
+    "desc": "Muestra u oculta la letra de la canción en el notch."
+  },
+  {
     "id": "clima",
     "name": "Clima",
     "desc": "Temperatura y cielo de tu ciudad."

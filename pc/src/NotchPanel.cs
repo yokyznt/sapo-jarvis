@@ -163,7 +163,7 @@ public sealed partial class Notch
     static string IconOf(string id) => id switch
     {
         "ram" => "memory-stick", "disco" => "hard-drive", "reloj" => "clock", "fecha" => "calendar-days", "avisos" => "bell", "recordatorio" => "alarm-clock",
-        "red" => "arrow-down", "cronometro" => "timer", "temporizador" => "hourglass", "sonido" => "volume-2", "ia" => "gauge", _ => id,
+        "red" => "arrow-down", "cronometro" => "timer", "temporizador" => "hourglass", "sonido" => "volume-2", "boton_letra" => "mic-vocal", "ia" => "gauge", _ => id,
     };
 
     static Color Brand(string who) => who == "claude" ? ClaudeInk : Colors.White;
@@ -313,6 +313,7 @@ public sealed partial class Notch
         switch (id)
         {
             case "sonido": _soundOn = !_soundOn; _event = NotchEvent.Sound; break;
+            case "boton_letra": LyricToggle(); break;
             case "musica": Go(Where("musica", "reproductor")); break;
             case "avisos": Go(Where("avisos", "lista_avisos")); break;
             case "fecha": Go(Where("agenda", "calendario")); break;
@@ -490,7 +491,9 @@ public sealed partial class Notch
             Mid(x, y + 80f, Span(pos), new Color(Soft, a), 11, true);
             Right(x + mw, y + 80f, Span(len), new Color(Soft, a), 11, true);
         }
+        LyricHint(x + mw * 0.5f, y + 80f, a);
         Transport(x + mw * 0.5f, y + 98f, a, 1f);
+        IconButton(new Rect2(x + mw - 28f, y + 89f, 28f, 28f), "mic-vocal", 17f, LyricInk, a, LyricToggle);
     }
 
     static string Spent(int min) => min < 60 ? min + " min" : min % 60 == 0 ? min / 60 + " h" : $"{min / 60} h {min % 60:00}";
@@ -818,7 +821,7 @@ public sealed partial class Notch
         "reloj" or "clima" or "recordatorio" => "tarjeta",
         "musica" => "cancion",
         "ia" => "ia",
-        "temporizador" or "cronometro" or "sonido" => "boton",
+        "temporizador" or "cronometro" or "sonido" or "boton_letra" => "boton",
         "titulo" or "sapo" or "ajustes" or "flecha" => "",
         _ => "dato",
     };
@@ -992,10 +995,11 @@ public sealed partial class Notch
         Card(r, a);
         Hit(r, () => TopClick("musica"), a, 12);
         Cover(new Rect2(x + 8f, y + 8f, 36f, 36f), a);
-        Mid(x + 56f, y + 18f, Fit(NotchData.Title, w - 190f, 13), new Color(Colors.White, a), 13);
-        int line = NotchData.HasLyrics && NotchData.Playing ? NotchData.LyricAt(NotchData.Position + LyricLead) : -1;
+        Mid(x + 56f, y + 18f, Fit(NotchData.Title, w - 214f, 13), new Color(Colors.White, a), 13);
+        int line = NotchData.HasLyrics && NotchData.Playing ? NotchData.LyricAt(NotchData.Position + _lyricShift + LyricLead) : -1;
         bool sung = line >= 0 && NotchData.Lyrics[line].Text.Length > 0;
-        Mid(x + 56f, y + 35f, Fit(sung ? NotchData.Lyrics[line].Text : NotchData.Artist, w - 190f, 11), new Color(sung ? Tummy : Soft, a), 11, true);
+        Mid(x + 56f, y + 35f, Fit(sung ? NotchData.Lyrics[line].Text : NotchData.Artist, w - 214f, 11), new Color(sung ? Tummy : Soft, a), 11, true);
+        IconButton(new Rect2(x + w - 144f, y + 13f, 26f, 26f), "mic-vocal", 15f, LyricInk, a, LyricToggle);
         Transport(x + w - 64f, y + 26f, a, 0.86f);
     }
 
@@ -1034,6 +1038,13 @@ public sealed partial class Notch
             var r = new Rect2(x, y, 34f, 26f);
             Chip(r, "", _soundOn, a, () => { _soundOn = !_soundOn; _event = NotchEvent.Sound; });
             Ico(_soundOn ? "volume-2" : "volume-x", r.GetCenter(), 15f, new Color(_soundOn ? OnAccent : Soft, a));
+            return x + 34f + Pad;
+        }
+        if (id == "boton_letra")
+        {
+            var r = new Rect2(x, y, 34f, 26f);
+            Chip(r, "", _live, a, LyricToggle);
+            Ico("mic-vocal", r.GetCenter(), 15f, new Color(_live ? OnAccent : Soft, a));
             return x + 34f + Pad;
         }
         if (id == "cronometro")

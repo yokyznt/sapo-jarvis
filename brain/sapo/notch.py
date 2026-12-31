@@ -74,7 +74,7 @@ def uses(pc: dict, widget: str, pages: tuple[str, ...] = ()) -> bool:
 
 
 def sings(pc: dict) -> bool:
-    return pc.get("notch_letra", True) is not False and str(pc.get("notch", "principal")).lower() not in ("apagado", "off", "no")
+    return pc.get("notch_letra", False) is True and str(pc.get("notch", "principal")).lower() not in ("apagado", "off", "no")
 
 
 def sky_icon(code: Any, day: bool = True) -> str:

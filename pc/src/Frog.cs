@@ -285,7 +285,7 @@ public partial class Frog : Node2D
         TickTray(dt);
         TickUpdate(dt);
         UpdateRegion();
-        QueueRedraw();
+        bool fresh = _reveal > 0;
         if (_reveal > 0 && --_reveal == 0) Win32.SetWindowPos(_hwnd, IntPtr.Zero, _win.Position.X, _win.Position.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
         bool sleeping = _state == State.Sleep && !_speaking;
         bool quiet = (sleeping || _state == State.Idle && _anim is FrogState.Idle or FrogState.Bored && _walkT <= 0f && !_speaking && !_menuOpen && !_chatOpen && _bubble.Length == 0 && _notes.Count == 0)
@@ -298,9 +298,27 @@ public partial class Frog : Node2D
         if (_nearT > 0f) fps = Math.Max(fps, 30);
         if (_food is { Moving: true }) fps = Math.Max(fps, 60);
         if (_hidden) fps = 8;
+        PaintSelf(dt, fps, fresh);
         if (_desk.GameRunning) fps = Math.Min(fps, 30);
         if (_notch != null) fps = Math.Max(fps, _notch.Pace);
         if (Engine.MaxFps != fps) Engine.MaxFps = fps;
+    }
+
+    float _drawT;
+    bool _resting;
+
+    void PaintSelf(float dt, int fps, bool fresh)
+    {
+        _drawT += dt;
+        bool draw = fresh || fps >= 60 || _drawT >= 0.8f / fps;
+        if (draw)
+        {
+            _drawT = 0f;
+            QueueRedraw();
+        }
+        if (_resting == !draw) return;
+        _resting = !draw;
+        RenderingServer.ViewportSetUpdateMode(GetViewport().GetViewportRid(), draw ? RenderingServer.ViewportUpdateMode.WhenVisible : RenderingServer.ViewportUpdateMode.Disabled);
     }
 
     void PollHotkeys()
