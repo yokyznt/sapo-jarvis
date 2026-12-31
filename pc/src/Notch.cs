@@ -37,8 +37,8 @@ public sealed partial class Notch
     {
         ["rojo"] = new("d71921"), ["blanco"] = new("ededed"), ["verde"] = new("3ddc84"), ["azul"] = new("38a3ff"), ["ambar"] = new("ffb020"), ["morado"] = new("a970ff"),
     };
-    static readonly HashSet<string> Known = new() { "ajustes", "flecha", "titulo", "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "musica", "clima", "avisos", "recordatorio", "red", "cronometro" };
-    static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "clima", "avisos", "ia", "ajustes", "flecha" }, DefAbajo = { "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador" };
+    static readonly HashSet<string> Known = new() { "ajustes", "flecha", "titulo", "sapo", "fecha", "reloj", "temporizador", "sonido", "cpu", "gpu", "ram", "bateria", "disco", "ia", "claude", "codex", "musica", "clima", "avisos", "recordatorio", "red", "cronometro", "boton_letra" };
+    static readonly string[] DefIzq = { "sapo", "fecha", "reloj" }, DefDer = { "cpu", "ram", "musica", "boton_letra", "clima", "avisos", "ia", "ajustes", "flecha" }, DefAbajo = { "titulo", "reloj", "clima", "recordatorio", "musica", "gpu", "red", "disco", "bateria", "temporizador" };
     bool _always = true, _hoverOpen = true, _secs, _h24, _autoHide, _border;
     string _rest = "mini", _fill = "negro", _miniKind = "hora", _layoutKey = "", _posKey = "auto", _place = "";
     float _scale = 1f, _opacity = 1f, _round = 1f, _px = 0.5f, _py;
@@ -100,7 +100,7 @@ public sealed partial class Notch
         _fill = Config.GetString("notch_fondo", "negro");
         _miniKind = Config.GetString("notch_mini", "hora");
         _soundOn = Config.GetBool("sounds", true);
-        _live = Config.GetBool("notch_letra", true);
+        ReadLyricOptions();
         _autoHide = Config.GetBool("notch_auto_ocultar", false);
         _dotOn = Config.GetBool("notch_punto", true);
         _abre = Config.GetString("notch_abre", "lado") switch { "arriba" => "arriba", "abajo" => "abajo", _ => "lado" };
@@ -632,7 +632,7 @@ public sealed partial class Notch
         FindHot(local);
         PollClick(cur, local, lmb);
         FitRegion();
-        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _fileRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), HashCode.Combine(_oy, _open > 0f ? LyricKey : 0, HashCode.Combine(_noting, _noteAt, _time - _noteDoneAt < 1.6f, _picking, _pickT > 0f, Pipette.Rgb, NotchTools.Awake))));
+        int key = HashCode.Combine(_in.Docked, _in.Body, _in.Wear, _in.Dragging, _open > 0f ? (int)_time : -1, HashCode.Combine(HashCode.Combine(_kind, _picsRev, _askRev, _fileRev, _through), _iaStamp, NotchData.Rev, _hot, _page, _calShift, HashCode.Combine(_noticeAt, _clipAt, HashCode.Combine(_appAt, _outFor), _time - _clipDoneAt < 1.6f, _score, _playing), HashCode.Combine((_oy, _live), _open > 0f ? LyricKey : 0, HashCode.Combine(_noting, _noteAt, _time - _noteDoneAt < 1.6f, _picking, _pickT > 0f, Pipette.Rgb, NotchTools.Awake))));
         if (Fps > 0 || key != _paintKey)
         {
             _paintKey = key;
@@ -726,7 +726,7 @@ public sealed partial class Notch
             case "fecha": return Width(DateText(DateTime.Now), 12);
             case "reloj": return Width(Clock(DateTime.Now), 13);
             case "temporizador": return TimerOn ? 19f + Width(Remaining(), 13) : 13f;
-            case "sonido": return 15f;
+            case "sonido" or "boton_letra": return 15f;
             case "cronometro": return WatchOn || _watch > TimeSpan.Zero ? 19f + Width(WatchText(), 13) : 13f;
             case "ia": return IaTopWidth();
             case "red": return SysStats.Down < 0 ? 0f : 76f;
@@ -831,7 +831,7 @@ public sealed partial class Notch
             case "fecha": return now.Day + " " + Months[now.Month - 1];
             case "temporizador": return TimerOn ? Remaining() : "";
             case "cronometro": return WatchOn || _watch > TimeSpan.Zero ? WatchText() : "";
-            case "sapo" or "sonido" or "musica": return "";
+            case "sapo" or "sonido" or "musica" or "boton_letra": return "";
             case "red": return SysStats.Down < 1048576 ? SysStats.Down / 1024 + " K" : (SysStats.Down / 1048576.0).ToString("0.0") + " M";
         }
         return StatOf(id, out _, out var v, out col) ? v : "";
@@ -851,6 +851,7 @@ public sealed partial class Notch
             {
                 case "temporizador": TimerRing(at, 6.5f, a); break;
                 case "sonido": Ico(_soundOn ? "volume-2" : "volume-x", at, 16f, new Color(_soundOn ? Colors.White : Soft, a)); break;
+                case "boton_letra": Ico("mic-vocal", at, 16f, new Color(LyricInk, a)); break;
                 case "cronometro": Ico("timer", at, 15f, new Color(WatchOn ? Red : Soft, a)); break;
                 case "reloj" or "fecha": Ico(IconOf(id), at, 14f, new Color(Soft, a)); break;
                 case "ia": Ico(IaWho, at, 15f, new Color(Brand(IaWho), a)); break;
@@ -963,6 +964,7 @@ public sealed partial class Notch
                 else
                 {
                     _clickOpen = true;
+                    _hoverT = Mathf.Max(_hoverT, 0f);
                     _pending?.Invoke();
                 }
                 _pending = null;
@@ -1133,6 +1135,7 @@ public sealed partial class Notch
                     if (TimerOn) Mid(x + 19f, cy, Remaining(), new Color(Colors.White, a), 13);
                     break;
                 case "sonido": Ico(_soundOn ? "volume-2" : "volume-x", new Vector2(x + 7.5f, cy), 15f, new Color(_soundOn ? Colors.White : Soft, a)); break;
+                case "boton_letra": Ico("mic-vocal", new Vector2(x + 7.5f, cy), 16f, new Color(LyricInk, a)); break;
                 case "cronometro":
                     Ico("timer", new Vector2(x + 6.5f, cy), 14f, new Color(WatchOn ? Red : Soft, a));
                     if (WatchOn || _watch > TimeSpan.Zero) Mid(x + 19f, cy, WatchText(), new Color(Colors.White, a), 13);

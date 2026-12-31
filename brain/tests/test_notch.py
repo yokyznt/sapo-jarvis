@@ -252,7 +252,7 @@ async def test_lyrics_follow_the_song_and_the_block(feed, tmp_path):
     assert feed.state["lyrics"] is None and asked == ["A", "C"]
 
 
-async def test_live_lyrics_work_without_the_block_and_can_be_turned_off(feed, tmp_path):
+async def test_live_lyrics_follow_the_button_without_the_block(feed, tmp_path):
     class Lyrics:
         async def find(self, song):
             return [[1.0, "hola"]]
@@ -260,7 +260,7 @@ async def test_live_lyrics_work_without_the_block_and_can_be_turned_off(feed, tm
     feed.lyrics = Lyrics()
     feed.state["music"] = {"title": "A", "artist": "B", "playing": True, "pos": 1.0, "len": 100.0, "cover": "", "app": "Spotify"}
     bare = '"notch_layout": {"izq": ["reloj"]}, "notch_paginas": []'
-    (tmp_path / "config.json").write_text('{"pc": {' + bare + '}}')
+    (tmp_path / "config.json").write_text('{"pc": {' + bare + ', "notch_letra": true}}')
     await feed.step_lyrics()
     assert feed.state["lyrics"]["lines"] == [[1.0, "hola"]]
     (tmp_path / "config.json").write_text('{"pc": {' + bare + ', "notch_letra": false}}')

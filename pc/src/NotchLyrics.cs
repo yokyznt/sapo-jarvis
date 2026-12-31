@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Godot;
 
@@ -26,25 +27,55 @@ public sealed partial class Notch
     }
 
     const float LyricH = 150f, LyricLead = 0.3f, SungLead = 0.08f, StripStep = 26f, StripWide = 470f, StripSide = 48f, Hush = 6f, Wave = 0.24f;
-    const int LyricSize = 22, StripSize = 18;
+    const int LyricSize = 22;
+    int _stripSize = 18;
+    string _lyricColor = "portada";
+    float _lyricShift, _quietT;
     readonly Dictionary<(string, int, int, int), Verse> _verses = new();
     float _lyricY, _lyricV, _liveT;
     int _lyricAt = -1;
     float _songT;
-    bool _lyricsUp, _live = true;
+    bool _lyricsUp, _live;
     string _coverKey = "?";
     Texture2D _cover;
     Color _tint;
     bool _tinted;
     Task<(Image Img, Color? Ink)> _coverJob;
 
-    Color Ink => _tinted ? _tint : Red.Lerp(Colors.White, 0.25f);
+    void ReadLyricOptions()
+    {
+        _live = Config.GetBool("notch_letra", false);
+        _lyricColor = Config.GetString("notch_letra_color", "portada");
+        _stripSize = Config.GetString("notch_letra_tam", "normal") switch { "chica" => 15, "grande" => 22, _ => 18 };
+        _lyricShift = Mathf.Clamp(Config.GetFloat("notch_letra_ajuste", 0f), -1.5f, 1.5f);
+    }
+
+    Color LyricInk => _live ? Red.Lerp(Colors.White, 0.15f) : Soft;
+
+    void LyricToggle()
+    {
+        _live = !_live;
+        _quietT = 0f;
+        Config.Set("notch_letra", JsonValue.Create(_live));
+        if (!_live || !NotchData.HasLyrics || !NotchData.Playing) return;
+        _hover = _detail = _clickOpen = false;
+        _hoverT = -1e6f;
+    }
+
+    void LyricHint(float cx, float cy, float a)
+    {
+        if (!_live || !NotchData.Playing || NotchData.HasLyrics) return;
+        var text = _quietT < 8f ? "Buscando la letra…" : "Esta canción no trae letra";
+        Mid(cx - Width(text, 11, true) * 0.5f, cy, text, new Color(Soft, a), 11, true);
+    }
+
+    Color Ink => _lyricColor == "blanco" ? Colors.White : _tinted && _lyricColor != "notch" ? _tint : Red.Lerp(Colors.White, 0.25f);
 
     float LyricNow => _songT + LyricLead;
 
     void StepSong(float dt)
     {
-        float real = NotchData.Position, off = real - _songT;
+        float real = NotchData.Position + _lyricShift, off = real - _songT;
         if (!NotchData.Playing || Mathf.Abs(off) > 0.7f) { _songT = real; return; }
         _songT += dt * Mathf.Clamp(1f + off * 2f, 0.6f, 1.6f);
     }
@@ -82,6 +113,7 @@ public sealed partial class Notch
     void StepLyrics(float dt)
     {
         StepSong(dt);
+        _quietT = NotchData.HasMusic && !NotchData.HasLyrics ? _quietT + dt : 0f;
         int now = NotchData.HasLyrics ? NotchData.LyricAt(LyricNow) : -1;
         bool up = _lyricsUp && _kind is NotchKind.Detail or NotchKind.Lyric;
         _lyricsUp = false;
@@ -227,11 +259,11 @@ public sealed partial class Notch
             float y = mid.Y + d * step, lit = LitOf(i);
             if (text.Length == 0) PaintRest(new Vector2(mid.X - 13f * scale, y), lit, show, scale);
             else PaintVerse(VerseOf(text, LyricSize, w, rows), new Vector2(mid.X, y), 0.5f, k, scale, lit, show, float.MaxValue);
-            if (far > 0.1f && far < 1.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - step * 0.5f, r.Size.X, step), () => { NotchData.Seek(at); Tell("seek", null, at); }));
+            if (far > 0.1f && far < 1.1f) _hits.Add(new HitBox(new Rect2(r.Position.X, y - step * 0.5f, r.Size.X, step), () => { float to = Mathf.Max(0f, at - _lyricShift); NotchData.Seek(to); Tell("seek", null, to); }));
         }
     }
 
-    Verse StripVerse(int i) => VerseOf(NotchData.Lyrics[i].Text, StripSize, StripWide, 1);
+    Verse StripVerse(int i) => VerseOf(NotchData.Lyrics[i].Text, _stripSize, StripWide, 1);
 
     Vector2 StripLayout()
     {
