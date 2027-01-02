@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.yokyznt.sapo.core.ChatLine
 import io.github.yokyznt.sapo.core.Examples
 import io.github.yokyznt.sapo.core.Learner
+import io.github.yokyznt.sapo.core.Style
 import io.github.yokyznt.sapo.core.StyleProfile
 import io.github.yokyznt.sapo.core.Pair as ParCore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,13 +38,16 @@ data class EstiloGuardado(
     val laugh: String? = null,
     val fillers: List<String> = emptyList(),
     val endsWithPunct: Double = 0.0,
-    val samples: Int = 0
+    val samples: Int = 0,
+    val shortcuts: List<String> = emptyList(),
+    val accents: Double = -1.0,
+    val opens: Double = -1.0
 ) {
-    fun perfil() = StyleProfile(avgWords, emojiRate, topEmojis, lowercaseRate, laugh, fillers, endsWithPunct, samples)
+    fun perfil() = StyleProfile(avgWords, emojiRate, topEmojis, lowercaseRate, laugh, fillers, endsWithPunct, samples, shortcuts, accents, opens)
 
     companion object {
         fun de(p: StyleProfile) = EstiloGuardado(
-            p.avgWords, p.emojiRate, p.topEmojis, p.lowercaseRate, p.laugh, p.fillers, p.endsWithPunct, p.samples
+            p.avgWords, p.emojiRate, p.topEmojis, p.lowercaseRate, p.laugh, p.fillers, p.endsWithPunct, p.samples, p.shortcuts, p.accents, p.opens
         )
     }
 }
@@ -72,7 +76,8 @@ data class Auto(
     val separacion: Int = 10,
     val porContacto: Int = 3,
     val global: Int = 12,
-    val pcJuego: Boolean = false
+    val pcJuego: Boolean = false,
+    val siempre: Boolean = false
 ) {
     val corriendo get() = activo && !pausado
 
@@ -108,8 +113,14 @@ data class Ajustes(
     val flotante: Boolean = false,
     val voz: Boolean = true,
     val tamano: Int = 1,
-    val leer: Set<String> = emptySet()
+    val leer: Set<String> = emptySet(),
+    val solos: Set<String>? = null,
+    val soloAceptado: Boolean = false,
+    val ciudad: String = ""
 )
+
+@Serializable
+data class Recordatorio(val id: Int, val texto: String, val hora: Long)
 
 object Store {
     private const val CONV = "conversaciones.json"
@@ -119,6 +130,8 @@ object Store {
     private const val ESTILO = "estilo.json"
     private const val HISTORIAL = "historial.json"
     private const val APRENDIDO = "learner.json"
+    private const val NOTAS = "notas.json"
+    private const val RECORDATORIOS = "recordatorios.json"
     private const val MAX_HISTORIAL = 300
     private const val MAX_MENSAJES = 40
     private const val MAX_CONV = 80
@@ -140,6 +153,10 @@ object Store {
         private set
     @Volatile var historial: List<Respondido> = emptyList()
         private set
+    @Volatile var notas: List<String> = emptyList()
+        private set
+    @Volatile var recordatorios: List<Recordatorio> = emptyList()
+        private set
     @Volatile var evento: String = "Recién despierto"
         private set
     private var ejemplos: Examples? = null
@@ -151,6 +168,9 @@ object Store {
         dir = ctx.applicationContext.filesDir
         conversaciones = leer<List<Conversacion>>(CONV)?.associateBy { it.contacto } ?: emptyMap()
         ajustes = (leer<Ajustes>(AJUSTES) ?: Ajustes()).let { if (it.modelo.startsWith("gemini-2.") || it.modelo.startsWith("gemini-1.")) it.copy(modelo = Gemini.PREDETERMINADO) else it }
+        if (ajustes.solos == null) ajustes = ajustes.copy(solos = if (ajustes.auto.activo) ajustes.lista else emptySet(), soloAceptado = ajustes.auto.activo)
+        notas = leer<List<String>>(NOTAS) ?: emptyList()
+        recordatorios = leer<List<Recordatorio>>(RECORDATORIOS) ?: emptyList()
         importado = leer<Importado>(IMPORTADO) ?: Importado()
         pares = leer<List<ParGuardado>>(PARES) ?: emptyList()
         estilo = leer<EstiloGuardado>(ESTILO)
@@ -200,8 +220,52 @@ object Store {
 
     @Synchronized
     fun activar(contacto: String, on: Boolean) {
-        ajustes = ajustes.copy(lista = if (on) ajustes.lista + contacto else ajustes.lista - contacto)
+        ajustes = ajustes.copy(
+            lista = if (on) ajustes.lista + contacto else ajustes.lista - contacto,
+            solos = if (on) ajustes.solos else ajustes.solos.orEmpty() - contacto
+        )
         guardar(AJUSTES, ajustes)
+        avisar()
+    }
+
+    fun solo(contacto: String) = contacto in ajustes.solos.orEmpty()
+
+    @Synchronized
+    fun ponerSolo(contacto: String, on: Boolean) {
+        val solos = ajustes.solos.orEmpty()
+        ajustes = ajustes.copy(
+            lista = if (on) ajustes.lista + contacto else ajustes.lista,
+            solos = if (on) solos + contacto else solos - contacto
+        )
+        guardar(AJUSTES, ajustes)
+        avisar()
+    }
+
+    @Synchronized
+    fun aceptarSolo() {
+        ajustes = ajustes.copy(soloAceptado = true)
+        guardar(AJUSTES, ajustes)
+        avisar()
+    }
+
+    @Synchronized
+    fun ponerCiudad(ciudad: String) {
+        ajustes = ajustes.copy(ciudad = ciudad)
+        guardar(AJUSTES, ajustes)
+        avisar()
+    }
+
+    @Synchronized
+    fun ponerNotas(cambio: (List<String>) -> List<String>) {
+        notas = cambio(notas).takeLast(200)
+        guardar(NOTAS, notas)
+        avisar()
+    }
+
+    @Synchronized
+    fun ponerRecordatorios(cambio: (List<Recordatorio>) -> List<Recordatorio>) {
+        recordatorios = cambio(recordatorios).sortedBy { it.hora }.takeLast(200)
+        guardar(RECORDATORIOS, recordatorios)
         avisar()
     }
 
@@ -328,6 +392,21 @@ object Store {
 
     @Synchronized
     fun perfil(): StyleProfile = learner.profile(estilo?.perfil())
+
+    @Synchronized
+    fun perfil(contacto: String): StyleProfile {
+        val general = perfil()
+        val suyos = (pares.filter { it.contact == contacto }.map { it.me } + learner.pairs().filter { it.contact == contacto }.map { it.me }).takeLast(400)
+        if (suyos.size < 15) return general
+        val p = Style.profile(suyos)
+        return p.copy(
+            laugh = p.laugh ?: general.laugh,
+            fillers = p.fillers.ifEmpty { general.fillers },
+            shortcuts = p.shortcuts.ifEmpty { general.shortcuts },
+            accents = if (p.accents < 0) general.accents else p.accents,
+            opens = if (p.opens < 0) general.opens else p.opens
+        )
+    }
 
     @Synchronized
     fun ejemplos(): Examples =

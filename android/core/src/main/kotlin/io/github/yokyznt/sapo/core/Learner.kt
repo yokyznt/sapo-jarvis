@@ -44,22 +44,7 @@ class Learner(maxMine: Int = 5000) {
     @Synchronized
     fun profile(base: StyleProfile?): StyleProfile {
         val learned = Style.profile(mineList)
-        if (base == null || base.samples <= 0) return learned
-        if (learned.samples == 0) return base
-        val wb = base.samples.toDouble()
-        val wl = learned.samples.toDouble()
-        val total = wb + wl
-        fun mix(a: Double, b: Double) = (a * wb + b * wl) / total
-        return StyleProfile(
-            avgWords = mix(base.avgWords, learned.avgWords),
-            emojiRate = mix(base.emojiRate, learned.emojiRate),
-            topEmojis = rank(base.topEmojis, wb, learned.topEmojis, wl, 5),
-            lowercaseRate = mix(base.lowercaseRate, learned.lowercaseRate),
-            laugh = if (wl > wb) learned.laugh ?: base.laugh else base.laugh ?: learned.laugh,
-            fillers = rank(base.fillers, wb, learned.fillers, wl, 6),
-            endsWithPunct = mix(base.endsWithPunct, learned.endsWithPunct),
-            samples = base.samples + learned.samples
-        )
+        return if (base == null) learned else Style.mix(base, learned)
     }
 
     @Synchronized
@@ -80,13 +65,6 @@ class Learner(maxMine: Int = 5000) {
 
     private fun <T> trim(list: MutableList<T>) {
         if (list.size > max) list.subList(0, list.size - max).clear()
-    }
-
-    private fun rank(a: List<String>, wa: Double, b: List<String>, wb: Double, n: Int): List<String> {
-        val score = LinkedHashMap<String, Double>()
-        a.forEachIndexed { i, x -> score[x] = (score[x] ?: 0.0) + wa / (i + 1) }
-        b.forEachIndexed { i, x -> score[x] = (score[x] ?: 0.0) + wb / (i + 1) }
-        return score.entries.sortedByDescending { it.value }.take(n).map { it.key }
     }
 
     companion object {

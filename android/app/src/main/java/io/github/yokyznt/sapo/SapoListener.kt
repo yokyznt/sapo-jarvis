@@ -81,14 +81,23 @@ class SapoListener : NotificationListenerService() {
                 .filter { m -> previos.none { it.mio == m.mio && it.texto == m.texto && kotlin.math.abs(it.hora - m.hora) < 120_000 } }
             if (nuevos.isEmpty()) return
             nuevos.forEach { Store.agregar(contacto, app, it, grupo) }
+            if (sugerir && Store.ajustes.aprender) aprender(contacto, nuevos)
             if (nuevos.any { it.mio }) Autorespuesta.cancelar(contacto, "contestaste tú")
             val ultimo = nuevos.last()
             if (ultimo.mio) return
             if (sugerir) nuevos.filter { !it.mio }.takeLast(3).forEach { Lector.llego(ctx, contacto, grupo, it) }
             if (sugerir && Store.activo(contacto)) {
                 val mencion = grupo && Guard.mentions(ultimo.texto, misNombres(estilo))
-                if (!Autorespuesta.intentar(ctx, contacto, ultimo.texto, grupo, mencion)) Sugeridor.sugerir(ctx, contacto, ultimo.texto)
+                Autorespuesta.llego(ctx, contacto, grupo, mencion)
             } else if (sugerir) Store.anotar(if (grupo) "Mensaje en el grupo $contacto (apagado)" else "Mensaje de $contacto (no está en tu lista)")
+        }
+
+        private fun aprender(contacto: String, nuevos: List<Mensaje>) {
+            val todos = Store.conversaciones[contacto]?.mensajes.orEmpty()
+            nuevos.filter { it.mio && !Respuestas.fueMia(it.texto) }.forEach { m ->
+                val antes = todos.lastOrNull { !it.mio && it.hora <= m.hora }?.let { Sugeridor.linea(it, contacto) }
+                Store.aprender(contacto, m.texto, m.hora, antes)
+            }
         }
 
         private fun mensajes(

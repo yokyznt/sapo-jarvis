@@ -16,6 +16,8 @@ data class Contacto(val nombre: String, val numero: String)
 
 enum class Permiso { Microfono, Contactos, Llamar, Sms }
 
+data class Sugerencia(val chat: String, val entrante: String, val texto: String?, val razon: String = "")
+
 interface Oido {
     val escuchando: Boolean
     fun escuchar()
@@ -44,6 +46,9 @@ interface Manos {
     fun llamar(k: Contacto): String
     fun sms(k: Contacto, texto: String): String
     fun whatsapp(k: Contacto, texto: String): String
+    fun avisoSolo(c: Command.AutoReply): String?
+    suspend fun sugerir(quien: String): Sugerencia
+    suspend fun contestar(chat: String, texto: String): String
     fun olvidar()
 }
 
@@ -184,6 +189,12 @@ class Sesion(
         when {
             c is Command.Chat -> platicar(c.text)
             Intents.needsConfirm(c) -> conContacto(c)
+            c is Command.Suggest -> sugerirle(c.who)
+            c is Command.AutoReply && c.on && manos.avisoSolo(c) != null -> {
+                val aviso = manos.avisoSolo(c).orEmpty()
+                abrirAsunto(Asunto(c, Contacto(c.who, ""), ""))
+                preguntar(Pregunta(aviso, c.who, "", listOf(Opcion.Si, Opcion.No)), aviso)
+            }
             else -> {
                 pinta { piensa(if (c is Command.Pc) "Le pregunto a tu PC" else "") }
                 trabajar { decir(manos.hacer(c)) }
@@ -252,7 +263,16 @@ class Sesion(
         }
     }
 
+    private fun sugerirle(quien: String) {
+        pinta { piensa("Veo qué te escribió") }
+        trabajar {
+            val s = manos.sugerir(quien)
+            if (s.texto == null) decir(s.razon) else confirmar(Command.Reply(s.chat, s.texto), Contacto(s.chat, s.entrante))
+        }
+    }
+
     private fun escrito(c: Command) = when (c) {
+        is Command.Reply -> c.text
         is Command.Sms -> c.text
         is Command.WhatsApp -> c.text
         else -> ""
@@ -264,6 +284,7 @@ class Sesion(
         val pide = when (c) {
             is Command.Call -> "¿Le marco a $nombre?"
             is Command.Sms -> "¿Le mando este SMS a $nombre?"
+            is Command.Reply -> "¿Contesto esto a ${c.chat}?"
             else -> "¿Le preparo este WhatsApp a $nombre?"
         }
         abrirAsunto(Asunto(c, k, texto))
@@ -291,6 +312,7 @@ class Sesion(
             when (val c = a.orden) {
                 is Command.Sms -> confirmar(c.copy(text = texto ?: a.texto), a.k)
                 is Command.WhatsApp -> confirmar(c.copy(text = texto ?: a.texto), a.k)
+                is Command.Reply -> confirmar(c.copy(text = texto ?: a.texto), a.k)
                 else -> soltar()
             }
             if (texto == null) pinta { copy(pregunta = pregunta?.copy(texto = "No pude cambiarlo. ¿Lo mando así?")) }
@@ -309,6 +331,11 @@ class Sesion(
             return
         }
         soltar()
+        if (a.orden is Command.AutoReply || a.orden is Command.Reply) {
+            pinta { piensa() }
+            trabajar { decir(if (a.orden is Command.Reply) manos.contestar(a.orden.chat, a.orden.text) else manos.hacer(a.orden)) }
+            return
+        }
         decir(
             when (a.orden) {
                 is Command.Call -> manos.llamar(a.k)

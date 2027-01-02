@@ -40,11 +40,14 @@ fun ModoAutomatico() {
         )
     }
 
-    Tarjeta("Responder solo cuando esté ocupado") {
-        Interruptor("Prendido", a.activo) { on -> cambiar { it.copy(activo = on, pausado = false) } }
+    Tarjeta("Contestar por ti") {
+        Interruptor("Prendido", a.activo) { on ->
+            if (on) Store.aceptarSolo()
+            cambiar { it.copy(activo = on, pausado = false) }
+        }
         if (a.activo) {
             Text(
-                if (a.pausado) "En pausa. No contesto nada." else "Contesto solo a tu lista; en grupos, solo si te mencionan.",
+                if (a.pausado) "En pausa. No contesto nada." else "Contesto en los chats que marques en Mensajes; en grupos, solo si te mencionan. Dinero, citas, urgencias y temas delicados te los dejo a ti.",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -54,7 +57,8 @@ fun ModoAutomatico() {
         }
     }
 
-    Tarjeta("¿Cuándo estás ocupado?") {
+    Tarjeta("¿Cuándo contesto?") {
+        Interruptor("A toda hora", a.siempre, "Si lo apagas, solo contesto cuando estés ocupado.") { on -> cambiar { it.copy(siempre = on) } }
         Interruptor("Ocupado ya (manual)", a.manual) { on -> cambiar { it.copy(manual = on) } }
         Interruptor("Cuando tengo No molestar", a.dnd) { on -> cambiar { it.copy(dnd = on) } }
         Interruptor("Ocupado cuando juego en la PC", a.pcJuego) { on -> cambiar { it.copy(pcJuego = on) } }

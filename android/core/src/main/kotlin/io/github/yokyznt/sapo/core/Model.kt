@@ -16,5 +16,8 @@ data class StyleProfile(
     val laugh: String?,
     val fillers: List<String>,
     val endsWithPunct: Double,
-    val samples: Int
+    val samples: Int,
+    val shortcuts: List<String> = emptyList(),
+    val accents: Double = -1.0,
+    val opens: Double = -1.0
 )

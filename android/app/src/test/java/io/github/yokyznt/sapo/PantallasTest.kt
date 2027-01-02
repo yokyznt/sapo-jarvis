@@ -126,7 +126,7 @@ class PantallasTest {
             Conversacion("Familia", "com.whatsapp", listOf(Mensaje("Tía Lupe", "Buenos días a todos, que tengan un bonito miércoles", h, false)), h - 90_000_000, true),
             Conversacion("Luis", "com.whatsapp", listOf(Mensaje("Luis", "va", h, true)), h - 200_000_000)
         )
-        pinta("4_mensajes", Lugar.Mensajes) { Mensajes(chats, setOf("Ana López"), setOf("Ana López"), true, { c, on -> cambios += "$c $on" }, { _, _ -> }, {}) }
+        pinta("4_mensajes", Lugar.Mensajes) { Mensajes(chats, setOf("Ana López"), setOf("Ana López"), setOf("Ana López"), true, true, { c, on -> cambios += "$c $on" }, { _, _ -> }, { _, _ -> }, {}) }
         regla.mainClock.autoAdvance = true
         regla.onNodeWithText("Ana López").performClick()
         regla.waitForIdle()
@@ -185,7 +185,7 @@ class PantallasTest {
     fun privacidad() = pinta("c_privacidad", Lugar.Privacidad) { PrivacidadPagina {} }
 
     @Test
-    fun vacio() = pinta("d_vacio", Lugar.Mensajes) { Mensajes(emptyList(), emptySet(), emptySet(), true, { _, _ -> }, { _, _ -> }, {}) }
+    fun vacio() = pinta("d_vacio", Lugar.Mensajes) { Mensajes(emptyList(), emptySet(), emptySet(), emptySet(), false, true, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}) }
 
     @Test
     @Config(sdk = [35], application = Application::class, qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.5f)

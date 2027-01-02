@@ -23,12 +23,14 @@ import io.github.yokyznt.sapo.Permisos
 import io.github.yokyznt.sapo.Gemini
 import io.github.yokyznt.sapo.Llave
 import io.github.yokyznt.sapo.Store
+import io.github.yokyznt.sapo.Sugeridor
 import io.github.yokyznt.sapo.core.Borrador
 import io.github.yokyznt.sapo.core.Command
 import io.github.yokyznt.sapo.core.Contacto
 import io.github.yokyznt.sapo.core.Contacts
 import io.github.yokyznt.sapo.core.Manos
 import io.github.yokyznt.sapo.core.Platica
+import io.github.yokyznt.sapo.core.Sugerencia
 import io.github.yokyznt.sapo.core.Turno
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,17 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class Ejecutor(private val ctx: Context) : Manos {
+    private val diario = Diario(ctx)
+
+    override fun avisoSolo(c: Command.AutoReply): String? = diario.aviso(c)
+
+    override suspend fun sugerir(quien: String): Sugerencia = withContext(Dispatchers.IO) { Sugeridor.paraVoz(ctx, quien) }
+
+    override suspend fun contestar(chat: String, texto: String): String {
+        diario.contestar(chat, texto)?.let { return it }
+        val k = contacto(chat) ?: return "Ya no puedo contestarle desde aquí. Ábrelo en WhatsApp."
+        return whatsapp(k, texto)
+    }
 
     override suspend fun contacto(quien: String): Contacto? = withContext(Dispatchers.IO) { runCatching { buscar(quien) }.getOrNull() }
 
@@ -130,6 +143,22 @@ class Ejecutor(private val ctx: Context) : Manos {
         is Command.Media -> medio(c.action)
         is Command.ReadChats -> leerChats(c)
         Command.Hush -> ""
+        is Command.AutoReply -> diario.solo(c)
+        is Command.Suggest, is Command.Reply -> "Eso necesita que me confirmes"
+        Command.Answered -> diario.contestado()
+        Command.Date -> diario.fecha()
+        is Command.Chance -> diario.suerte(c)
+        Command.Storage -> diario.espacio()
+        Command.Song -> diario.cancion()
+        is Command.Note -> diario.anotar(c.text)
+        is Command.Notes -> diario.notas(c.dropLast)
+        is Command.Remind -> diario.recordar(c)
+        is Command.Reminders -> diario.recordatorios(c.clear)
+        Command.Missed -> diario.perdidos()
+        is Command.Said -> diario.dijo(c.who) ?: "No he visto mensajes de ${c.who}."
+        is Command.Weather -> diario.clima(c)
+        is Command.Lookup -> diario.buscar(c.what)
+        is Command.Used -> withContext(Dispatchers.IO) { diario.uso(c.app) }
         is Command.Agent -> Agente.hacer(ctx, c.goal) { abrirApp(it) }
     }
 
@@ -369,7 +398,7 @@ class Ejecutor(private val ctx: Context) : Manos {
             Command.Media.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE to "Pausada"
             Command.Media.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT to "Va la siguiente"
             Command.Media.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS to "Va la anterior"
-            else -> KeyEvent.KEYCODE_MEDIA_PLAY to "Le sigo ▶️"
+            else -> KeyEvent.KEYCODE_MEDIA_PLAY to "Le sigo"
         }
         tecla(codigo)
         return dicho
@@ -382,7 +411,7 @@ class Ejecutor(private val ctx: Context) : Manos {
             return "Va, ya no te leo mensajes."
         }
         val chat = Contacts.best(quien, Store.conversaciones.keys.toList())
-            ?: return "Todavía no veo un chat con $quien. Cuando te escriba, lo prendes en Contactos."
+            ?: return "Todavía no veo un chat con $quien. Cuando te escriba, lo prendes en Mensajes."
         Store.leerDe(chat, c.on)
         return when {
             !c.on -> "Va, ya no te leo lo de $chat."

@@ -341,7 +341,7 @@ object Enlace {
             if (estilo != ultimoEstilo && ws.send(estilo)) ultimoEstilo = estilo
         }
         runCatching {
-            val tel = Link.phone(Modo.razon(ctx), Store.ajustes.auto.corriendo)
+            val tel = Link.phone(Modo.razon(ctx), Store.ajustes.auto.corriendo && Store.ajustes.solos.orEmpty().isNotEmpty())
             if (tel != ultimoTel && ws.send(tel)) ultimoTel = tel
         }
     }

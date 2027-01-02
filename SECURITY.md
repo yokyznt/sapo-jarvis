@@ -185,3 +185,8 @@ Abre un issue que diga que encontraste un problema de seguridad, sin los detalle
 - La app y el sapo flotante comparten la misma plática. Si cierras la app y el sapo no está flotando, deja de oír y de hablar.
 - Una pregunta sin contestar se cancela sola a los 90 segundos y no manda nada.
 - Cuando mueve el celular por ti no toca botones de enviar, publicar ni llamar: te los deja a ti.
+- De fábrica no contesta solo ni sugiere nada. En los chats donde prendes «Ayúdame a contestar» o «Contéstale solo», van a Gemini los últimos mensajes de ese chat, una descripción de cómo escribes y algunos ejemplos tuyos. Los mensajes con códigos o contraseñas no se mandan.
+- Contestar solo se confirma la primera vez, espera a que terminen de escribirte, tiene topes por chat y por hora, y marca cada respuesta con 🤖. Dinero, ubicación, citas, urgencias, documentos y temas personales nunca los contesta solo. Si contestas tú, se cancela.
+- Tu forma de escribir, las notas y los recordatorios se guardan en los archivos privados de la app.
+- El clima manda la ciudad a `geocoding-api.open-meteo.com` y las coordenadas de esa ciudad a `api.open-meteo.com`. Lo que pides buscar en internet va a `www.bing.com`, `news.google.com` y `es.wikipedia.org`, y los resultados pasan por Gemini para resumirlos. El precio del dólar y del euro sale de `api.frankfurter.dev`.
+- El tiempo que usas cada app se lee solo cuando lo preguntas y con tu permiso; la respuesta pasa por la voz de Google si la voz está prendida.
